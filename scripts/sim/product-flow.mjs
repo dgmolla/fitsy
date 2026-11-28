@@ -434,12 +434,27 @@ async function startMetroProcess(r, maxWorkers) {
     throw error;
   }
 }
-async function checkBundle(report) {
+// #1111: `finish` records the live bundle check. A later `check` (publish) may
+// rely on it only when the JavaScript and configuration are byte-identical to
+// the tested ones; a still-running Metro is always rechecked live.
+export const finishedBundleReceipt = (report, jsHash, configHash) => ({
+  bundleHash: report.bundleHash, jsHash, configHash, at: new Date().toISOString() });
+export function finishedBundleStillValid(report, jsHash, configHash) {
+  const v = report.finishedBundleCheck;
+  return Boolean(v && v.bundleHash && v.bundleHash === report.bundleHash && v.jsHash === jsHash && v.configHash === configHash);
+}
+async function checkBundle(report, { acceptFinished = false } = {}) {
   if (report.buildMode === 'owned-metro-test-store') {
     const built = receipt(report.simulator);
     const { metro } = walkthroughState(report, out);
     assert(metro?.route === built.metroRoute && metro?.port === built.metroPort,
       'Owned Metro route or port differs from the URL embedded in the native artifact');
+    let alive = true;
+    try { alive = processIdentity(metro.pid) === metro.processIdentity; } catch { alive = false; }
+    if (!alive && acceptFinished && finishedBundleStillValid(report, inputHash(root, 'js'), environment().configHash)) {
+      console.log('Owned Metro is stopped; relying on the bundle check recorded at finish for identical JavaScript and configuration.');
+      return;
+    }
     assert(report.bundleHash === await metroBundle(metro), 'Metro served a different bundle after testing');
   }
   else {
@@ -814,7 +829,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
         assert(previous.releaseExceptionId === approvalId, 'Release exception selection changed');
         await validateAcceptance(previous, plan, hash, out, Date.now(), root, r.nativeIdentity.hash, mode.name);
         installedApp(udid, r.appHash);
-        await checkBundle(previous);
+        await checkBundle(previous, { acceptFinished: true });
         console.log('Reusing valid final-candidate evidence for this source, app, backend, simulator and flow selection.');
         return true;
       } catch (error) { console.log(`Existing final-candidate evidence cannot be reused: ${error.message}`); }
@@ -1055,6 +1070,7 @@ async function finish(walkthrough, { skipBillingPersonas = false, skipBillingRea
     o.sha256 = digest(readFileSync(join(out, o.trace)));
   }
   report.result = 'pass'; report.finishedAt = new Date().toISOString();
+  report.finishedBundleCheck = finishedBundleReceipt(report, inputHash(root, 'js'), environment().configHash);
   // #889: recorded verbatim, never fabricated into a walkthrough observation.
   if (waiveWalkthrough) report.walkthroughWaiver = { reason: skipBillingReason, at: report.finishedAt };
   // #876: execute()/publishProductFlow() both narrow the plan through
@@ -1080,7 +1096,7 @@ async function check({ skipBillingPersonas = false, skipBillingReason, excludeFl
     'Embedded Release bundle cannot provide evidence for newer JavaScript');
   assert(report.backendDeployment === backend().backendDeployment, 'Dev deployment changed after tests');
   installedApp(report.simulator, r.appHash);
-  await checkBundle(report);
+  await checkBundle(report, { acceptFinished: true });
   ({ skipBillingPersonas, skipBillingReason, excludeFlows, waiveWalkthrough } = resolveSelection(
     { skipBillingPersonas, skipBillingReason, excludeFlows, waiveWalkthrough }, selectionFromReport(report, { currentInputHash: inputHash() })));
   // #883: same shape as finish()'s #876 fix - narrow the plan with
