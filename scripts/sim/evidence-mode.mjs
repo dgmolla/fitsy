@@ -44,17 +44,19 @@ export function runSelection(args) {
   const recording = rest.filter(arg => arg === '--record-video');
   const exceptions = rest.filter(arg => arg.startsWith('--release-exception='));
   const noRetry = rest.filter(arg => arg === '--no-environment-retry');
+  const resume = rest.filter(arg => arg === '--resume-passed');
+  if (resume.length > 1) throw new Error('Pass --resume-passed at most once');
   if (modes.length > 1) throw new Error('Pass exactly one --mode option');
   if (recording.length > 1) throw new Error('Pass --record-video at most once');
   if (exceptions.length > 1 || (exceptions.length && exceptions[0] !== '--release-exception=6716597294'))
     throw new Error('Unknown or repeated native release exception');
   if (noRetry.length > 1) throw new Error('Pass --no-environment-retry at most once');
   if (rest.some(arg => arg.startsWith('--') && !arg.startsWith('--mode=') &&
-      !arg.startsWith('--release-exception=') && !['--record-video', '--no-environment-retry'].includes(arg)))
+      !arg.startsWith('--release-exception=') && !['--record-video', '--no-environment-retry', '--resume-passed'].includes(arg)))
     throw new Error('Unknown run option');
   const mode = evidenceMode(modes[0]?.slice('--mode='.length), recording.length === 1);
   return { udid, names: rest.filter(arg => !arg.startsWith('--')), mode,
-    approvalId: exceptions[0]?.slice('--release-exception='.length), environmentRetryAllowed: !noRetry.length,
+    approvalId: exceptions[0]?.slice('--release-exception='.length), environmentRetryAllowed: !noRetry.length, resumePassed: resume.length === 1,
     skipBillingPersonas, waiveWalkthrough, skipBillingReason, excludeFlows };
 }
 
