@@ -12,6 +12,7 @@ import { GENESIS, hasInteractionAndObservation, parseCapture, projectTrace, seal
 import { root, inputHash, candidatePlan, selectedFlows, acceptanceExceptions, digest, validateAcceptance, repoEnv, publicConfigIdentity, requiredPublicConfigKeys, buildPublicConfigAcceptance, assertFlowCommands, artifact, artifactPath, walkthroughState } from '../verify/product-flow.mjs';
 import { journeyFixture, withFixtureEnvironment, prepareJourney, assertJourneyStore } from './journey-fixtures.mjs';
 import { backendOrigin, backendRevision, maestroApiArgs } from './backend-identity.mjs';
+import { carriedFlows } from './resume-passed.mjs';
 import { buildProfile, bundleDelegate, embeddedBundleCompatibility, embeddedArtifactPlan, fixtureLabel, metroRoute } from './build-profile.mjs';
 import { recordedRunSelection, resolveSelection, selectionFromReport } from './run-selection.mjs';
 import { nativeIdentity, buildInputDrift, profileIdentity, nativeBuildDecision, reusableNativeReceipt, sealReceipt, identityHash, establishPreparationBaseline } from './native-identity.mjs';
@@ -742,7 +743,7 @@ export function collectionPublicConfigKeys(previousFile, build, current, preflig
       .map(path => path.slice('public-env:'.length)),
   ])].sort();
 }
-async function execute(udid, names, mode, { approvalId, environmentRetryAllowed = true,
+async function execute(udid, names, mode, { approvalId, environmentRetryAllowed = true, resumePassed = false,
   skipBillingPersonas = false, skipBillingReason, excludeFlows = [], waiveWalkthrough = false } = {}) {
   const runFlow = options => runSelectedRecordedFlow(mode, options);
   if (process.env.NODE_ENV === 'test' && process.env.FITSY_PRODUCT_FLOW_TEST_FIXTURE) {
@@ -852,8 +853,11 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
   claimDevice();
   try {
     // Retain complete raw proof from a previous run before invalidating its report.
+    let priorReport = null, priorArchive = null;
+    if (resumePassed && existsSync(join(out, 'report.json'))) { try { priorReport = read(join(out, 'report.json')); } catch { /* not resumable */ } }
     if (existsSync(out)) {
       const archive = join(resumeDir, `product-flow-${Date.now()}`);
+      priorArchive = archive;
       renameSync(out, archive);
       const relocated = archiveFailureEvidence(history, relative(root, out), relative(root, archive));
       history.splice(0, history.length, ...relocated);
@@ -881,6 +885,19 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
       fixture, keychainReset: false, evidenceMode: mode.name, videoRequested: mode.recordVideo,
       maestroVersion: run(process.env.MAESTRO_BIN || 'maestro', ['--version']), flows: [], exploration: [],
       ...(r.buildMode === 'owned-metro-test-store' ? { walkthroughProtocol: 2, walkthroughSessions: [] } : {}) };
+    // #1110: --resume-passed carries already-passed flows from the failed run just archived (same source, app, config, backend, simulator, fixture).
+    let flowsToRun = flowSources;
+    if (resumePassed && priorReport && priorArchive) {
+      const carried = carriedFlows(priorReport, { simulator: udid, appHash: r.appHash, configHash: report.configHash, jsHash: report.jsHash,
+        inputHash: hash, backendDeployment: report.backendDeployment, fixture: report.fixture, evidenceMode: mode.name,
+        videoRequested: mode.recordVideo }, flowSources);
+      for (const flow of carried) cpSync(join(priorArchive, flow.name), join(out, flow.name), { recursive: true });
+      report.flows.push(...carried);
+      report.carriedFlows = carried.map(flow => ({ name: flow.name, fromRunStartedAt: priorReport.startedAt, archive: relative(root, priorArchive) }));
+      const done = new Set(carried.map(flow => flow.name));
+      flowsToRun = flowSources.filter(flow => !done.has(flow.name));
+      console.log(`--resume-passed: carrying ${carried.length} passed flow(s) forward; running ${flowsToRun.length}: ${flowsToRun.map(flow => flow.name).join(', ') || 'none'}`);
+    }
     save(join(out, 'report.json'), report);
     if (process.env.FITSY_SIM_RESET_KEYCHAIN) {
       assert(process.env.FITSY_SIM_RESET_KEYCHAIN === udid, 'Keychain reset must explicitly name the selected disposable simulator');
@@ -895,7 +912,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
       run('xcrun', ['simctl', 'install', udid, app]);
       installedApp(udid, r.appHash);
     }
-    const collected = await collectFlowFailures(flowSources, async flow => {
+    const collected = await collectFlowFailures(flowsToRun, async flow => {
       const journey = fixtures.get(flow.name);
       let stage = 'preparation';
       try { await withEnvironmentRetry(dir => withFixtureEnvironment(journey, async () => {
