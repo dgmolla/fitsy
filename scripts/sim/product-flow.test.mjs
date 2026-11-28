@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCommandReceiptPath } from './product-flow.mjs';
+import { isCommandReceiptPath, finishedBundleReceipt, finishedBundleStillValid } from './product-flow.mjs';
 
 // #864: a real pass was misreported as a hard failure because this matcher
 // required a literal "commands-" prefix, but Maestro 2.12.1 writes a bare
@@ -17,4 +17,14 @@ test('isCommandReceiptPath rejects unrelated files, including near-miss names', 
   assert.equal(isCommandReceiptPath('/evidence/commands.jsonl'), false);
   assert.equal(isCommandReceiptPath('/evidence/precommands.json'), false);
   assert.equal(isCommandReceiptPath('/evidence/commands/report.json'), false);
+});
+
+test('#1111: finish-time bundle check survives a stopped Metro only for identical JS and config', () => {
+  const report = { bundleHash: 'b1' };
+  report.finishedBundleCheck = finishedBundleReceipt(report, 'js1', 'cfg1');
+  assert.equal(finishedBundleStillValid(report, 'js1', 'cfg1'), true);
+  assert.equal(finishedBundleStillValid(report, 'js2', 'cfg1'), false, 'changed JavaScript');
+  assert.equal(finishedBundleStillValid(report, 'js1', 'cfg2'), false, 'changed configuration');
+  assert.equal(finishedBundleStillValid({ ...report, bundleHash: 'other' }, 'js1', 'cfg1'), false, 'different bundle');
+  assert.equal(finishedBundleStillValid({ bundleHash: 'b1' }, 'js1', 'cfg1'), false, 'no finish receipt');
 });
