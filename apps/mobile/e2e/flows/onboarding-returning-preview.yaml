@@ -111,11 +111,13 @@ env:
     timeout: 15000
 - takeScreenshot: no-trial-native-apple-result
 # An iOS Simulator without an Apple ID offers Close before the app error.
+# Older runtimes say "Sign in with your Apple ID"; iOS 26 says "Sign in to your Apple Account"
+# with a non-breaking space before "Account", so match it with a dot (#1119).
 - runFlow:
     when:
       visible: "^Close$"
     commands:
-      - assertVisible: "^Sign in with your Apple.*ID$"
+      - assertVisible: "^Sign in (with your Apple.*ID|to your Apple.Account)$"
       - tapOn: "^Close$"
       - extendedWaitUntil:
           visible: "^Sign In Failed$"
