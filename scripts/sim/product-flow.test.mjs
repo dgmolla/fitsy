@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCommandReceiptPath, finishedBundleReceipt, finishedBundleStillValid } from './product-flow.mjs';
+import { isCommandReceiptPath, finishedBundleReceipt, finishedBundleStillValid, inputDriftHint } from './product-flow.mjs';
 
 // #864: a real pass was misreported as a hard failure because this matcher
 // required a literal "commands-" prefix, but Maestro 2.12.1 writes a bare
@@ -27,4 +27,13 @@ test('#1111: finish-time bundle check survives a stopped Metro only for identica
   assert.equal(finishedBundleStillValid(report, 'js1', 'cfg2'), false, 'changed configuration');
   assert.equal(finishedBundleStillValid({ ...report, bundleHash: 'other' }, 'js1', 'cfg1'), false, 'different bundle');
   assert.equal(finishedBundleStillValid({ bundleHash: 'b1' }, 'js1', 'cfg1'), false, 'no finish receipt');
+});
+
+test('#1110: input drift hint names local non-ignored changes and ignores markdown and evidence', () => {
+  assert.equal(inputDriftHint(''), '');
+  assert.equal(inputDriftHint('?? STEERING.md\n?? .evidence/x/y.json'), '');
+  const hint = inputDriftHint('?? claude-queue/supervisor.log\n M a.js');
+  assert.match(hint, /claude-queue\/supervisor\.log/);
+  assert.match(hint, /M a\.js/);
+  assert.match(inputDriftHint(Array.from({ length: 10 }, (_, i) => `?? f${i}`).join('\n')), /\+2 more/);
 });
