@@ -45,6 +45,11 @@ If the same failure happens twice anywhere, add one line with lasting prevention
 The Mac has 16 GB RAM: at most two workers, and one Simulator/Maestro user at a time.
 Workers atomically acquire `~/fitsy-wt/simulator.lock` with issue number and PID and remove only their own lock on exit; stale-lock recovery requires a stopped owner and no live simulator consumers.
 
+A change to `apps/mobile/e2e/flows/**` makes the required `product-flow/local` context need a native run on the shared simulator.
+A tooling lane that does not hold the simulator must not open a separate PR for such a change.
+It commits the change on the app lane's branch that needs it, or hands it to the app lane with a `handoff` + `lane:app` issue when the work starts, not after the PR stalls.
+Right after opening any PR, check its required contexts and hand off in the same turn if `product-flow/local` is required and cannot be produced by the owner.
+
 Only workers enable squash auto-merge; never merge manually, bypass checks, use `--no-verify`, or change repository settings or required checks.
 Follow all [Hard rules](../../../AGENTS.md#hard-rules-both-roles), including no production data writes, secrets in logs, App Store submission, RevenueCat production use, rate-limiter fail-open, or `git gc`.
 Dawit pre-approved native builds (EAS build + TestFlight upload) on November 2, 2026 when rollout requires one, including OTA fingerprint mismatch; this supersedes older requests for native-build approval.
