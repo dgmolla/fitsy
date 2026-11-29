@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyBillingPersonaSkip, billingPersonaFlowNames, checkCliArgs, requiredBillingFixtures, requiredStatusDescription } from './publish-product-flow.mjs';
+import { applyBillingPersonaSkip, billingPersonaFlowNames, checkCliArgs, requiredBillingFixtures, requiredStatusDescription, standingArgs } from './publish-product-flow.mjs';
 import { billingSkipSelection } from './evidence-mode.mjs';
 
 // journeyFixture requires FITSY_E2E_FIXTURES for any selected flow carrying a
@@ -201,4 +201,25 @@ test('#889: checkCliArgs forwards --waive-walkthrough and round-trips through bi
   assert.equal(parsed.waiveWalkthrough, true);
   assert.equal(parsed.skipBillingReason, 'Dawit #887');
   assert.deepEqual(parsed.rest, []);
+});
+
+test('standingArgs expands --standing into the tracked skip set and defaults the fixtures path', () => {
+  const env = {};
+  const out = standingArgs(['--preflight', '--standing'], { env, exists: () => true, home: '/h' });
+  assert.deepEqual(out, ['--preflight', '--skip-billing-personas', '--waive-walkthrough',
+    '--exclude-flows=subscription-restore-expired', '--reason', 'standing set (#888, #902, #1015)']);
+  assert.equal(env.FITSY_E2E_FIXTURES, '/h/.config/fitsy-e2e/fitsy-fixtures.json');
+});
+
+test('standingArgs leaves args alone without --standing and keeps an explicit fixtures env', () => {
+  const env = { FITSY_E2E_FIXTURES: '/x' };
+  assert.deepEqual(standingArgs(['--preflight'], { env }), ['--preflight']);
+  standingArgs(['--standing'], { env, exists: () => true, home: '/h' });
+  assert.equal(env.FITSY_E2E_FIXTURES, '/x');
+});
+
+test('standingArgs merges an extra exclusion and reason, so non-standing skips still need both', () => {
+  const out = standingArgs(['--standing', '--exclude-flows=onboarding-returning-preview', '--reason', '#1110 flake'], { env: {}, exists: () => false });
+  assert.ok(out.includes('--exclude-flows=subscription-restore-expired,onboarding-returning-preview'));
+  assert.equal(out.at(-1), 'standing set (#888, #902, #1015): #1110 flake');
 });

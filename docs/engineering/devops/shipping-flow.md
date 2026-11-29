@@ -45,6 +45,10 @@ If the same failure happens twice anywhere, add one line with lasting prevention
 The Mac has 16 GB RAM: at most two workers, and one Simulator/Maestro user at a time.
 Workers atomically acquire `~/fitsy-wt/simulator.lock` with issue number and PID and remove only their own lock on exit; stale-lock recovery requires a stopped owner and no live simulator consumers.
 
+The one native gate launch is `node scripts/sim/publish-product-flow.mjs <PR> --standing` (add `--preflight` to check first).
+`--standing` applies `scripts/sim/standing-gate.json`: the standing skip set, each entry tied to its open `test-skip` issue, and the default `FITSY_E2E_FIXTURES` path.
+Any other skip still needs its own explicit flag and `--reason`; never print fixture values.
+
 A change to `apps/mobile/e2e/flows/**` makes the required `product-flow/local` context need a native run on the shared simulator.
 A tooling lane that does not hold the simulator must not open a separate PR for such a change.
 It commits the change on the app lane's branch that needs it, or hands it to the app lane with a `handoff` + `lane:app` issue when the work starts, not after the PR stalls.
