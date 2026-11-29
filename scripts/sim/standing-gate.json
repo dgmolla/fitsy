@@ -1,0 +1,7 @@
+{
+  "fixturesEnvVar": "FITSY_E2E_FIXTURES",
+  "fixturesPath": "~/.config/fitsy-e2e/fitsy-fixtures.json",
+  "skipBillingPersonas": { "issue": 902 },
+  "excludeFlows": [{ "flow": "subscription-restore-expired", "issue": 902 }],
+  "waiveWalkthrough": { "issues": [888, 1015] }
+}
