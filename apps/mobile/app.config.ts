@@ -128,6 +128,7 @@ const config: ExpoConfig = {
     "expo-web-browser",
     "expo-notifications",
     "./plugins/withMealWidget.cjs",
+    "./plugins/withMapsIndexClamp.cjs",
     ["@sentry/react-native/expo", {
       url: "https://sentry.io/",
       organization: process.env.SENTRY_ORG,
