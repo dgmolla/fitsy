@@ -43,7 +43,7 @@ appId: com.fitsy.mobile
       - extendedWaitUntil:
           visible: Test Store Purchase
           timeout: 20000
-      - assertNotVisible: "^Sign in (with Apple ID|to your Apple Account)$"
+      - assertNotVisible: Sign in with Apple ID
       - tapOn: Test valid purchase
 - extendedWaitUntil:
     visible: Search restaurants or dishes

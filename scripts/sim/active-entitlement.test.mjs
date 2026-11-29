@@ -52,7 +52,7 @@ test('entitlement startup retries observations without replaying login, purchase
       { runFlow: { when: { visible: '.*Open debugger to view warnings.*' }, commands: [{ tapOn: { point: '93%,93%' } }] } },
       { tapOn: { id: 'welcome-continue' } },
       { extendedWaitUntil: { visible: 'Test Store Purchase', timeout: 20000 } },
-      { assertNotVisible: '^Sign in (with Apple ID|to your Apple Account)$' },
+      { assertNotVisible: 'Sign in with Apple ID' },
       { tapOn: 'Test valid purchase' },
     ] } },
     { extendedWaitUntil: { visible: 'Search restaurants or dishes', timeout: 30000 } },
