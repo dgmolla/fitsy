@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, statSync, lstatSync, createReadStream, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { root, inputHash, impact, changedPaths, validateAcceptance, baseline, repoEnv, publicConfigIdentity, requiredPublicConfigKeys, selectedFlows } from '../verify/product-flow.mjs';
@@ -343,9 +343,27 @@ console.log(JSON.stringify(out));`],
   throw e;
   }
 }
+// #1121: --standing applies the tracked standing skip set (standing-gate.json,
+// each entry tied to its open test-skip issue) and defaults the fixtures path
+// (path only, never read here), so a fresh session needs no hand-typed flags.
+// Any skip outside that file still needs its own explicit flag and --reason.
+export function standingArgs(args, { env = process.env, exists = existsSync, home = homedir() } = {}) {
+  if (!args.includes('--standing')) return args;
+  const gate = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'standing-gate.json'), 'utf8'));
+  const fixtures = gate.fixturesPath.replace(/^~/, home);
+  if (!env[gate.fixturesEnvVar] && exists(fixtures)) env[gate.fixturesEnvVar] = fixtures;
+  const rest = args.filter(arg => arg !== '--standing');
+  const flows = [...new Set([...gate.excludeFlows.map(f => f.flow), ...rest.filter(a => a.startsWith('--exclude-flows=')).flatMap(a => a.slice(16).split(','))])].filter(Boolean);
+  const issues = [...new Set([gate.skipBillingPersonas.issue, ...gate.excludeFlows.map(f => f.issue), ...gate.waiveWalkthrough.issues])].sort((a, b) => a - b);
+  const reasonIndex = rest.indexOf('--reason');
+  const extra = reasonIndex === -1 ? [] : [rest[reasonIndex + 1]];
+  const base = (reasonIndex === -1 ? rest : [...rest.slice(0, reasonIndex), ...rest.slice(reasonIndex + 2)]).filter(a => !a.startsWith('--exclude-flows=') && a !== '--skip-billing-personas' && a !== '--waive-walkthrough');
+  return [...base, '--skip-billing-personas', '--waive-walkthrough', `--exclude-flows=${flows.join(',')}`,
+    '--reason', [`standing set (${issues.map(n => `#${n}`).join(', ')})`, ...extra].join(': ')];
+}
 if (isMain(import.meta.url)) {
   try {
-    const args = process.argv.slice(3);
+    const args = standingArgs(process.argv.slice(3));
     const reasonIndex = args.indexOf('--reason');
     const reason = reasonIndex === -1 ? undefined : args[reasonIndex + 1];
     const withoutReason = reasonIndex === -1 ? args : [...args.slice(0, reasonIndex), ...args.slice(reasonIndex + 2)];
@@ -358,7 +376,7 @@ if (isMain(import.meta.url)) {
     assert(process.argv[2] && new Set(flags).size === flags.length &&
       flags.every(flag => ['--preflight', '--include-baseline', '--skip-billing-personas', '--waive-walkthrough'].includes(flag)) &&
       (skipBillingPersonas || waiveWalkthrough || excludeFlows.length > 0) === (reasonIndex !== -1),
-    'Usage: node scripts/sim/publish-product-flow.mjs PR_NUMBER [--preflight] [--include-baseline] [--skip-billing-personas|--exclude-flows=<name1,name2>|--waive-walkthrough] [--reason "<text>"]');
+    'Usage: node scripts/sim/publish-product-flow.mjs PR_NUMBER [--preflight] [--include-baseline] [--standing] [--skip-billing-personas|--exclude-flows=<name1,name2>|--waive-walkthrough] [--reason "<text>"]');
     console.log(JSON.stringify(await publishProductFlow(process.argv[2],
       { preflight: flags.includes('--preflight'), skipBillingPersonas, skipBillingReason: reason, excludeFlows, waiveWalkthrough })));
   } catch (e) {
