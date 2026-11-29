@@ -298,6 +298,13 @@ async function finishWalkthrough() {
   console.log(JSON.stringify({ status: 'complete', category: pending.category, fixture: pending.fixture,
     restoredPid: completed.restoredMetro.pid, bundleHash: completed.restoredMetro.bundleHash }));
 }
+// #1110: untracked, non-ignored files (for example a live local log directory) are part of inputHash, so a file that changes during a
+// run voids it at the post-flow check with no hint. Name the local changes so the cause is visible immediately.
+export function inputDriftHint(porcelain) {
+  const paths = porcelain.split('\n').map(line => line.trim()).filter(line => line && !line.includes('.evidence/') && !line.endsWith('.md'));
+  return paths.length ? ` (non-ignored local changes: ${paths.slice(0, 8).join(', ')}${paths.length > 8 ? `, +${paths.length - 8} more` : ''}; commit, remove or git-exclude them)` : '';
+}
+const currentInputDriftHint = () => { try { return inputDriftHint(run('git', ['status', '--porcelain', '--untracked-files=all'])); } catch { return ''; } };
 const metroFile = join(buildDir, 'metro.json');
 const processIdentity = pid => run('ps', ['-p', String(pid), '-o', 'lstart=,command=']);
 export function runSelectedRecordedFlow(mode, options) {
@@ -929,7 +936,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
         try {
           if (r.buildMode === 'owned-metro-test-store') metro = await startMetro(r);
           assert(hash === inputHash() && r.appHash === treeHash(app) && session.configHash === environment().configHash,
-            'Acceptance inputs, artifact or public configuration changed before Maestro; start a fresh run');
+            `Acceptance inputs, artifact or public configuration changed before Maestro; start a fresh run${currentInputDriftHint()}`);
           installedApp(udid, r.appHash);
           if (metro) await requireMetro(metro, { processIdentity,
             sourceHash: report.jsHash, configHash: session.configHash, route: metro.route });
@@ -1018,7 +1025,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
           const screenshots = inspectScreenshotDirectory(dir, flowBytes);
           save(join(dir, 'screen-checks.json'), screenshots);
           assert(hash === inputHash() && session.configHash === environment().configHash,
-            'Candidate source or fixture configuration changed during the journey');
+            `Candidate source or fixture configuration changed during the journey${currentInputDriftHint()}`);
           const bundleHash = metro ? await metroBundle(metro) : r.bundleHash;
           assert(!metro || bundleHash === metro.bundleHash, 'Metro served a different bundle during the journey');
           const identityFile = join(dir, 'identity.json');
