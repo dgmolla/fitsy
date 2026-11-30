@@ -18,4 +18,10 @@ describe('react-native-maps child insert clamp (#1115)', () => {
   it('fails loudly when a react-native-maps upgrade moves the line', () => {
     expect(() => clampInsert('// no insert here')).toThrow(/AIRMap\.m changed/);
   });
+  it('is applied by the root postinstall so the fingerprint is stable across prebuild', () => {
+    const root = JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(root.scripts.postinstall).toContain('withMapsIndexClamp.cjs');
+    const patched = readFileSync(airMap, 'utf8');
+    expect(clampInsert(patched)).toBe(patched);
+  });
 });
