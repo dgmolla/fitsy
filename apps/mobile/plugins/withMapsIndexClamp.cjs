@@ -15,12 +15,24 @@ function clampInsert(source) {
   return source.replace(unsafe, clamped);
 }
 
-function patchAirMap(path) {
+function airMapPath() {
+  return join(dirname(require.resolve('react-native-maps/package.json')), 'ios/AirMaps/AIRMap.m');
+}
+
+function patchAirMap(path = airMapPath()) {
   writeFileSync(path, clampInsert(readFileSync(path, 'utf8')));
 }
 
 module.exports = config => withDangerousMod(config, ['ios', async modConfig => {
-  patchAirMap(join(dirname(require.resolve('react-native-maps/package.json')), 'ios/AirMaps/AIRMap.m'));
+  patchAirMap();
   return modConfig;
 }]);
 module.exports.clampInsert = clampInsert;
+
+// The root `postinstall` applies the clamp right after `npm install`, so the file is already patched when EAS and the local
+// compatibility gate fingerprint it. Patching only during prebuild changed the fingerprint after it was computed, and EAS rejected
+// build 14 ("Runtime version calculated on local machine not equal to runtime version calculated during build").
+if (require.main === module) {
+  try { airMapPath(); } catch { process.exit(0); } // react-native-maps is absent in installs that skip the mobile app
+  patchAirMap();
+}

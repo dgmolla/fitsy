@@ -20,6 +20,7 @@
     "test:coverage": "npm run test:coverage --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "type-check": "npm run type-check --workspaces --if-present",
+    "postinstall": "node apps/mobile/plugins/withMapsIndexClamp.cjs",
     "prepare": "git config core.hooksPath .githooks || true",
     "dev:env": "bash scripts/dev/write-local-env.sh",
     "dev:reset": "tsx scripts/dev/reset.ts",
