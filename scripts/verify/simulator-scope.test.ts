@@ -109,7 +109,6 @@ test.each([
   'apps/mobile/app.config.ts', 'apps/mobile/eas.json', 'apps/mobile/package.json',
   'apps/mobile/ios/Fitsy/AppDelegate.swift', 'apps/mobile/android/app/build.gradle',
   'apps/api/lib/auth.ts', 'apps/api/app/api/revenuecat/webhook/route.ts',
-  'apps/api/next.config.ts',
   'prisma/schema.prisma', 'package-lock.json',
   '.github/workflows/deploy.yml',
   'apps/mobile/components/NewUnmappedScreen.tsx',
@@ -528,4 +527,16 @@ test('Verify only classifies simulator scope with read-only credentials', () => 
   expect(existsSync(join(root, '.eas/workflows/mobile-e2e.yml'))).toBe(false);
   const registry = yaml.load(readFileSync(join(root, 'scripts/verify/registry.yml'), 'utf8')) as { checks: { name: string; script: string }[] };
   expect(registry.checks.some(check => check.name === 'mobile-e2e')).toBe(false);
+});
+
+test.each(['apps/api/next.config.ts', 'apps/api/instrumentation.ts', 'apps/api/sentry.server.config.ts', 'apps/api/tsconfig.json'])(
+  'server build/config only (%s) selects a 3-flow API smoke, not full (#1037)', path => {
+  const plan = select([path]);
+  expect(plan).toMatchObject({ scope: 'flow', flows: ['log-meal', 'map-search', 'menu-macro-serving'] });
+  expect(plan.reason).toContain(path);
+});
+
+test('server config mixed with any other source file keeps its own scope (#1037)', () => {
+  expect(select(['apps/api/next.config.ts', 'apps/api/package.json'])).toMatchObject({ scope: 'full' });
+  expect(select(['apps/api/next.config.ts', 'apps/mobile/app/_layout.tsx'])).toMatchObject({ scope: 'full' });
 });

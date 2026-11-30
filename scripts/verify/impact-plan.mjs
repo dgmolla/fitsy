@@ -579,6 +579,13 @@ export function simulatorSelection(files, { cwd = repository, env = process.env,
       entry.flows.length ? entry.reason || 'Source-mapped Discovery availability/default change; map/list/Shuffle, denied location and onboarding preview cover the affected entry'
         : 'Only Discovery comments changed; executable product inputs are unchanged', reviewTier), acceptanceCategories: entry.acceptanceCategories };
   }
+  // #1037: top-level server build/config files in apps/api change no mobile contract; run unit tests plus a small
+  // authenticated-API smoke instead of the full suite. Any other simulator-relevant file keeps its own scope.
+  const serverConfigFlows = ['log-meal', 'map-search', 'menu-macro-serving'];
+  const serverConfig = path => /^apps\/api\/(?:next\.config\.[cm]?[jt]s|instrumentation(?:-client)?\.ts|sentry\.(?:server|edge)\.config\.ts|tsconfig[^/]*\.json)$/.test(path);
+  if (!configKeys.length && source.length && source.every(serverConfig) && serverConfigFlows.every(flow => all.includes(flow)))
+    return result('medium', 'flow', serverConfigFlows,
+      `Server build/config only (${source.join(', ')}); API smoke through authenticated meal log, map search and menu flows instead of the full suite`);
   if (configKeys.length) return full(`Public native configuration changed: ${configKeys.join(', ')}`);
   // #873: the map-only components are owned by the map-search flows (mapped in screenFlows), so a map-only change selects
   // those flows instead of the full suite. Every other shared UI path still requires full coverage.
