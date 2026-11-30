@@ -1,7 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, readdirSync, statSync, statfsSync, openSync, closeSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, existsSync, readFileSync, readdirSync, statSync, statfsSync, openSync, closeSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import { isPlayableVideo, isSuccessfulCommand } from '../verify/product-flow.mjs';
@@ -132,6 +133,17 @@ export function saveFlowOutcomeReceipts(dir, result, summary, failureDetail = nu
   writeFileSync(join(dir, 'timing-summary.json'), JSON.stringify({ ...summary, priorReason, cleanupError,
     capturePolicyFailure: result.capturePolicyFailure || null }, null, 2) + '\n');
   if (failureDetail) writeFileSync(join(dir, 'failure.json'), JSON.stringify({ ...failureDetail, priorReason, cleanupError }, null, 2) + '\n');
+}
+// A failed flow's evidence lives in a worktree that is removed after merge (#1127).
+// Keep the small, diagnosable files in a durable user directory so the owning lane can still read them.
+export function keepFailureCopy(dir, flow, { keepRoot = join(homedir(), 'fitsy-review', 'failures'), now = new Date() } = {}) {
+  try {
+    const target = join(keepRoot, `${flow}-${now.toISOString().replace(/[:.]/g, '-')}`);
+    mkdirSync(target, { recursive: true });
+    const kept = ['failure.json', 'failure-screen.png', 'timing-summary.json'].filter(name => existsSync(join(dir, name)));
+    for (const name of kept) copyFileSync(join(dir, name), join(target, name));
+    return { target, kept };
+  } catch (error) { return { target: null, kept: [], error: error.message }; }
 }
 export function applyCapturePolicy(result, { verified, error = null }) {
   if (verified) return result;
