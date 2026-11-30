@@ -136,7 +136,7 @@ export function saveFlowOutcomeReceipts(dir, result, summary, failureDetail = nu
 }
 // A failed flow's evidence lives in a worktree that is removed after merge (#1127).
 // Keep the small, diagnosable files in a durable user directory so the owning lane can still read them.
-export function keepFailureCopy(dir, flow, { keepRoot = process.env.FITSY_FAILURE_KEEP_DIR || join(homedir(), 'fitsy-review', 'failures'), now = new Date() } = {}) {
+export function keepFailureCopy(dir, flow, { keepRoot = join(homedir(), 'fitsy-review', 'failures'), now = new Date() } = {}) {
   try {
     const target = join(keepRoot, `${flow}-${now.toISOString().replace(/[:.]/g, '-')}`);
     mkdirSync(target, { recursive: true });
