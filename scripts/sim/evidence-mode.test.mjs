@@ -299,3 +299,19 @@ test('a final candidate reuses complete supersets only with the same passing sou
     assert.equal(matchesFinalCandidate({ ...report, ...change }, selected), false, field);
   assert.equal(matchesFinalCandidate(null, selected), false, 'missing report');
 });
+
+test('keepFailureCopy keeps failure receipts in a durable directory outside the flow evidence dir (#1127)', async () => {
+  const { mkdtempSync, writeFileSync, readdirSync, existsSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { keepFailureCopy } = await import('./runner-controls.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'flow-'));
+  const keepRoot = mkdtempSync(join(tmpdir(), 'keep-'));
+  writeFileSync(join(dir, 'failure.json'), '{"flow":"x"}');
+  writeFileSync(join(dir, 'failure-screen.png'), 'png');
+  const result = keepFailureCopy(dir, 'x', { keepRoot });
+  assert.deepEqual(result.kept.sort(), ['failure-screen.png', 'failure.json']);
+  assert.ok(existsSync(join(result.target, 'failure.json')));
+  assert.equal(readdirSync(keepRoot).length, 1);
+  assert.equal(keepFailureCopy(dir, 'x', { keepRoot: '/dev/null/nope' }).target, null);
+});
