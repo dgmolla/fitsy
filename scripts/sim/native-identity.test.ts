@@ -293,3 +293,15 @@ test('the guard stays strict: a native source change while generating the baseli
     process.stdout.write(JSON.stringify({message}));`);
   expect(result.message).toMatch(/Inputs changed while generating the native project baseline/);
 });
+
+describe('native identity child failures (#1135)', () => {
+  it('reports exit code, stderr and stdout tail when a child fails', () => {
+    const output = execFileSync(process.execPath, ['--input-type=module', '-e',
+      `import {command} from ${JSON.stringify(modulePath)};
+       try { command(process.execPath, ['-e', 'process.stdout.write("out-line"); process.stderr.write("err-line"); process.exit(3)'], process.cwd(), process.env); }
+       catch (error) { process.stdout.write(error.message); }`], { encoding: 'utf8' });
+    expect(output).toContain('exit=3');
+    expect(output).toContain('stderr: err-line');
+    expect(output).toContain('stdout tail: out-line');
+  });
+});
