@@ -231,7 +231,7 @@ test('only a known non-subscriber is planned the generic nudge (#959)', async ()
     screen.unmount();
     return plan.map(reminder => reminder.kind);
   };
-  expect(await planFor(false)).toEqual(['nudge', 'nudge', 'nudge']);
+  expect(await planFor(false)).toEqual(['nudge', 'nudge', 'nudge', 'nudge']);
   expect(await planFor(null)).toEqual([]);
   expect(await planFor(true)).not.toContain('nudge');
 });
