@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
   realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { identityHash, nativeBuildDecision, nativeSourceIdentityHash, reusableNativeReceipt, sealReceipt } from './native-identity.mjs';
 
 const schema = 'fitsy.native-binary-cache.v2';
@@ -144,6 +145,23 @@ export function publishNativeArtifact(cache, receiptFile) {
       originalReceiptHash: sha(original), appHash: receipt.appHash, executableHash: executable }) + '\n', { flag: 'wx', mode: 0o600 });
   }, verify);
   return { key, artifact };
+}
+// simctl install copies the bundle with its modes, so a read-only cached app
+// fails with EACCES inside installcoordinationd. Install from a writable copy.
+export function withInstallableApp(app, install) {
+  if (!existsSync(app) || !hasReadonlyEntry(app)) return install(app);
+  const holder = mkdtempSync(join(tmpdir(), 'fitsy-install-')), copy = join(holder, basename(app));
+  try {
+    cpSync(app, copy, { recursive: true, dereference: false, mode: constants.COPYFILE_FICLONE });
+    permissions(copy, false);
+    return install(copy);
+  } finally { permissions(holder, false); rmSync(holder, { recursive: true, force: true }); }
+}
+function hasReadonlyEntry(path) {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink()) return false;
+  if (!(stat.mode & 0o200)) return true;
+  return stat.isDirectory() && readdirSync(path).some(name => hasReadonlyEntry(join(path, name)));
 }
 export function importedArtifactIntact(receipt, buildDir) {
   try {

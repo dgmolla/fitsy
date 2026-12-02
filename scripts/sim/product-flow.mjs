@@ -16,7 +16,7 @@ import { carriedFlows } from './resume-passed.mjs';
 import { buildProfile, bundleDelegate, embeddedBundleCompatibility, embeddedArtifactPlan, fixtureLabel, metroRoute } from './build-profile.mjs';
 import { recordedRunSelection, resolveSelection, selectionFromReport } from './run-selection.mjs';
 import { nativeIdentity, buildInputDrift, profileIdentity, nativeBuildDecision, reusableNativeReceipt, sealReceipt, identityHash, establishPreparationBaseline } from './native-identity.mjs';
-import { appTreeHash as treeHash, sharedNativeCacheDirectory, importNativeArtifact, importedArtifactIntact, publishNativeArtifact } from './shared-native-cache.mjs';
+import { appTreeHash as treeHash, sharedNativeCacheDirectory, importNativeArtifact, importedArtifactIntact, publishNativeArtifact, withInstallableApp } from './shared-native-cache.mjs';
 import { admitDisk, appendRecordedFlowFailure, applyCapturePolicy, archiveFailureEvidence, clock, completeMaestroRun, event, latestMaestroLog, nearestFailure, needsDiagnosis, keepFailureCopy, recordFlowOutcome, recordRunFailure, requireMetro, runRecordedFlow, runOwnedMaestro } from './runner-controls.mjs';
 import { classifySimulatorFailure, collectFlowFailures, flowFailuresError, flowFailuresSummary, maestroFailure, withEnvironmentRetry } from './failure-policy.mjs';
 import { prepareActiveEntitlement, verifyInactiveEntitlement } from './active-entitlement.mjs';
@@ -916,7 +916,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
     // restored through its original writable archive metadata.
     try { installedApp(udid, r.appHash); }
     catch {
-      run('xcrun', ['simctl', 'install', udid, app]);
+      withInstallableApp(app, installable => run('xcrun', ['simctl', 'install', udid, installable]));
       installedApp(udid, r.appHash);
     }
     const collected = await collectFlowFailures(flowsToRun, async flow => {

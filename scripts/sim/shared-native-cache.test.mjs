@@ -5,7 +5,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { appTreeHash, importNativeArtifact, importedArtifactIntact, nativeArtifactKey, publishNativeArtifact, sharedNativeCacheDirectory } from './shared-native-cache.mjs';
+import { appTreeHash, importNativeArtifact, importedArtifactIntact, nativeArtifactKey, publishNativeArtifact, sharedNativeCacheDirectory, withInstallableApp } from './shared-native-cache.mjs';
 import { identityHash, nativeBuildDecision, nativeIdentity, profileIdentity, sealReceipt } from './native-identity.mjs';
 import { recipeIdentity } from './product-flow.mjs';
 import { digest, inputHash } from '../verify/product-flow.mjs';
@@ -355,4 +355,32 @@ test('Release remains outside the shared Metro cache and explicit force/off bypa
   assert.throws(() => sharedNativeCacheDirectory(f.root, { ...f.env, FITSY_NATIVE_CACHE_DIR: '../relative' }), /absolute/);
   assert.deepEqual(sealReceipt(f.receipt), f.receipt);
   assert.equal(nativeBuildDecision({ receipt: f.receipt, native: f.native, profile: f.profile, recipe: f.recipe, appIntact: true }).rebuild, false);
+});
+
+test('withInstallableApp hands install a writable copy of a read-only cached app and cleans up', () => {
+  const root = mkdtempSync(join(tmpdir(), 'fitsy-installable-'));
+  const app = join(root, 'Fitsy.app');
+  mkdirSync(join(app, 'Frameworks'), { recursive: true });
+  writeFileSync(join(app, 'Fitsy'), 'binary');
+  writeFileSync(join(app, 'Frameworks', 'a'), 'a');
+  chmodSync(join(app, 'Fitsy'), 0o500); chmodSync(join(app, 'Frameworks', 'a'), 0o400);
+  chmodSync(join(app, 'Frameworks'), 0o500); chmodSync(app, 0o500);
+  let seen;
+  try {
+    const result = withInstallableApp(app, copy => {
+      seen = copy;
+      assert.notEqual(copy, app);
+      assert.ok(lstatSync(copy).mode & 0o200);
+      assert.ok(lstatSync(join(copy, 'Frameworks', 'a')).mode & 0o200);
+      assert.equal(readFileSync(join(copy, 'Frameworks', 'a'), 'utf8'), 'a');
+      return 'ok';
+    });
+    assert.equal(result, 'ok');
+    assert.equal(existsSync(seen), false);
+    chmodSync(app, 0o700); chmodSync(join(app, 'Frameworks'), 0o700); chmodSync(join(app, 'Fitsy'), 0o700); chmodSync(join(app, 'Frameworks', 'a'), 0o600);
+    assert.equal(withInstallableApp(app, copy => copy), app);
+  } finally {
+    chmodSync(app, 0o700); chmodSync(join(app, 'Frameworks'), 0o700); chmodSync(join(app, 'Fitsy'), 0o600); chmodSync(join(app, 'Frameworks', 'a'), 0o600);
+    rmSync(root, { recursive: true, force: true });
+  }
 });
