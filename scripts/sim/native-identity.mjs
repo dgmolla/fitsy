@@ -14,7 +14,17 @@ export const identityHash = value => sha(stable(value));
 export const sealReceipt = ({ receiptHash, ...receipt }) => ({ ...receipt, receiptHash: identityHash(receipt) });
 const nativeFile = path => /^(apps\/mobile\/ios\/|patches\/)/.test(path) ||
   /^apps\/mobile\/(?:(?:expo|react-native)\.config\.[cm]?[jt]s|plugins\/)/.test(path);
-const command = (cmd, args, cwd, env) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).trim();
+// execFileSync's own message is only "Command failed: <cmd>"; the child's exit code, signal and
+// output tails are what diagnose a runner-only failure (#1135), so carry them in the error.
+export const command = (cmd, args, cwd, env) => {
+  try {
+    return execFileSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch (error) {
+    const tail = value => String(value ?? '').trim().slice(-600) || '(empty)';
+    error.message = `${error.message}\nexit=${error.status ?? 'none'} signal=${error.signal ?? 'none'} cwd=${cwd}\nstderr: ${tail(error.stderr)}\nstdout tail: ${tail(error.stdout)}`;
+    throw error;
+  }
+};
 const normalize = (value, root) => {
   if (typeof value === 'string') return value.startsWith(root) ? `<checkout>/${relative(root, value)}` : value;
   if (Array.isArray(value)) return value.map(item => normalize(item, root));
