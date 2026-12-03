@@ -1,7 +1,7 @@
 # Shipping flow
 
 Open GitHub issues labeled `codex` are the queue; issues and PRs hold ownership, attempts, proof, and next actions.
-Follow the [Orchestrator](../../../AGENTS.md#orchestrator) rules using `gh` directly, with one orchestrator and at most two per-issue workers.
+Follow the [Infinitary crewmate shipping](../../../AGENTS.md#shipping-as-an-infinitary-crewmate) rules: one task per branch, merged only from the Infinitary merge card.
 The orchestrator only preflights, picks issues, starts workers, watches, and cleans up; it never edits code or merges.
 Each worker owns one issue until its PR merges or the issue is marked blocked, including existing PRs that need completion.
 Every task has a small, pass/fail "Done when"; every PR records Done-when, command/output proof, and what was skipped.
@@ -54,8 +54,8 @@ A tooling lane that does not hold the simulator must not open a separate PR for 
 It commits the change on the app lane's branch that needs it, or hands it to the app lane with a `handoff` + `lane:app` issue when the work starts, not after the PR stalls.
 Right after opening any PR, check its required contexts and hand off in the same turn if `product-flow/local` is required and cannot be produced by the owner.
 
-Only workers enable squash auto-merge; never merge manually, bypass checks, use `--no-verify`, or change repository settings or required checks.
-Follow all [Hard rules](../../../AGENTS.md#hard-rules-both-roles), including no production data writes, secrets in logs, App Store submission, RevenueCat production use, rate-limiter fail-open, or `git gc`.
+Never enable auto-merge or merge manually, bypass checks, use `--no-verify`, or change repository settings or required checks.
+Follow all [Hard rules](../../../AGENTS.md#hard-rules), including no production data writes, secrets in logs, App Store submission, RevenueCat production use, rate-limiter fail-open, or `git gc`.
 Dawit pre-approved native builds (EAS build + TestFlight upload) on November 2, 2026 when rollout requires one, including OTA fingerprint mismatch; this supersedes older requests for native-build approval.
 Run at most one native build/upload at a time, record it on the issue/PR, then do the OTA; never submit to App Store review.
 Serialize that work with `~/fitsy-wt/native-build.lock` under the same ownership rules as the simulator lock.
