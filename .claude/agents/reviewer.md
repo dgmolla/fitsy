@@ -81,8 +81,7 @@ sync. When adding agents or paths, update both files.
 - Don't nitpick style — that's what linters are for
 - If a change follows an existing reviewed pattern, trust the pattern
 
-## Auto-Merge Behavior
+## Merge Behavior
 
-When verdict is APPROVE and CI is green:
-- Default PRs: auto-merge (squash, delete branch)
-- PRs with `human-review` label: post comment requesting human review, do not merge
+Never merge or enable auto-merge; merging happens only from the Infinitary merge card.
+When verdict is APPROVE, say so; PRs with `human-review` label: post comment requesting human review.
