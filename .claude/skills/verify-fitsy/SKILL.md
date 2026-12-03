@@ -11,7 +11,7 @@ Infinitary's own flows (task brief, review, merge card) control orchestration; t
 Retain the real product, security, release and human-authorization contracts in AGENTS.md.
 
 Own every resource you start: one simulator you create and delete, one lock hold, your own Metro and API ports and your own Docker containers.
-Take `~/fitsy-wt/simulator.lock` before using Simulator or Maestro, serialize native builds with `~/fitsy-wt/native-build.lock`, and release only your own claims.
+Wrap Simulator and Maestro commands in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, and serialize native builds with `lockf -t 3600 ~/fitsy-wt/native-build.lock <command>`.
 Check disk and memory before starting; stop and delete what the task created before it closes.
 
 ## Launch
@@ -37,7 +37,6 @@ Classify setup or tool failure separately from application failure.
 Verify the journey's documented app-data and keychain starting state when a fresh anonymous iOS flow follows sign-in.
 For the first post-launch XCTest error, compare native bootstrap, liveness and termination evidence with the failed observation before classifying an app crash; keep bounded readiness retries before product interaction and retain every required assertion.
 Inspect process ownership through PIDs, parent IDs and executable names; keep raw arguments private because Maestro fixture options can contain credentials.
-For the Mac sim-review runner, use its read-only `stability-status.py` helper for progress when available, and never print raw process arguments or environment values.
 For installed Maestro stdio MCP, distinguish optional cloud-documentation tools from local device capability; use returned schemas and the committed flow syntax when cloud documentation is unavailable.
 Supply a complete appId/config header for run_flow when the actual installed parser requires it, even if its description advertises headerless commands.
 Missing tools or an unavailable environment make the result blocked or inconclusive, never passed.
@@ -67,7 +66,6 @@ Respect recorded human UI selections and approval boundaries without asking for 
 
 Keep the action and resulting observed state, source and environment identity, exact command, result, raw failures and relevant screenshots/traces.
 For mobile, use the canonical product-flow artifact formats and publisher; hand-written prose is not a replacement for a required receipt.
-Run final-candidate commands inside the repository's required session or other supported admission path when this checkout requires one.
 A development walkthrough is distinct from final release acceptance.
 Keep failed tool events in diagnostic evidence and describe any successful retry without rewriting the original failure.
 Verify side effects as well as screen appearance.
@@ -81,5 +79,5 @@ Synthetic orchestration counts do not establish production speed.
 Stop only the processes and resource claims this task owns, using existing lifecycle commands.
 Preserve a server or device needed by a still-active validation/publication step.
 Keep source and required raw failures, UI evidence, review history and release receipts available after teardown.
-Use the cleanup skill for unnecessary captures only after their dependencies end and the strict four-hour cutoff passes.
-Record what passed, what failed or could not run, and the exact next action in the worker handoff.
+Delete unneeded captures once nothing depends on them.
+Record what passed, what failed or could not run, and the exact next action in the task report.

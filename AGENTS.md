@@ -9,7 +9,7 @@ Read the applicable [API](apps/api/AGENTS.md), [mobile](apps/mobile/AGENTS.md), 
 - Climb the minimalism ladder: does it need to exist; reuse repo code, platform features, standard libraries, or installed dependencies; then write the minimum code.
 - One task = one branch = one PR; keep tasks small and prefer app work over process work.
 - Test scope comes from change-impact routing (#773); coupled tooling and product changes can ship together.
-- Keep task state and proof in GitHub issues and PRs, not a local process or queue.
+- The Infinitary task record holds task state, PR stories hold proof, and GitHub issues stay the outside record.
 - Reproduce bugs through the real user journey before fixing them.
 - Add one small test where the risk is: branching logic, parsing, money, auth, or security; trivial changes stay trivial.
 - Never skip, weaken, or bypass checks; no `--no-verify`, no admin merge, and never touch required-check configuration.
@@ -31,7 +31,7 @@ Use Infinitary's own flows for planning, review, merge cards and PR stories; thi
 - Read the task's goal and Done-when first; if Done-when is missing, derive a small pass/fail one and record it.
 - Before every push, select tests for the changed files with `node scripts/verify/focused-tests.mjs --set <test paths>` and run `node scripts/verify/run.mjs --layer=0-1 --stage=cheap --scope=changed`.
   Push normally with hooks enabled; a local gate failure is not a repair attempt.
-- Open the PR through Infinitary (`show_merge_card`/`open_change`), which writes the story; keep the repo PR template's Done-when, proof and skipped-work content in it.
+- Open the PR through Infinitary (`show_merge_card`/`open_change`), which writes the story; fill the repo PR template's Summary, Test plan and Local product-flow evidence sections, with Done-when, proof and skipped work in them.
 - Never enable GitHub auto-merge or `gh pr merge`; merging happens only from the Infinitary merge card.
 - Drive the PR to green: required checks are Verify, AI review and `product-flow/local`.
   Read failed logs, fix on the branch, push and recheck; if BEHIND, bring the branch up to date with main.
@@ -44,16 +44,15 @@ Use Infinitary's own flows for planning, review, merge cards and PR stories; thi
 ### Simulator and native builds
 
 The Mac has 16 GB RAM and one Simulator/Maestro user at a time.
-The one simulator lock is `~/fitsy-wt/simulator.lock`: take it atomically, record the task key and PID, and remove only your own lock on exit.
-Reclaim a stale lock only after verifying its owner and simulator consumers have stopped.
+The one simulator lock is `~/fitsy-refactor/loop/sim.lock`: wrap every simulator or Maestro command in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, which releases on exit.
 Create and delete simulators your task owns; never touch another task's or the retired lanes' simulators.
 Native builds (EAS build + TestFlight upload) are pre-approved by Dawit on November 2, 2026 when required to roll out a change, including an OTA fingerprint mismatch.
 Run at most one native build/upload at a time, note it in the PR, then do the OTA; never submit to App Store review.
-Use `~/fitsy-wt/native-build.lock` with the same ownership and stale-lock rules as the simulator lock.
+Serialize native builds with `lockf -t 3600 ~/fitsy-wt/native-build.lock <command>`.
 
 ### Hard rules
 
 Never merge manually, admin-bypass, weaken or skip required checks, use `--no-verify`, or change repository settings.
 Never print secrets or tokens, write production data, submit to the App Store (TestFlight only), use RevenueCat outside sandbox, make the rate limiter fail open, or run `git gc`.
-Do not delete files outside the task's working copy.
+Do not delete files outside the task's working copy, except the simulators, temporary files and caches the task itself created.
 See [shipping flow](docs/engineering/devops/shipping-flow.md) for the lifecycle and simulator boundary.

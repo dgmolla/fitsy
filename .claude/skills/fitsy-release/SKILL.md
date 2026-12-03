@@ -21,8 +21,10 @@ Read [the iOS release runbook](../../../docs/engineering/devops/ios-release-runb
    If main is stale, set the next unused number in a local-only commit and regenerate the fingerprint from it.
 3. Confirm a native build is needed.
    Run `node scripts/deploy/native-compatibility.mjs --channel=testflight --production-env`; a compatible binary means OTA instead (step 6).
-4. Dispatch the build.
-   Run `gh workflow run eas-build.yml --repo dgmolla/fitsy --ref <green-sha-or-tag>`, or push a `vX.Y.Z` tag.
+4. Tag the build source and dispatch the build.
+   From the exact build commit (the green commit, plus the local build-number commit if step 2 made one), run `node scripts/deploy/push-build-source.mjs`.
+   It tags HEAD as `build/<version>-<buildNumber>`, pushes the tag and refuses unless the remote tag resolves to HEAD; do not build if it fails.
+   Dispatch `eas-build.yml` on that pushed tag (`ref` is a branch or tag, never a commit id) through Infinitary's GitHub write, which watches the run; a `vX.Y.Z` tag also triggers it.
    The workflow builds with the `testflight` profile, submits to TestFlight, then runs `scripts/deploy/testflight-post-submit`.
    Locally, preflight with `node scripts/deploy/testflight-post-submit --preflight`.
 5. Post-submit.
