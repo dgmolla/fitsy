@@ -11,7 +11,7 @@ Infinitary's own flows (task brief, review, merge card) control orchestration; t
 Retain the real product, security, release and human-authorization contracts in AGENTS.md.
 
 Own every resource you start: one simulator you create and delete, one lock hold, your own Metro and API ports and your own Docker containers.
-Wrap Simulator and Maestro commands in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, and serialize native builds with `lockf -t 3600 ~/fitsy-wt/native-build.lock <command>`.
+Wrap Simulator and Maestro commands in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, and hold the native-build lock as described in AGENTS.md.
 Check disk and memory before starting; stop and delete what the task created before it closes.
 
 ## Launch

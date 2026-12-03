@@ -48,11 +48,12 @@ The one simulator lock is `~/fitsy-refactor/loop/sim.lock`: wrap every simulator
 Create and delete simulators your task owns; never touch another task's or the retired lanes' simulators.
 Native builds (EAS build + TestFlight upload) are pre-approved by Dawit on November 2, 2026 when required to roll out a change, including an OTA fingerprint mismatch.
 Run at most one native build/upload at a time, note it in the PR, then do the OTA; never submit to App Store review.
-Serialize native builds with `lockf -t 3600 ~/fitsy-wt/native-build.lock <command>`.
+Hold `~/fitsy-wt/native-build.lock` for the whole build: create it atomically with your task key before starting the build, and remove only your own when the build run (including upload) finishes.
+Reclaim a stale lock only after confirming its owner has stopped.
 
 ### Hard rules
 
 Never merge manually, admin-bypass, weaken or skip required checks, use `--no-verify`, or change repository settings.
 Never print secrets or tokens, write production data, submit to the App Store (TestFlight only), use RevenueCat outside sandbox, make the rate limiter fail open, or run `git gc`.
-Do not delete files outside the task's working copy, except the simulators, temporary files and caches the task itself created.
+Do not delete files outside the task's working copy, except the simulators, locks, temporary files and caches the task itself created.
 See [shipping flow](docs/engineering/devops/shipping-flow.md) for the lifecycle and simulator boundary.

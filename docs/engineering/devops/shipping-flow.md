@@ -18,7 +18,7 @@ Right after opening a PR, check its required contexts and start that run in the 
 
 Dawit pre-approved native builds (EAS build + TestFlight upload) on November 2, 2026 when rollout requires one, including OTA fingerprint mismatch.
 Run at most one native build/upload at a time, record it in the PR, then do the OTA; never submit to App Store review.
-Serialize native builds with `lockf -t 3600 ~/fitsy-wt/native-build.lock <command>`.
+Hold the native-build lock as described in [AGENTS.md](../../../AGENTS.md#simulator-and-native-builds).
 
 ## Deprecated: old local loop
 
