@@ -56,4 +56,4 @@ Reclaim a stale lock only after confirming its owner has stopped.
 Never merge manually, admin-bypass, weaken or skip required checks, use `--no-verify`, or change repository settings.
 Never print secrets or tokens, write production data, submit to the App Store (TestFlight only), use RevenueCat outside sandbox, make the rate limiter fail open, or run `git gc`.
 Do not delete files outside the task's working copy, except the simulators, locks, temporary files and caches the task itself created.
-See [shipping flow](docs/engineering/devops/shipping-flow.md) for the lifecycle and simulator boundary.
+See [shipping flow](docs/engineering/devops/shipping-flow.md) for the simulator and native-gate details.
