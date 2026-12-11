@@ -2,7 +2,7 @@
 
 `scripts/review/simple-review.mjs` is the supported review runner.
 The `Simple review` workflow runs its dependency-free behavior tests for same-repository pull requests.
-The owner's installed local reviewer supplies the `AI review` commit status using the Codex subscription.
+The owner's installed local reviewer supplies the `AI review` commit status using the owner's Claude Code subscription.
 Removing the retired repository poller does not change that status or GitHub merge requirements.
 
 The runner imports only Node built-ins.
