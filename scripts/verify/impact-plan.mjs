@@ -143,10 +143,10 @@ export function mappedCategories(path) {
 export const staticLegalPage = path => /^apps\/api\/app\/(?:privacy|terms|support)\/page\.tsx$/.test(path);
 const simulatorSource = path => !documentationPath(path) && !staticLegalPage(path) && !/\.(md|rst|txt)$/.test(path) &&
   !/(?:\.test\.|\.spec\.|\.d\.ts$|__tests__\/|__mocks__\/|(?:^|\/)(?:__fixtures__|test-fixtures)\/)/.test(path);
-// Next metadata routes return data (sitemap XML, robots rules, web manifest JSON) and render no screen. Next serves robots and
-// manifest only from the app root and sitemap from any segment. .tsx/.jsx variants and image metadata (icon, opengraph-image)
-// can render, so they stay UI.
-const nextMetadataRoute = path => /^apps\/api\/app\/(?:(?:[^/]+\/)*sitemap|robots|manifest)\.[jt]s$/.test(path);
+// Next metadata routes return data (sitemap XML, robots rules, web manifest JSON) and render no screen. Only the app-root files
+// qualify: a nested file of the same name can be a helper in a private or components folder that pages import. .tsx/.jsx
+// variants and image metadata (icon, opengraph-image) can render, so they stay UI.
+const nextMetadataRoute = path => /^apps\/api\/app\/(?:sitemap|robots|manifest)\.[jt]s$/.test(path);
 const uiPath = path => !nextMetadataRoute(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
   /^(?:apps\/mobile\/(?:app|components|assets|styles|theme|tokens)\/|apps\/(?:web|landing|api)\/(?:src\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/)|(?:(?:web|src)\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/))/.test(path);
 const mapOnlyComponent = /^apps\/mobile\/components\/(?:DiscoveryMap|DiscoveryViewToggle)\.[A-Za-z]+$/;

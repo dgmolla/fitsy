@@ -141,13 +141,14 @@ test('only the three legal pages are exempt: other web UI and a legal page never
 });
 
 // Next metadata routes return sitemap, robots or web manifest data and render no screen.
-test.each(['apps/api/app/sitemap.ts', 'apps/api/app/robots.ts', 'apps/api/app/manifest.ts', 'apps/api/app/restaurants/sitemap.ts'])(
+test.each(['apps/api/app/sitemap.ts', 'apps/api/app/robots.ts', 'apps/api/app/manifest.ts'])(
   'the Next metadata route %s needs no simulator run', path => {
   expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });
 
 test('renderable metadata and non-route files of the same name keep full, and a metadata route never changes a mobile selection', () => {
-  for (const path of ['apps/api/app/opengraph-image.tsx', 'apps/api/app/sitemap.tsx', 'apps/api/app/restaurants/robots.ts'])
+  for (const path of ['apps/api/app/opengraph-image.tsx', 'apps/api/app/sitemap.tsx', 'apps/api/app/restaurants/robots.ts',
+    'apps/api/app/components/sitemap.ts', 'apps/api/app/_private/sitemap.ts'])
     expect(select([path])).toMatchObject({ scope: 'full' });
   expect(select(['apps/api/app/sitemap.ts', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
 });
