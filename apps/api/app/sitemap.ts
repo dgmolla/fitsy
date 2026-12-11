@@ -4,7 +4,7 @@ import { slugWithId } from "@/lib/seoUtils";
 
 export const revalidate = 86400;
 
-const BASE_URL = "https://fitsy.app";
+const BASE_URL = "https://fitsy.org";
 
 // Sitemap caps. Vercel's per-page ISR fallback limit is ~19 MB, and the
 // sitemap.xml protocol caps each file at 50k URLs / 50 MB. Followup:
