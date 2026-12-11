@@ -140,6 +140,18 @@ test('only the three legal pages are exempt: other web UI and a legal page never
   expect(select(['apps/api/app/privacy/page.tsx', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
 });
 
+// Next metadata routes return sitemap, robots or web manifest data and render no screen.
+test.each(['apps/api/app/sitemap.ts', 'apps/api/app/robots.ts', 'apps/api/app/manifest.ts', 'apps/api/app/restaurants/sitemap.ts'])(
+  'the Next metadata route %s needs no simulator run', path => {
+  expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
+});
+
+test('renderable metadata and non-route files of the same name keep full, and a metadata route never changes a mobile selection', () => {
+  for (const path of ['apps/api/app/opengraph-image.tsx', 'apps/api/app/sitemap.tsx', 'apps/api/app/restaurants/robots.ts'])
+    expect(select([path])).toMatchObject({ scope: 'full' });
+  expect(select(['apps/api/app/sitemap.ts', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
+});
+
 test('multiple affected areas union and deduplicate flows independently of path order', () => {
   const paths = ['apps/mobile/lib/menuFilters.ts', 'apps/mobile/app/macro-setup.tsx',
     'apps/mobile/app/restaurant/[id].tsx', 'docs/guide.md'];
