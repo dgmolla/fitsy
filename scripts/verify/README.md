@@ -130,6 +130,7 @@ Acceptance rejects an omitted selected flow or a truncated command report, as we
 Manifest edits confined to verification scripts are verification tooling, so they do not request a simulator.
 Dependency, lifecycle/build script and other manifest changes retain their normal risk; unreadable manifest comparisons cannot narrow coverage.
 Every mobile or web UI source change requires simulator/E2E coverage.
+Next metadata routes that only return data (`sitemap`, `robots` and `manifest` as `.js` or `.ts` at the app root) render no screen, so they are not UI and select `none`; `.tsx`/`.jsx` variants and image metadata stay UI.
 Proven literal copy or StyleSheet value edits on mapped screens select `scope: smoke` and `mode: render`, using the maintained journey's setup through the screen's render assertion and a screenshot.
 Changed navigation, state, forms, new/deleted screens and uncertain syntax retain affected E2E flows.
 Shared components, theme/assets, app shells and unmapped UI require the full suite.
