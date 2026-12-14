@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking } from 'react-native';
 import { fireEvent, renderRouter, waitFor } from 'expo-router/testing-library';
 import Tuning from '../app/welcome/tuning';
-import { saveOnboardingField } from '../lib/onboardingStorage';
+import { saveOnboardingField } from './onboardingStorage';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));

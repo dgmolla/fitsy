@@ -8,7 +8,7 @@ import { EDITORIAL, TEXT } from '@/lib/brand';
 import { getOnboardingData, saveOnboardingField } from '@/lib/onboardingStorage';
 import { getMacroTargets, getMacroTargetSource, saveMacroTargets, type StoredMacroTargets } from '@/lib/macroStorage';
 import { calculateMacros } from '@/lib/macroCalculator';
-import { OnboardingMealSources } from '@/components/OnboardingMealSources';
+import { OnboardingMealSources } from '@/lib/onboardingMealSources';
 import { useRouteContinuation } from '@/lib/useRouteContinuation';
 import { isCompleteTarget, macroCalories, parseTarget, settleTargetEdit } from '@/lib/macroEnergy';
 
