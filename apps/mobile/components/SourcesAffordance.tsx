@@ -5,14 +5,10 @@ import { EDITORIAL, FONTS, TEXT } from '@/lib/brand';
 import { HealthSourcesSheet } from './HealthSourcesSheet';
 
 type Props = {
-  /** Prefix test id; sheet uses `${testID}-sheet`. */
   testID: string;
-  /** Optional label override (Profile Settings uses a longer title). */
   label?: string;
-  /** Show medical disclaimer inside the sheet. */
   includeDisclaimer?: boolean;
   style?: StyleProp<TextStyle>;
-  /** When true, render as a full-width settings-style row instead of an inline link. */
   asRow?: boolean;
 };
 

@@ -30,7 +30,7 @@ import { DevTestAccountControl } from '@/components/DevTestAccountControl';
 import { MACRO_COLORS } from '@/lib/macroColors';
 import { updateProfileFieldAndTargets } from '@/lib/profileTargetUpdate';
 import { openLegalLink } from '@/lib/legalLinks';
-import { MEDICAL_DISCLAIMER } from '@/lib/healthSources';
+import { MEDICAL_DISCLAIMER } from '@/lib/medicalDisclaimer';
 import {
   trackMacroTargetsEdited,
   trackProfileAccountDeleted,
