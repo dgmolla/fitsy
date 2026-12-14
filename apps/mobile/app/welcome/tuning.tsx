@@ -8,7 +8,7 @@ import { EDITORIAL, TEXT } from '@/lib/brand';
 import { getOnboardingData, saveOnboardingField } from '@/lib/onboardingStorage';
 import { getMacroTargets, getMacroTargetSource, saveMacroTargets, type StoredMacroTargets } from '@/lib/macroStorage';
 import { calculateMacros } from '@/lib/macroCalculator';
-import { MealTargetSources } from '@/components/MealTargetSources';
+import { OnboardingMealSources } from '@/components/OnboardingMealSources';
 import { useRouteContinuation } from '@/lib/useRouteContinuation';
 import { isCompleteTarget, macroCalories, parseTarget, settleTargetEdit } from '@/lib/macroEnergy';
 
@@ -100,7 +100,7 @@ function PlanReadyScreen() {
       </View>
       {calorieShortfall && <Text style={s.note} accessibilityLiveRegion="polite">Calories must cover the macros you entered.</Text>}
       <Text style={s.note}>Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary. Not medical advice.</Text>
-      <MealTargetSources />
+      <OnboardingMealSources />
     </WelcomeScreen>
   );
 }

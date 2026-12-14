@@ -15,7 +15,7 @@ const SOURCES = [
 ] as const;
 
 /** A quiet "How we calculate this" row that opens a native page sheet of sources. */
-export function MealTargetSources() {
+export function OnboardingMealSources() {
   const [open, setOpen] = useState(false);
   return (
     <>
