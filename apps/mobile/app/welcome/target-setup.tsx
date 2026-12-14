@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
 import { WelcomeActions } from '@/components/WelcomeActions';
 import { AnimatedPress } from '@/components/AnimatedPress';
+import { SourcesAffordance } from '@/components/SourcesAffordance';
 import { EDITORIAL, TEXT } from '@/lib/brand';
 import { rememberGoalReturnTo, useOnboardingStep } from '@/lib/onboardingResume';
 import { getOnboardingData, saveOnboardingField } from '@/lib/onboardingStorage';
@@ -87,6 +88,7 @@ function TargetSetupScreen() {
         <View style={s.copy}><Text style={s.title}>{title}</Text><Text style={s.detail}>{detail}</Text></View>
         <Ionicons name={mode === value ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={mode === value ? EDITORIAL.greenAccent : EDITORIAL.textSoft} />
       </AnimatedPress>)}
+      {saved ? <SourcesAffordance testID="target-setup-sources" style={s.sources} /> : null}
     </View>
   </WelcomeScreen>;
 }
@@ -97,6 +99,7 @@ const s = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   title: { ...TEXT.body, fontSize: 16, color: EDITORIAL.green },
   detail: { ...TEXT.bodySmall, lineHeight: 21 },
+  sources: { marginTop: 4 },
 });
 
 export default requireWelcomeGoal(TargetSetupScreen, '/welcome/target-setup');

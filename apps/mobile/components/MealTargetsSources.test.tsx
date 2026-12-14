@@ -8,10 +8,14 @@ import {
 } from './OnboardingNavigationHarness';
 import Tuning from '../app/welcome/tuning';
 import Profile from '../app/(tabs)/profile';
+import TargetSetup from '../app/welcome/target-setup';
 import { FilterPopup } from './FilterPopup';
+import { MacroStrip } from './DiscoveryChrome';
+import { OnboardingAccountSummary } from './OnboardingAccountSummary';
 
 const tuningRoutes = { ...routes, 'welcome/tuning': Tuning };
 const profileRoutes = { ...routes, '(tabs)/profile': Profile };
+const targetSetupRoutes = { ...routes, 'welcome/target-setup': TargetSetup };
 
 it('shows a Sources affordance on the meal-target tuning screen with the Mifflin citation', async () => {
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
@@ -57,4 +61,26 @@ it('keeps the Profile Sources row available after meal targets load', async () =
   await screen.findByTestId('profile-edit-meal-targets');
   expect(screen.getByTestId('profile-meal-targets-sources')).toBeTruthy();
   expect(screen.getByTestId('profile-sources')).toBeTruthy();
+});
+
+it('shows Sources on Discovery MacroStrip, target-setup saved card, and sign-in summary', async () => {
+  const strip = render(
+    <MacroStrip macros={{ protein: '40', carbs: '60', fat: '20', calories: '580' }} onEdit={jest.fn()} />,
+  );
+  expect(strip.getByTestId('discovery-macro-sources')).toBeTruthy();
+
+  const summary = render(
+    <OnboardingAccountSummary
+      intent={{ restaurantName: 'Demo', query: 'salmon', areaName: 'LA' } as never}
+      targets={{ protein: '40', carbs: '60', fat: '20', calories: '580' }}
+    />,
+  );
+  expect(summary.getByTestId('signup-meal-targets-sources')).toBeTruthy();
+
+  await AsyncStorage.clear();
+  await saveOnboardingField('goal', 'performance');
+  await saveMacroTargets({ protein: '40', carbs: '60', fat: '20', calories: '580' });
+  const screen = renderJourney('/welcome/target-setup', targetSetupRoutes);
+  await screen.findByTestId('target-mode-saved');
+  expect(screen.getByTestId('target-setup-sources')).toBeTruthy();
 });

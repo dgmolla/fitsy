@@ -41,3 +41,12 @@ it('keeps the App Store medical disclaimer wording stable (#953)', () => {
     'Nutrition values are estimates and approximate planning information, not medical advice.',
   );
 });
+
+it('attributes the activity-factor paper to Ramirez-Marrero et al. and softens AMDR claims', () => {
+  const activity = HEALTH_SOURCES.find((source) => source.id === 'activity-coefficients');
+  const amdr = HEALTH_SOURCES.find((source) => source.id === 'amdr');
+  expect(activity?.citation).toContain('Ramirez-Marrero FA');
+  expect(activity?.citation).not.toMatch(/Jaime/);
+  expect(amdr?.supports).toMatch(/suggested default/i);
+  expect(amdr?.supports).toMatch(/manual edits are not forced/i);
+});

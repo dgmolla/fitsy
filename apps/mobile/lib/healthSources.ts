@@ -1,7 +1,8 @@
 /**
  * Citations for calorie/macro calculations shown in the app (Apple 1.4.1).
  * Each entry maps to a real number or method the code uses; do not invent sources.
- * URLs verified resolving as of Dec 14 2026.
+ * URLs and bibliographic fields checked against PubMed/PMC/FAO/Health Canada/DGA
+ * pages on 2026-12-14.
  */
 
 export type HealthSource = {
@@ -47,14 +48,14 @@ export const HEALTH_SOURCES = [
   {
     id: 'activity-coefficients',
     label: 'Activity factors (clinical)',
-    supports: 'Fitsy activity multipliers (1.2, 1.375, 1.55, 1.725) used with Mifflin-St Jeor — conventional clinical PA coefficients documented alongside these equations.',
-    citation: 'Jaime Vázquez-Vela et al. Predicted vs. Actual Resting Energy Expenditure and Activity Coefficients. J Obes. 2014; PMC4383286 (Table 1 PA coefficients 1.2–1.725).',
+    supports: 'Fitsy activity multipliers (1.2, 1.375, 1.55, 1.725) used with Mifflin-St Jeor — conventional clinical PA coefficients listed for Harris-Benedict / Mifflin-St Jeor style equations.',
+    citation: 'Ramirez-Marrero FA, Edens KL, Joyner MJ, Curry TB. Predicted vs. Actual Resting Energy Expenditure and Activity Coefficients: Post-Gastric Bypass, Lean and Obese Women. Obes Control Ther. 2014;1(2):1-7. PMC4383286 (Table 1 PA coefficients 1.2–1.725).',
     url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4383286/',
   },
   {
     id: 'amdr',
     label: 'DRI AMDR (Health Canada)',
-    supports: 'Adult macronutrient ranges Fitsy stays within: carbohydrate 45–65%, protein 10–35%, fat 20–35% of energy.',
+    supports: "Fitsy's suggested default macro splits fall within adult AMDRs: carbohydrate 45–65%, protein 10–35%, fat 20–35% of energy (manual edits are not forced into these ranges).",
     citation: 'Health Canada. Dietary reference intakes tables: Reference values for macronutrients — Acceptable Macronutrient Distribution Ranges (AMDRs).',
     url: 'https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html',
   },
@@ -68,7 +69,7 @@ export const HEALTH_SOURCES = [
   {
     id: 'calorie-deficit',
     label: 'Dietary Guidelines 2015–2020',
-    supports: 'Starting calorie adjustment for weight loss (~500–750 kcal/day reduction guidance that informs Fitsy’s lose-fat offset).',
+    supports: 'Starting calorie adjustment for weight loss (~500–750 kcal/day reduction guidance that informs Fitsy’s lose-fat offset of −500 kcal; build-muscle +250 kcal and the 3.5 meals/day split are product defaults).',
     citation: 'U.S. Department of Health and Human Services and U.S. Department of Agriculture. 2015–2020 Dietary Guidelines for Americans. 8th Edition (calorie balance / weight management).',
     url: 'https://www.dietaryguidelines.gov/sites/default/files/2019-05/2015-2020_Dietary_Guidelines.pdf',
   },

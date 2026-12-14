@@ -6,6 +6,7 @@ import { EDITORIAL } from '@/lib/brand';
 import { BlurFallback } from '@/lib/BlurFallback';
 import { DiscoveryViewToggle } from './DiscoveryViewToggle';
 import { ShuffleButton } from './ShuffleButton';
+import { SourcesAffordance } from './SourcesAffordance';
 import { s } from './DiscoveryScreen.styles';
 import { s as map } from './DiscoveryMap.styles';
 
@@ -134,38 +135,41 @@ export function MacroStrip({ macros, onEdit, editRef }: { macros: MacroValues; o
   const cal = macros.calories || '-';
 
   return (
-    <View style={s.macroStrip} testID="discovery-macro-strip">
-      <View style={s.macroItem}>
-        <Text style={s.macroVal}>{p}g</Text>
-        <Text style={s.macroLbl}>protein</Text>
+    <View testID="discovery-macro-strip">
+      <View style={s.macroStrip}>
+        <View style={s.macroItem}>
+          <Text style={s.macroVal}>{p}g</Text>
+          <Text style={s.macroLbl}>protein</Text>
+        </View>
+        <View style={s.macroDivider} />
+        <View style={s.macroItem}>
+          <Text style={s.macroVal}>{c}g</Text>
+          <Text style={s.macroLbl}>carbs</Text>
+        </View>
+        <View style={s.macroDivider} />
+        <View style={s.macroItem}>
+          <Text style={s.macroVal}>{f}g</Text>
+          <Text style={s.macroLbl}>fat</Text>
+        </View>
+        <View style={s.macroDivider} />
+        <View style={s.macroItem}>
+          <Text style={s.macroVal}>{cal}</Text>
+          <Text style={s.macroLbl}>kcal/meal</Text>
+        </View>
+        <View ref={editRef} collapsable={false}>
+          <TouchableOpacity
+            style={s.editButton}
+            onPress={onEdit}
+            activeOpacity={0.7}
+            accessibilityLabel="Edit macro targets"
+            testID="preview-edit-targets"
+            accessibilityRole="button"
+          >
+            <View style={s.editBtn} testID="discovery-edit-pill"><Text style={s.editBtnText}>Edit</Text></View>
+          </TouchableOpacity>
+        </View>
       </View>
-      <View style={s.macroDivider} />
-      <View style={s.macroItem}>
-        <Text style={s.macroVal}>{c}g</Text>
-        <Text style={s.macroLbl}>carbs</Text>
-      </View>
-      <View style={s.macroDivider} />
-      <View style={s.macroItem}>
-        <Text style={s.macroVal}>{f}g</Text>
-        <Text style={s.macroLbl}>fat</Text>
-      </View>
-      <View style={s.macroDivider} />
-      <View style={s.macroItem}>
-        <Text style={s.macroVal}>{cal}</Text>
-        <Text style={s.macroLbl}>kcal/meal</Text>
-      </View>
-      <View ref={editRef} collapsable={false}>
-        <TouchableOpacity
-          style={s.editButton}
-          onPress={onEdit}
-          activeOpacity={0.7}
-          accessibilityLabel="Edit macro targets"
-          testID="preview-edit-targets"
-          accessibilityRole="button"
-        >
-          <View style={s.editBtn} testID="discovery-edit-pill"><Text style={s.editBtnText}>Edit</Text></View>
-        </TouchableOpacity>
-      </View>
+      <SourcesAffordance testID="discovery-macro-sources" style={{ marginTop: 6, alignSelf: 'flex-start' }} />
     </View>
   );
 }

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { EDITORIAL, TEXT } from '@/lib/brand';
 import type { PaywallIntent } from '@/lib/paywallIntent';
 import type { StoredMacroTargets } from '@/lib/macroStorage';
+import { SourcesAffordance } from './SourcesAffordance';
 
 export function OnboardingAccountSummary({ intent, targets }: { intent: PaywallIntent; targets: StoredMacroTargets | null }) {
   const name = intent.restaurantName;
@@ -13,7 +14,11 @@ export function OnboardingAccountSummary({ intent, targets }: { intent: PaywallI
       <Text style={s.name} testID="signup-selected-restaurant-name">{name ?? 'Meals for your goals'}</Text>
       <Text style={s.badge}>Full menus with Pro</Text>
       {(intent.query || intent.areaName) && <Text style={s.search}>{[intent.query, intent.areaName].filter(Boolean).join(' · ')}</Text>}
-      {targets && <View style={s.targets}><Text style={s.note}>Your meal targets</Text><Text style={s.note}>{targets.calories} kcal · {targets.protein}g protein · {targets.carbs}g carbs · {targets.fat}g fat</Text></View>}
+      {targets && <View style={s.targets}>
+        <Text style={s.note}>Your meal targets</Text>
+        <Text style={s.note}>{targets.calories} kcal · {targets.protein}g protein · {targets.carbs}g carbs · {targets.fat}g fat</Text>
+        <SourcesAffordance testID="signup-meal-targets-sources" />
+      </View>}
     </View>
     <View style={s.reassurance}><Ionicons name="checkmark" size={19} color={EDITORIAL.greenAccent} /><Text style={s.reassuranceText}>Your search and targets stay with you.</Text></View>
   </View>;
