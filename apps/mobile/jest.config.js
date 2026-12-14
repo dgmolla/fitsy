@@ -80,7 +80,7 @@ const config = {
       displayName: 'components',
       preset: 'jest-expo',
       setupFiles: ['<rootDir>/__mocks__/test-env.cjs'],
-      testMatch: ['<rootDir>/components/**/*.test.tsx', '<rootDir>/lib/onboardingMealSources.test.tsx'],
+      testMatch: ['<rootDir>/components/**/*.test.tsx'],
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/$1',
         // Expo Router's hoisted test helper resolves the mobile workspace peer here.
