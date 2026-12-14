@@ -17,6 +17,7 @@ import { BlurView } from "expo-blur";
 import { EDITORIAL } from "@/lib/brand";
 import { filterPopupStyles as s } from "./FilterPopup.styles";
 import { StepperControl } from "@/components/StepperControl";
+import { SourcesAffordance } from "@/components/SourcesAffordance";
 import { MACRO_COLORS } from "@/lib/macroColors";
 import type { MacroValues } from "@/lib/macroPresets";
 import { isCompleteTarget, macroCalories, normalizeCompleteTarget, parseTarget, settleTargetEdit } from "@/lib/macroEnergy";
@@ -191,6 +192,7 @@ export function FilterPopup({
           ]}
         >
           <Text style={s.title}>Per-meal targets</Text>
+          <SourcesAffordance testID="meal-filter-sources" style={{ marginBottom: 10, alignSelf: 'flex-start' }} />
           <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
 
           {MACROS.map(({ key, label, color }, i) => (

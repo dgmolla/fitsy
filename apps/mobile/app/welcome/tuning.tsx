@@ -4,6 +4,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
+import { SourcesAffordance } from '@/components/SourcesAffordance';
 import { EDITORIAL, TEXT } from '@/lib/brand';
 import { getOnboardingData, saveOnboardingField } from '@/lib/onboardingStorage';
 import { getMacroTargets, getMacroTargetSource, saveMacroTargets, type StoredMacroTargets } from '@/lib/macroStorage';
@@ -99,6 +100,7 @@ function PlanReadyScreen() {
       </View>
       {calorieShortfall && <Text style={s.note} accessibilityLiveRegion="polite">Calories must cover the macros you entered.</Text>}
       <Text style={s.note}>Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary.</Text>
+      <SourcesAffordance testID="meal-targets-sources" style={s.sources} />
     </WelcomeScreen>
   );
 }
@@ -110,6 +112,7 @@ const s = StyleSheet.create({
   input: { ...TEXT.headline, fontSize: 30, flex: 1, minHeight: 52 },
   unit: { ...TEXT.bodySmall },
   note: { ...TEXT.bodySmall, fontSize: 12, lineHeight: 18, marginTop: 24 },
+  sources: { marginTop: 12 },
 });
 
 export default requireWelcomeGoal(PlanReadyScreen, '/welcome/target-setup');

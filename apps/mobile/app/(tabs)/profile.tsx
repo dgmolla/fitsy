@@ -25,10 +25,12 @@ import { syncSavedProfileToServer, queueSavedProfileToServer, deliverQueuedProfi
 import { useTheme } from '@/lib/theme';
 import { FilterPopup } from '@/components/FilterPopup';
 import { ProfileEditSheet, type ProfileEditSheetProps } from '@/components/ProfileEditSheet';
+import { SourcesAffordance } from '@/components/SourcesAffordance';
 import { DevTestAccountControl } from '@/components/DevTestAccountControl';
 import { MACRO_COLORS } from '@/lib/macroColors';
 import { updateProfileFieldAndTargets } from '@/lib/profileTargetUpdate';
 import { openLegalLink } from '@/lib/legalLinks';
+import { MEDICAL_DISCLAIMER } from '@/lib/healthSources';
 import {
   trackMacroTargetsEdited,
   trackProfileAccountDeleted,
@@ -343,6 +345,9 @@ export default function ProfileScreen() {
             </View>
           </Pressable>
         )}
+        {macroTargets && (
+          <SourcesAffordance testID="profile-meal-targets-sources" style={s.macroSources} />
+        )}
         {legacyTargetMode && (
           <Pressable testID="profile-restore-older-target" style={s.feedbackBanner}
             accessibilityRole="button" onPress={offerLegacyRestore}>
@@ -350,6 +355,13 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={14} color={EDITORIAL.creamDeep} />
           </Pressable>
         )}
+        {/* Permanent Sources & medical disclaimer (Apple 1.4.1) */}
+        <SourcesAffordance
+          testID="profile-sources"
+          label="Sources & medical disclaimer"
+          includeDisclaimer
+          asRow
+        />
         {/* Feedback */}
         <Pressable testID="profile-feedback" style={s.feedbackBanner} onPress={() => router.push('/feedback-board')}>
           <View style={s.goalIconCircle}>
@@ -384,7 +396,7 @@ export default function ProfileScreen() {
 
         {/* Estimates are planning information, not medical advice (App Store listing, #953) */}
         <Text testID="profile-disclaimer" style={s.disclaimer}>
-          Nutrition values are estimates and approximate planning information, not medical advice.
+          {MEDICAL_DISCLAIMER}
         </Text>
 
         {/* Legal / support — quiet footer */}
@@ -584,6 +596,7 @@ const s = StyleSheet.create({
     color: EDITORIAL.greenAccent,
   },
   macroRow: { flexDirection: 'row' },
+  macroSources: { marginTop: 4, marginBottom: 12, alignSelf: 'flex-start' },
   macroBlock: { flex: 1, alignItems: 'center', gap: 3 },
   macroDot: { width: 6, height: 6, borderRadius: 3 },
   macroValue: { fontFamily: FONTS.frauncesRegular, fontSize: 24, letterSpacing: -0.6 },

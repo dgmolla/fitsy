@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WelcomeScreen } from '@/components/WelcomeScreen';
+import { SourcesAffordance } from '@/components/SourcesAffordance';
 import { router, useLocalSearchParams, useFocusEffect, useNavigation } from 'expo-router';
 import { saveMacroTargets } from '@/lib/macroStorage';
 import { queueSavedProfileToServer, deliverQueuedProfile } from '@/lib/profileSync';
@@ -258,6 +259,7 @@ export default function MacroSetupScreen() {
             <Text style={s.calorieLabel}>Daily total</Text>
             <Text style={s.calorieValue}>{totalCalories} kcal</Text>
           </View>
+          <SourcesAffordance testID="macro-setup-sources" />
         </View>
 
         <View style={{ flex: 1 }} />
