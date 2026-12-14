@@ -99,9 +99,7 @@ function PlanReadyScreen() {
         ))}
       </View>
       {calorieShortfall && <Text style={s.note} accessibilityLiveRegion="polite">Calories must cover the macros you entered.</Text>}
-      <Text style={s.note}>{data.targetMode === 'known'
-        ? 'Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary. Not medical advice.'
-        : 'Estimates based on the Mifflin-St Jeor equation and dietary guidelines. Not medical advice. Nutrition estimates and portion sizes can vary.'}</Text>
+      <Text style={s.note}>Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary. Not medical advice.</Text>
       <MealTargetSources />
     </WelcomeScreen>
   );
