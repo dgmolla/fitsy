@@ -169,7 +169,7 @@ export function MacroStrip({ macros, onEdit, editRef }: { macros: MacroValues; o
           </TouchableOpacity>
         </View>
       </View>
-      <SourcesAffordance testID="discovery-macro-sources" style={{ marginTop: 6, alignSelf: 'flex-start' }} />
+      <SourcesAffordance testID="discovery-macro-sources" style={{ marginTop: 6, marginLeft: s.macroStrip.marginHorizontal, alignSelf: 'flex-start' }} />
     </View>
   );
 }
