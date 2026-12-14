@@ -8,6 +8,7 @@ import { EDITORIAL, TEXT } from '@/lib/brand';
 import { getOnboardingData, saveOnboardingField } from '@/lib/onboardingStorage';
 import { getMacroTargets, getMacroTargetSource, saveMacroTargets, type StoredMacroTargets } from '@/lib/macroStorage';
 import { calculateMacros } from '@/lib/macroCalculator';
+import { MealTargetSources } from '@/components/MealTargetSources';
 import { useRouteContinuation } from '@/lib/useRouteContinuation';
 import { isCompleteTarget, macroCalories, parseTarget, settleTargetEdit } from '@/lib/macroEnergy';
 
@@ -98,7 +99,10 @@ function PlanReadyScreen() {
         ))}
       </View>
       {calorieShortfall && <Text style={s.note} accessibilityLiveRegion="polite">Calories must cover the macros you entered.</Text>}
-      <Text style={s.note}>Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary.</Text>
+      <Text style={s.note}>{data.targetMode === 'known'
+        ? 'Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary. Not medical advice.'
+        : 'Estimates based on the Mifflin-St Jeor equation and dietary guidelines. Not medical advice. Nutrition estimates and portion sizes can vary.'}</Text>
+      <MealTargetSources />
     </WelcomeScreen>
   );
 }
@@ -109,7 +113,7 @@ const s = StyleSheet.create({
   inputRow: { flexDirection: 'row', alignItems: 'center' },
   input: { ...TEXT.headline, fontSize: 30, flex: 1, minHeight: 52 },
   unit: { ...TEXT.bodySmall },
-  note: { ...TEXT.bodySmall, fontSize: 12, lineHeight: 18, marginTop: 24 },
+  note: { ...TEXT.bodySmall, fontSize: 12, lineHeight: 18, marginTop: 8 },
 });
 
 export default requireWelcomeGoal(PlanReadyScreen, '/welcome/target-setup');
