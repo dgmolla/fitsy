@@ -115,27 +115,49 @@ describe("estimateMacros", () => {
 
     const first = result[0];
     const second = result[1];
-    // Post-hoc calibration: carbs × 1.08, fat × 1.3, cal from unrounded macros, display macros rounded to int
-    // Input: { p: 42, c: 2, f: 14 } → adjC=2.16, adjF=18.2, cal=round(42*4+2.16*4+18.2*9)=340
-    // Input: { p: 8, c: 30, f: 24 } → adjC=32.4, adjF=31.2, cal=round(8*4+32.4*4+31.2*9)=442
+    // No calibration: the model's own calories, every value rounded to an integer.
     expect(first).toEqual<MacroData>({
-      calories: 340,
+      calories: 320,
       proteinG: 42,
       carbsG: 2,
-      fatG: 18,
+      fatG: 14,
       confidence: "HIGH",
       source: "haiku",
       dietaryTags: [],
     });
     expect(second).toEqual<MacroData>({
-      calories: 442,
+      calories: 380,
       proteinG: 8,
-      carbsG: 32,
-      fatG: 31,
+      carbsG: 30,
+      fatG: 24,
       confidence: "MEDIUM",
       source: "haiku",
       dietaryTags: ["vegetarian"],
     });
+  });
+
+  it("reads the first text block when a thinking block comes first", async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        { type: "thinking", thinking: "Estimating portions.", signature: "sig" },
+        { type: "text", text: JSON.stringify(HAIKU_ESTIMATES) },
+      ],
+      usage: { input_tokens: 100, output_tokens: 50 },
+    });
+
+    const result = await estimateMacros(ITEMS, client);
+
+    expect(result.map((r) => r?.calories)).toEqual([320, 380]);
+  });
+
+  it("rounds decimal macros and keeps the model's calories", async () => {
+    mockCreate.mockResolvedValue(
+      makeTextResponse(JSON.stringify([{ ...HAIKU_ESTIMATES[0], cal: 100.4, p: 0.5, c: 1.4, f: 2.6 }, HAIKU_ESTIMATES[1]])),
+    );
+
+    const result = await estimateMacros(ITEMS, client);
+
+    expect(result[0]).toMatchObject({ calories: 100, proteinG: 1, carbsG: 1, fatG: 3 });
   });
 
   it("returns empty array when input is empty", async () => {
@@ -167,7 +189,7 @@ describe("estimateMacros", () => {
     const result = await estimateMacros(ITEMS, client);
 
     expect(result).toHaveLength(2);
-    expect(result[0]?.calories).toBe(340); // calibrated from 320
+    expect(result[0]?.calories).toBe(320);
   });
 
   it("strips plain markdown fences (no language tag)", async () => {
@@ -245,7 +267,7 @@ describe("estimateMacros", () => {
 
     expect(result).toHaveLength(2);
     expect(result[0]).toBeNull(); // invalid item → null, not dropped
-    expect(result[1]?.calories).toBe(340); // valid item preserved at index 1 (calibrated from 320)
+    expect(result[1]?.calories).toBe(320); // valid item preserved at index 1
   });
 
   it("returns null for items missing required numeric fields", async () => {
@@ -258,8 +280,7 @@ describe("estimateMacros", () => {
     const result = await estimateMacros(ITEMS, client);
 
     expect(result).toHaveLength(2);
-    // cal: 320 → calibrated: 340 (p:42, c:2*1.08=2.16, f:14*1.3=18.2, cal=42*4+2.16*4+18.2*9)
-    expect(result[0]?.calories).toBe(340);
+    expect(result[0]?.calories).toBe(320);
     expect(result[1]).toBeNull();
   });
 
@@ -285,8 +306,7 @@ describe("estimateMacros", () => {
 
     expect(result).toHaveLength(2);
     expect(result[0]).toBeNull();
-    // cal: 380 → calibrated: 442 (p:8, c:30*1.08=32.4, f:24*1.3=31.2, cal=8*4+32.4*4+31.2*9)
-    expect(result[1]?.calories).toBe(442);
+    expect(result[1]?.calories).toBe(380);
   });
 
   // ── Correct model + max_tokens ─────────────────────────────────────────────
@@ -297,7 +317,7 @@ describe("estimateMacros", () => {
     await estimateMacros(ITEMS, client);
 
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "claude-haiku-4-5" }),
+      expect.objectContaining({ model: "claude-haiku-5-5" }),
     );
   });
 

@@ -34,12 +34,12 @@ it('reports actual usage from the CLI through the hex checkpoint and run summary
   const result = run();
   expect(result.stderr + result.stdout).not.toMatch(/fatal|aborted \(strict\)/);
   expect(result.status).toBe(0);
-  expect(result.events.find(e => e.type === 'cost_checkpoint')?.cumulativeCost).toBeCloseTo(0.011);
-  expect(result.events.find(e => e.type === 'run')?.costTotal).toBeCloseTo(0.011);
-  expect(result.events.find(e => e.type === 'restaurant')?.aiUsage).toMatchObject({ inputTokens: 1000, outputTokens: 2000, costUsd: 0.011 });
-  expect(result.events.find(e => e.type === 'cost_checkpoint')?.hexUsage).toMatchObject({ inputTokens: 1000, outputTokens: 2000, costUsd: 0.011 });
+  expect(result.events.find(e => e.type === 'cost_checkpoint')?.cumulativeCost).toBeCloseTo(0.0011);
+  expect(result.events.find(e => e.type === 'run')?.costTotal).toBeCloseTo(0.0011);
+  expect(result.events.find(e => e.type === 'restaurant')?.aiUsage).toMatchObject({ inputTokens: 1000, outputTokens: 2000, costUsd: 0.0011 });
+  expect(result.events.find(e => e.type === 'cost_checkpoint')?.hexUsage).toMatchObject({ inputTokens: 1000, outputTokens: 2000, costUsd: 0.0011 });
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(1);
-  expect(result.stdout).toContain('cost_per_1k_items=$5.500000');
+  expect(result.stdout).toContain('cost_per_1k_items=$0.550000');
 });
 it('completes enrichment with only UE menus and the estimator configured', () => {
   const result = run();
@@ -58,37 +58,37 @@ it('automatic UE-first resume never adopts a DEV POC checkpoint namespace', () =
 });
 
 it('stops between chunks, leaves the hex pending, and retains spend when resumed', () => {
-  const result = run(51, '0.052');
+  const result = run(51, '0.0052');
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(0);
   expect(result.events.find(e => e.type === 'run')?.status).toBe('spend_cap');
-  const resumed = run(51, '0.052', [], result.dir);
+  const resumed = run(51, '0.0052', [], result.dir);
   expect(resumed.status).toBe(0);
   expect(resumed.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
   const raised = run(51, '1', [], result.dir);
   expect(raised.status).toBe(0);
   expect(raised.events.filter(e => e.type === 'ai_request')).toHaveLength(3);
   expect(raised.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(1);
-  expect(raised.events.filter(e => e.type === 'run').at(-1)).toMatchObject({ costTotal: 0.033, status: 'completed', hexesCompleted: 1 });
+  expect(raised.events.filter(e => e.type === 'run').at(-1)).toMatchObject({ costTotal: 0.0033, status: 'completed', hexesCompleted: 1 });
 });
 
 it('drains admitted concurrent responses before stopping and emitting final totals', () => {
-  const result = run(51, '0.12', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
+  const result = run(51, '0.012', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(2);
   expect(result.events.filter(e => e.type === 'ai_usage')).toHaveLength(2);
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(0);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'spend_cap', costTotal: 0.022, hexesCompleted: 0 });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'spend_cap', costTotal: 0.0022, hexesCompleted: 0 });
   const summary = result.events.findIndex(e => e.type === 'run');
   expect(result.events.slice(summary + 1).some(e => e.type === 'ai_usage')).toBe(false);
   expect(result.events.at(-1)?.type).toBe('db_disconnect');
 });
 
 it('reserves concurrent requests before transport so the cumulative cap cannot be overshot', () => {
-  const result = run(51, '0.02', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
+  const result = run(51, '0.002', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
   expect(result.status).toBe(0);
-  expect(Number(result.events.find(e => e.type === 'run')?.costTotal)).toBeLessThanOrEqual(0.02);
+  expect(Number(result.events.find(e => e.type === 'run')?.costTotal)).toBeLessThanOrEqual(0.002);
   expect(result.events.some(e => e.type === 'db_checkpoint')).toBe(false);
 });
 
@@ -96,21 +96,21 @@ it('charges malformed responses and retries instead of reporting only the succes
   const result = run(2, '15', [], undefined, { PRELOAD_TEST_MALFORMED_ONCE: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_usage')).toHaveLength(2);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.022, aiUsage: { requests: 2, itemAttempts: 4 } });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.0022, aiUsage: { requests: 2, itemAttempts: 4 } });
 });
 
 it('does not retry a billed malformed response after it consumes the spend cap', () => {
-  const result = run(2, '0.052', [], undefined, { PRELOAD_TEST_MALFORMED_ONCE: '1' });
+  const result = run(2, '0.0052', [], undefined, { PRELOAD_TEST_MALFORMED_ONCE: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.011, status: 'spend_cap' });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.0011, status: 'spend_cap' });
 });
 
 it('treats dry-run AI calls as paid usage and prints zero safely when the cap is zero', () => {
   const dry = run(2, '15', ['--dry-run']);
   expect(dry.status).toBe(0);
   expect(dry.events.some(e => e.type === 'db_transaction' || e.type === 'db_checkpoint')).toBe(false);
-  expect(dry.events.find(e => e.type === 'run')?.costTotal).toBe(0.011);
+  expect(dry.events.find(e => e.type === 'run')?.costTotal).toBe(0.0011);
   const stopped = run(2, '0');
   expect(stopped.status).toBe(0);
   expect(stopped.events.some(e => e.type === 'ai_request')).toBe(false);
@@ -133,32 +133,32 @@ it('uses an unbilled credential preflight rather than sending an untracked AI pi
 });
 
 it('restores spend without Axiom and reports an immediate resumed cap stop', () => {
-  const initial = run(51, '0.052', [], undefined, { AXIOM_TOKEN: '' });
+  const initial = run(51, '0.0052', [], undefined, { AXIOM_TOKEN: '' });
   expect(initial.status).toBe(0);
   expect(initial.events.some(e => e.type === 'run' || e.type === 'cost_checkpoint')).toBe(false);
-  const resumed = run(51, '0.052', [], initial.dir);
+  const resumed = run(51, '0.0052', [], initial.dir);
   expect(resumed.status).toBe(0);
-  expect(resumed.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.011, status: 'spend_cap', aiUsage: { inputTokens: 1000, outputTokens: 2000 } });
+  expect(resumed.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.0011, status: 'spend_cap', aiUsage: { inputTokens: 1000, outputTokens: 2000 } });
   expect(resumed.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
 });
 
 it('accounts explicit real-SDK retries while reserving concurrent requests within the cap', () => {
-  const result = run(2, '0.10', [], undefined, { PRELOAD_TEST_REAL_SDK: '1', PRELOAD_TEST_RESTAURANTS: '2' });
+  const result = run(2, '0.010', [], undefined, { PRELOAD_TEST_REAL_SDK: '1', PRELOAD_TEST_RESTAURANTS: '2' });
   expect(result.status).toBe(0);
   // The explicit retry is admitted after one known-unbilled 429 releases its envelope.
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(3);
   expect(result.events.filter(e => e.type === 'ai_usage')).toHaveLength(2);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'completed', costTotal: 0.022 });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'completed', costTotal: 0.0022 });
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(1);
 });
 
 it('preserves an in-flight accounting failure when another worker has already stopped at the cap', () => {
-  const result = run(51, '0.12', [], undefined, {
+  const result = run(51, '0.012', [], undefined, {
     PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1', PRELOAD_TEST_INVALID_USAGE_CALL: '2',
   });
   expect(result.status).toBe(1);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(2);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'failed', costTotal: 0.011 });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ status: 'failed', costTotal: 0.0011 });
   expect(result.events.some(e => e.type === 'db_checkpoint')).toBe(false);
 });
 
@@ -166,7 +166,7 @@ it('reports actual completed hexes and cost for a single-hex sample of a larger 
   const result = run(2, '15', ['--max-hexes', '1'], undefined, { PRELOAD_TEST_RESTAURANTS: '2', PRELOAD_TEST_SPLIT_HEXES: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(1);
-  expect(result.events.find(e => e.type === 'run')).toMatchObject({ hexesCompleted: 1, hexesTotal: 2, costTotal: 0.011 });
+  expect(result.events.find(e => e.type === 'run')).toMatchObject({ hexesCompleted: 1, hexesTotal: 2, costTotal: 0.0011 });
 });
 
 it('Google search and photo consume the same run cap before any Haiku request', () => {

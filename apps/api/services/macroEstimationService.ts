@@ -37,7 +37,7 @@ interface HaikuEstimate {
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
-export const HAIKU_MODEL = "claude-haiku-4-5" as const;
+export const HAIKU_MODEL = "claude-haiku-5-5" as const;
 const MAX_TOKENS = 8192;
 
 const VALID_TAGS = new Set(["vegan", "vegetarian", "gluten-free", "keto", "dairy-free"]);
@@ -240,7 +240,8 @@ export async function estimateMacros(
     .catch((error: unknown) => { observer?.onRequestError?.(error); throw error; });
   observer?.onUsage(items, message.usage);
 
-  const contentBlock = message.content[0];
+  // Haiku 5.5 thinks by default and returns its thinking block first.
+  const contentBlock = message.content.find((block) => block.type === "text");
   if (!contentBlock || contentBlock.type !== "text") {
     throw new Error("macroEstimationService: unexpected Haiku response type");
   }
@@ -314,20 +315,14 @@ export async function estimateMacros(
       ? est.tags.filter((t): t is string => typeof t === "string" && VALID_TAGS.has(t))
       : [];
 
-    // Post-hoc calibration: Haiku systematically underestimates restaurant
-    // portions — especially cooking fats (butter/oil) and carb bases (pasta/rice).
-    // Protein is accurate. Multipliers derived from eval-v2 (100-run, 8 indie cases).
-    const CARB_MULT = 1.08;
-    const FAT_MULT = 1.3;
-    const adjCarbs = est.c * CARB_MULT;
-    const adjFat = est.f * FAT_MULT;
-    const adjCal = est.p * 4 + adjCarbs * 4 + adjFat * 9;
-
+    // No calibration: the Haiku 4.5 multipliers (carbs x1.08, fat x1.3) made
+    // Haiku 5.5 worse on the dev eval (all-four 8.0% vs 13.8% raw), because it
+    // does not run low on fat. Keep the model's own calories and round the display values.
     return {
-      calories: Math.round(adjCal),
+      calories: Math.round(est.cal),
       proteinG: Math.round(est.p),
-      carbsG: Math.round(adjCarbs),
-      fatG: Math.round(adjFat),
+      carbsG: Math.round(est.c),
+      fatG: Math.round(est.f),
       confidence: est.conf,
       source: "haiku",
       dietaryTags,
