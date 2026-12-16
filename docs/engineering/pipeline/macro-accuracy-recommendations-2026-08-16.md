@@ -136,6 +136,10 @@ Believe nothing that does not clear a paired bootstrap CI on the full fixture; r
 
 ## Decision 3 - Which model
 
+> **Superseded on 2026-12-16:** production estimation moved to Haiku 5.5, rounded and without the Haiku 4.5 carb and fat multipliers.
+> The dev-set eval cut calorie misses over 50% from 24.8% to 13.8% at about a quarter of the cost.
+> The paired holdout run did not reproduce that gap, so the evidence is mixed; see the switch pull request for both.
+
 **Recommendation: stay on Haiku 4.5.
 The top-10 direction raises the stakes only slightly and does not change the answer; re-open the question only when a true national build is scheduled, and then with per-model calibration on the post-mitigation fixture.**
 

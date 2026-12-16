@@ -63,6 +63,7 @@ Haiku and Qwen implement the same Jev-v3 matcher and hierarchical estimator thro
 Their one-run-approved dev comparison, credential preflight, $2.70 combined stop and deterministic common sampling are documented in the [runner guide](../../../scripts/eval/suite/README.md#paid-model-adapters).
 Selecting either makes Jev strictly replay-only; selecting either with holdout is refused before fixture evaluation.
 No actual holdout evaluation is authorized for the construction and baseline work recorded here.
+The one exception is the captain-approved paired Haiku 4.5 and Haiku 5.5 macro run of 2026-12-16, recorded in `results/holdout-runs.jsonl`.
 Tests use an unrelated Toy Chain temporary fixture to exercise holdout logging; they never score repository holdout cases.
 
 ## Ground truth and provenance
