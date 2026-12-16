@@ -65,7 +65,7 @@ describe('billable chunk observers', () => {
     const observer = { beforeRequest: jest.fn(), onUsage: jest.fn() };
     await estimateMacros(ITEMS, makeAnthropicClient(), undefined, observer);
     expect(mockCreate.mock.calls[0]![1]).toEqual({ maxRetries: 0 });
-    expect(observer.beforeRequest.mock.calls[0]![0]).toMatchObject({ outputTokens: 8192 });
+    expect(observer.beforeRequest.mock.calls[0]![0]).toMatchObject({ outputTokens: 16384 });
     expect(observer.beforeRequest.mock.calls[0]![0].inputTokens).toBeGreaterThan(1000);
   });
 
@@ -321,13 +321,13 @@ describe("estimateMacros", () => {
     );
   });
 
-  it("passes max_tokens: 8192 to Anthropic create", async () => {
+  it("passes max_tokens: 16384 to Anthropic create", async () => {
     mockCreate.mockResolvedValue(makeTextResponse(JSON.stringify(HAIKU_ESTIMATES)));
 
     await estimateMacros(ITEMS, client);
 
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ max_tokens: 8192 }),
+      expect.objectContaining({ max_tokens: 16384 }),
     );
   });
 

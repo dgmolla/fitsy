@@ -38,7 +38,8 @@ interface HaikuEstimate {
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
 export const HAIKU_MODEL = "claude-haiku-5-5" as const;
-const MAX_TOKENS = 8192;
+// A real 50-item batch on Haiku 5.5 used 7,505 output tokens, 4,616 of them thinking, so 8,192 left about 9% headroom.
+const MAX_TOKENS = 16384;
 
 const VALID_TAGS = new Set(["vegan", "vegetarian", "gluten-free", "keto", "dairy-free"]);
 

@@ -58,12 +58,12 @@ it('automatic UE-first resume never adopts a DEV POC checkpoint namespace', () =
 });
 
 it('stops between chunks, leaves the hex pending, and retains spend when resumed', () => {
-  const result = run(51, '0.0052');
+  const result = run(51, '0.0092');
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
   expect(result.events.filter(e => e.type === 'db_checkpoint')).toHaveLength(0);
   expect(result.events.find(e => e.type === 'run')?.status).toBe('spend_cap');
-  const resumed = run(51, '0.0052', [], result.dir);
+  const resumed = run(51, '0.0092', [], result.dir);
   expect(resumed.status).toBe(0);
   expect(resumed.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
   const raised = run(51, '1', [], result.dir);
@@ -74,7 +74,7 @@ it('stops between chunks, leaves the hex pending, and retains spend when resumed
 });
 
 it('drains admitted concurrent responses before stopping and emitting final totals', () => {
-  const result = run(51, '0.012', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
+  const result = run(51, '0.023', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(2);
   expect(result.events.filter(e => e.type === 'ai_usage')).toHaveLength(2);
@@ -86,9 +86,9 @@ it('drains admitted concurrent responses before stopping and emitting final tota
 });
 
 it('reserves concurrent requests before transport so the cumulative cap cannot be overshot', () => {
-  const result = run(51, '0.002', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
+  const result = run(51, '0.0038', [], undefined, { PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1' });
   expect(result.status).toBe(0);
-  expect(Number(result.events.find(e => e.type === 'run')?.costTotal)).toBeLessThanOrEqual(0.002);
+  expect(Number(result.events.find(e => e.type === 'run')?.costTotal)).toBeLessThanOrEqual(0.0038);
   expect(result.events.some(e => e.type === 'db_checkpoint')).toBe(false);
 });
 
@@ -100,7 +100,7 @@ it('charges malformed responses and retries instead of reporting only the succes
 });
 
 it('does not retry a billed malformed response after it consumes the spend cap', () => {
-  const result = run(2, '0.0052', [], undefined, { PRELOAD_TEST_MALFORMED_ONCE: '1' });
+  const result = run(2, '0.0092', [], undefined, { PRELOAD_TEST_MALFORMED_ONCE: '1' });
   expect(result.status).toBe(0);
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
   expect(result.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.0011, status: 'spend_cap' });
@@ -133,17 +133,17 @@ it('uses an unbilled credential preflight rather than sending an untracked AI pi
 });
 
 it('restores spend without Axiom and reports an immediate resumed cap stop', () => {
-  const initial = run(51, '0.0052', [], undefined, { AXIOM_TOKEN: '' });
+  const initial = run(51, '0.0092', [], undefined, { AXIOM_TOKEN: '' });
   expect(initial.status).toBe(0);
   expect(initial.events.some(e => e.type === 'run' || e.type === 'cost_checkpoint')).toBe(false);
-  const resumed = run(51, '0.0052', [], initial.dir);
+  const resumed = run(51, '0.0092', [], initial.dir);
   expect(resumed.status).toBe(0);
   expect(resumed.events.find(e => e.type === 'run')).toMatchObject({ costTotal: 0.0011, status: 'spend_cap', aiUsage: { inputTokens: 1000, outputTokens: 2000 } });
   expect(resumed.events.filter(e => e.type === 'ai_request')).toHaveLength(1);
 });
 
 it('accounts explicit real-SDK retries while reserving concurrent requests within the cap', () => {
-  const result = run(2, '0.010', [], undefined, { PRELOAD_TEST_REAL_SDK: '1', PRELOAD_TEST_RESTAURANTS: '2' });
+  const result = run(2, '0.019', [], undefined, { PRELOAD_TEST_REAL_SDK: '1', PRELOAD_TEST_RESTAURANTS: '2' });
   expect(result.status).toBe(0);
   // The explicit retry is admitted after one known-unbilled 429 releases its envelope.
   expect(result.events.filter(e => e.type === 'ai_request')).toHaveLength(3);
@@ -153,7 +153,7 @@ it('accounts explicit real-SDK retries while reserving concurrent requests withi
 });
 
 it('preserves an in-flight accounting failure when another worker has already stopped at the cap', () => {
-  const result = run(51, '0.012', [], undefined, {
+  const result = run(51, '0.023', [], undefined, {
     PRELOAD_TEST_RESTAURANTS: '3', PRELOAD_TEST_DELAY: '1', PRELOAD_TEST_INVALID_USAGE_CALL: '2',
   });
   expect(result.status).toBe(1);

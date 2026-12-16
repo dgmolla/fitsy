@@ -158,5 +158,5 @@ it('records provider envelope violations and refuses any subsequent requests', (
 });
 
 it('reserves a request envelope at Haiku 5.5 input and output rates', () => {
-  expect(envelopeUsd({ inputTokens: 1000, outputTokens: 8192 })).toBeCloseTo(0.004196);
+  expect(envelopeUsd({ inputTokens: 1000, outputTokens: 16384 })).toBeCloseTo(0.008292);
 });
