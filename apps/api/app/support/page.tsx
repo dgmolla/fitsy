@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import styles from "../legal.module.css";
 import { Nav } from "@/components/Nav";
 import { LegalFooter } from "@/components/LegalFooter";
-import { APP_STORE_URL } from "@/lib/appStore";
+import { APP_STORE_URL } from "@/components/landing/appStore";
 
 export const metadata: Metadata = {
   title: "Support — Fitsy",

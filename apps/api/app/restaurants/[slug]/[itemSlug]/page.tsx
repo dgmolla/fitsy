@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import styles from "../../restaurants.module.css";
-import { SHARE_IMAGE } from "@/lib/appStore";
+import { SHARE_IMAGE } from "@/components/landing/appStore";
 import { prisma } from "@/lib/restaurantService";
 import {
   slugWithId,

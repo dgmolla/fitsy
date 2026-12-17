@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { APP_STORE_URL } from "@/lib/appStore";
+import { APP_STORE_URL } from "@/components/landing/appStore";
 import styles from "./app-store-badge.module.css";
 
 /**

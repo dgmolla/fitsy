@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
-import { APP_STORE_ID, SHARE_IMAGE, SITE_URL } from "@/lib/appStore";
+import { APP_STORE_ID, SHARE_IMAGE, SITE_URL } from "@/components/landing/appStore";
 
 const newsreader = localFont({
   src: [

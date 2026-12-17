@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "crypto";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getDisplayPricing } from "@/lib/pricing";
-import { APP_STORE_URL } from "@/lib/appStore";
+import { APP_STORE_URL } from "@/components/landing/appStore";
 import { Closing, Faq, FooterCols } from "./Sections";
 
 jest.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
