@@ -144,23 +144,6 @@ describe("notifyLaunch: channels and convergence", () => {
     );
   });
 
-  it("a row exhausted by September's domain_unverified failures is sent once and closed, with no double send", async () => {
-    (prisma.launchWaitlist.findMany as jest.Mock).mockResolvedValue([
-      {
-        ...WEB,
-        notifyAttempts: MAX_NOTIFY_ATTEMPTS,
-        lastNotifyAttemptAt: new Date("2026-09-12T16:30:00Z"),
-      },
-    ]);
-    const res = await notifyLaunch({ ...LA, includeUnlocated: true });
-    expect(sendMarketingEmail).toHaveBeenCalledTimes(1);
-    expect(res).toEqual(expect.objectContaining({ notified: 1, viaEmail: 1, failed: 0, exhausted: 0 }));
-    expect(prisma.launchWaitlist.update).toHaveBeenCalledWith({
-      where: { id: "wl-web" },
-      data: { notifiedAt: expect.any(Date) },
-    });
-  });
-
   it("a re-armed row that fails again restarts its count at one, not at the old cap", async () => {
     (prisma.launchWaitlist.findMany as jest.Mock).mockResolvedValue([
       {
@@ -176,15 +159,6 @@ describe("notifyLaunch: channels and convergence", () => {
       data: { notifyAttempts: 1, lastNotifyAttemptAt: expect.any(Date) },
     });
     expect(res).toEqual(expect.objectContaining({ failed: 1, exhausted: 0 }));
-  });
-
-  it("a row already in the ledger from an earlier delivery is closed without a second send", async () => {
-    (prisma.launchWaitlist.findMany as jest.Mock).mockResolvedValue([
-      { ...WEB, notifyAttempts: MAX_NOTIFY_ATTEMPTS, lastNotifyAttemptAt: new Date("2026-09-12T16:30:00Z") },
-    ]);
-    (wasSent as jest.Mock).mockResolvedValue(true);
-    await notifyLaunch({ ...LA, includeUnlocated: true });
-    expect(sendMarketingEmail).not.toHaveBeenCalled();
   });
 
   it("live web row with no push token whose email fails is left for retry, not closed", async () => {

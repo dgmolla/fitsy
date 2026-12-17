@@ -61,14 +61,15 @@ export const MAX_NOTIFY_ATTEMPTS = 3;
 
 /**
  * Failed attempts recorded before this instant do not count toward
- * MAX_NOTIFY_ATTEMPTS. The September 2026 attempts all failed at the provider
- * with domain_unverified (sender domain not yet verified), so those rows
- * were exhausted without ever being delivered. Reading attempts as zero for
- * them re-arms them in reviewed code with no production write. It cannot
- * double-send: a delivered email is recorded in the MarketingSend ledger
- * (wasSent) and sets notifiedAt, and the provider idempotency key is stable.
- * Attempts made on or after this instant count normally, so a genuinely
- * undeliverable address still leaves the blast after three tries.
+ * MAX_NOTIFY_ATTEMPTS. The provider rejected every attempt before it (the
+ * September 2026 ticks failed with domain_unverified because the sender
+ * domain was not yet verified; the November 20 cron tick is voided too), so
+ * those rows were exhausted without ever being delivered. Reading their
+ * attempts as zero re-arms them in reviewed code with no production write.
+ * A delivered email is recorded in the MarketingSend ledger (wasSent) and
+ * sets notifiedAt, so a row that was delivered is never sent again. Attempts
+ * made on or after this instant count normally, so a genuinely undeliverable
+ * address still leaves the blast after three tries.
  */
 export const ATTEMPTS_COUNT_SINCE = new Date("2026-12-16T00:00:00Z");
 

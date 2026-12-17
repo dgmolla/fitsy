@@ -1,6 +1,7 @@
 /**
- * Public launch date shown across the website (hero badge, waitlist form,
- * closing section, footer). One place to change when the date moves.
+ * Launch date shown on the waitlist confirmation page and email, and the
+ * date from which the launch-day cron sends. One place to change when the
+ * date moves.
  */
 export const LAUNCH_DATE_ISO = "2026-12-16";
 export const LAUNCH_DATE_LABEL = "December 16";
