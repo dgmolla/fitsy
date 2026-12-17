@@ -134,9 +134,7 @@ test.each(['apps/api/app/privacy/page.tsx', 'apps/api/app/terms/page.tsx', 'apps
   expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });
 
-test('only the three legal pages are exempt: other web UI and a legal page never narrows or widens a mobile selection (#953)', () => {
-  expect(select(['apps/api/app/page.tsx'])).toMatchObject({ scope: 'full' });
-  expect(select(['apps/api/app/privacy/layout.tsx'])).toMatchObject({ scope: 'full' });
+test('a website page never narrows or widens a mobile selection (#953)', () => {
   expect(select(['apps/api/app/privacy/page.tsx', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
 });
 
@@ -146,11 +144,22 @@ test.each(['apps/api/app/sitemap.ts', 'apps/api/app/robots.ts', 'apps/api/app/ma
   expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });
 
-test('renderable metadata and non-route files of the same name keep full, and a metadata route never changes a mobile selection', () => {
-  for (const path of ['apps/api/app/opengraph-image.tsx', 'apps/api/app/sitemap.tsx', 'apps/api/app/restaurants/robots.ts',
-    'apps/api/app/components/sitemap.ts', 'apps/api/app/_private/sitemap.ts'])
-    expect(select([path])).toMatchObject({ scope: 'full' });
+test('a metadata route never changes a mobile selection', () => {
   expect(select(['apps/api/app/sitemap.ts', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
+});
+
+// The website under apps/api/{app,components,public} is never loaded by the mobile app; apps/api/app/api/ and lib/ still are.
+test.each(['apps/api/app/page.tsx', 'apps/api/app/restaurants/[slug]/page.tsx', 'apps/api/app/landing.module.css',
+  'apps/api/app/waitlist/confirm/route.ts', 'apps/api/components/Nav.tsx', 'apps/api/components/landing/Hero.tsx',
+  'apps/api/public/landing/dish-01.jpg', 'apps/api/public/app-screenshot.png'])(
+  'the web-only site path %s needs no simulator run', path => {
+  expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
+});
+
+test('API routes and libraries the app calls keep native proof beside web-only edits', () => {
+  for (const path of ['apps/api/app/api/restaurants/route.ts', 'apps/api/lib/appStore.ts'])
+    expect(select([path])).not.toMatchObject({ scope: 'none' });
+  expect(select(['apps/api/components/Nav.tsx', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
 });
 
 test('multiple affected areas union and deduplicate flows independently of path order', () => {
@@ -552,4 +561,31 @@ test.each(['apps/api/next.config.ts', 'apps/api/instrumentation.ts', 'apps/api/s
 test('server config mixed with any other source file keeps its own scope (#1037)', () => {
   expect(select(['apps/api/next.config.ts', 'apps/api/package.json'])).toMatchObject({ scope: 'full' });
   expect(select(['apps/api/next.config.ts', 'apps/mobile/app/_layout.tsx'])).toMatchObject({ scope: 'full' });
+});
+
+// Backend-only libraries are exempt by import reach (the launch-email sender), never by folder.
+test('launch-email sender libraries used only by internal routes need no simulator run', () => {
+  for (const path of ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts'])
+    expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
+});
+
+test('mail libraries that mobile-called routes import keep native proof', () => {
+  for (const path of ['apps/api/lib/emailTemplates.ts', 'apps/api/lib/launch.ts', 'apps/api/lib/waitlist.ts', 'apps/api/lib/marketingEmail.ts'])
+    expect(select([path])).not.toMatchObject({ scope: 'none' });
+});
+
+test('every internal-only library is imported solely by internal routes or other internal-only libraries', () => {
+  const internalOnlyLibs: string[] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+    `import {internalOnlyLibs} from ${JSON.stringify(modulePath)}; process.stdout.write(JSON.stringify(internalOnlyLibs));`], { encoding: 'utf8', env }));
+  const files = execFileSync('git', ['ls-files', 'apps/api', 'apps/mobile', 'packages/shared'], { cwd: root, encoding: 'utf8' }).split('\n')
+    .filter(f => /\.tsx?$/.test(f) && !/\.test\.|\/tests\//.test(f));
+  const importers = (target: string) => files.filter(f => {
+    const text = readFileSync(join(root, f), 'utf8');
+    const stem = target.replace(/^apps\/api\//, '').replace(/\.ts$/, '');
+    return [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].some(([, spec = ""]) =>
+      (f.startsWith('apps/api/') && (spec === `@/${stem}` || (spec.startsWith('.') && join(dirname(f), spec) === target.replace(/\.ts$/, '')))));
+  });
+  for (const lib of internalOnlyLibs)
+    for (const importer of importers(lib))
+      expect(importer.startsWith('apps/api/app/api/internal/') || internalOnlyLibs.includes(importer)).toBe(true);
 });
