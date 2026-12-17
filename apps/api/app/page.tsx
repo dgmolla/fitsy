@@ -1,11 +1,10 @@
 import styles from "./landing.module.css";
-import comingSoonStyles from "./coming-soon.module.css";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/restaurantService";
 import { getDisplayPricing } from "@/lib/pricing";
 import { Nav } from "@/components/Nav";
 import { FeatureGrid } from "@/components/landing/FeatureGrid";
-import { ComingSoon } from "@/components/landing/ComingSoon";
+import { AppStoreBadge, AppStoreCta } from "@/components/landing/AppStoreBadge";
 import {
   Closing,
   Faq,
@@ -62,7 +61,7 @@ export default async function LandingPage() {
               protein, carb, and fat targets. Eat out without blowing your plan.
             </p>
             <div className={styles.heroCtas}>
-              <ComingSoon />
+              <AppStoreCta />
               <a href="#features" className={styles.ctaGhost}>
                 Learn more
                 <span className={styles.ctaArrow}>&#8595;</span>
@@ -107,7 +106,7 @@ export default async function LandingPage() {
           <span className={styles.statSub}>
             across {restaurantCount.toLocaleString()} local restaurants
           </span>
-          <span className={comingSoonStyles.inlineBadge}>Coming soon</span>
+          <AppStoreBadge tone="white" />
         </div>
       </section>
 
