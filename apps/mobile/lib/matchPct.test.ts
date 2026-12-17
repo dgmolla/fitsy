@@ -1,6 +1,5 @@
 import { computeMatchPct } from './matchPct';
 
-// Intent: Saved and the restaurant menu show the same match % (FIT-34 saved-redesign).
 const macros = { calories: 600, proteinG: 40, carbsG: 60, fatG: 20, confidence: 'HIGH' as const, hadPhoto: false, estimatedAt: '2026-01-01T00:00:00Z' };
 const targets = { calories: '500', protein: '50', carbs: '60', fat: '20' };
 

@@ -83,7 +83,7 @@ env:
     text: "^Open$"
     optional: true
 - extendedWaitUntil:
-    visible: "Grilled Chicken Bowl"
+    visible: ".*Grilled Chicken Bowl.*"
     timeout: 20000
 - assertVisible: ".*Seed Bowl Co #01.*"
 - assertVisible: "Remove bookmark"
@@ -94,6 +94,6 @@ env:
     text: "^Open$"
     optional: true
 - extendedWaitUntil:
-    visible: "Grilled Chicken Bowl"
+    visible: ".*Grilled Chicken Bowl.*"
     timeout: 20000
 - assertVisible: ".*Seed Bowl Co #01.*"

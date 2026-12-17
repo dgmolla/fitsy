@@ -17,7 +17,6 @@ import { computeMatchPct } from '@/lib/matchPct';
 type Section = {
   title: string;
   restaurantId: string;
-  itemCount: number;
   data: SavedItemResponse[];
 };
 
@@ -33,7 +32,6 @@ function buildSections(items: SavedItemResponse[]): Section[] {
   return Array.from(restaurantMap.entries()).map(([restaurantId, { name, items }]) => ({
     title: name,
     restaurantId,
-    itemCount: items.length,
     data: items,
   }));
 }
@@ -49,7 +47,7 @@ export default function SavedScreen() {
       let cancelled = false;
       async function load() {
         setLoading(true);
-        const [result, macroTargets] = await Promise.all([getSavedItems(), getDiscoveryMacroTargets()]);
+        const [result, macroTargets] = await Promise.all([getSavedItems(), getDiscoveryMacroTargets().catch(() => null)]);
         if (!cancelled) {
           setSavedItems(result?.data ?? []);
           setTargets(macroTargets);

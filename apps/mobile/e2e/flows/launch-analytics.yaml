@@ -30,7 +30,7 @@ env:
 - assertTrue: ${!!output.meal}
 - launchApp
 # Reset only this controlled DEV account's bookmarks through the Saved screen.
-# Each removal must make that card disappear, and the bounded setup must finish empty.
+# Each removal must change the visible meal count, and the bounded setup must finish empty.
 - openLink: com.fitsy.mobile://saved
 - tapOn:
     text: '^Open$'

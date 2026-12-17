@@ -4,9 +4,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import type { SavedItemResponse } from '@fitsy/shared';
 import Saved from '../app/(tabs)/saved';
 import { getSavedItems, unsaveItem } from '@/lib/apiClient';
+import { getDiscoveryMacroTargets } from '@/lib/macroStorage';
 import { router } from 'expo-router';
 
-// Intent: FIT-34 saved-redesign - grouped Saved list of menu cards, tap opens the dish first, unsave removes it.
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@/lib/apiClient', () => ({ getSavedItems: jest.fn(), unsaveItem: jest.fn() }));
 jest.mock('@/lib/macroStorage', () => ({ getDiscoveryMacroTargets: jest.fn().mockResolvedValue(null) }));
@@ -56,4 +56,11 @@ test('empty state has no subtitle and Find meals goes to the search tab', async 
   expect(screen.queryByText(/restaurant/)).toBeNull();
   fireEvent.press(screen.getByText('Find meals'));
   await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/(tabs)/search'));
+});
+
+test('a failed macro-targets read still lists the saved meals', async () => {
+  jest.mocked(getDiscoveryMacroTargets).mockRejectedValueOnce(new Error('storage unavailable'));
+  jest.mocked(getSavedItems).mockResolvedValue({ data: [saved('d1', 'Rice bowl', 'r1', 'Kitchen')] } as never);
+  render(<Saved />);
+  await screen.findByText('Rice bowl');
 });

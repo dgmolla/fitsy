@@ -628,7 +628,7 @@ function renderOnly(path, range, cwd, env) {
 // Smoke reuses each maintained journey's setup, stopping at the screen's first
 // render assertion. No second YAML scenario catalog or duplicated login recipe.
 export const renderCheckpoints = [
-  [/^apps\/mobile\/app\/\(tabs\)\/saved\./, 'log-meal', 'Grilled Chicken Bowl'],
+  [/^apps\/mobile\/app\/\(tabs\)\/saved\./, 'log-meal', '.*Grilled Chicken Bowl.*'],
   [/^apps\/mobile\/app\/macro-setup\./, 'onboarding-assisted-targets', { id: 'macro-setup-save' }],
   [/^apps\/mobile\/app\/restaurant\//, 'chain-menu-serving', 'Seed Bowl Co #01'],
   [/^apps\/mobile\/app\/welcome\/problem\./, 'cold-start-welcome', { id: 'welcome-start' }],
