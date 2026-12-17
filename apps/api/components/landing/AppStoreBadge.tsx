@@ -1,11 +1,13 @@
 import Image from "next/image";
 import { APP_STORE_URL } from "@/lib/appStore";
+import styles from "./app-store-badge.module.css";
 
 /**
  * Apple's unaltered "Download on the App Store" badge. Apple's guidelines
  * allow only the black badge on light backgrounds and the white badge on dark
  * ones, at least 40px tall with clear space of a quarter of its height, so
  * the surrounding box keeps padding and `height` is never set below 40.
+ * Only 40 and 48 are supported: padding lives in the CSS module per height.
  * Both SVGs are Apple's originals, 119.66 x 40 at height 40.
  */
 export function AppStoreBadge({
@@ -14,20 +16,19 @@ export function AppStoreBadge({
   flushStart = false,
 }: {
   tone?: "black" | "white";
-  height?: number;
+  height?: 40 | 48;
   /** Pull the badge's clear-space padding outside a left-aligned text edge. */
   flushStart?: boolean;
 }) {
+  const classes = [
+    styles.badge,
+    height === 40 ? styles.badgeCompact : "",
+    flushStart ? styles.flush : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <a
-      href={APP_STORE_URL}
-      style={{
-        display: "inline-block",
-        padding: height / 4,
-        marginLeft: flushStart ? -height / 4 : undefined,
-        lineHeight: 0,
-      }}
-    >
+    <a href={APP_STORE_URL} className={classes}>
       <Image
         src={`/app-store/download-${tone}.svg`}
         alt="Download on the App Store"
@@ -42,18 +43,9 @@ export function AppStoreBadge({
 /** Hero and closing call to action: the badge with the availability note. */
 export function AppStoreCta({ align = "start" }: { align?: "start" | "center" }) {
   return (
-    <div style={{ textAlign: align === "center" ? "center" : undefined }}>
+    <div className={align === "center" ? styles.ctaCenter : styles.cta}>
       <AppStoreBadge flushStart={align !== "center"} />
-      <p
-        style={{
-          fontSize: "0.8125rem",
-          lineHeight: 1.5,
-          color: "var(--text-soft)",
-          margin: "0",
-        }}
-      >
-        iPhone, Los Angeles first.
-      </p>
+      <p className={styles.note}>iPhone, Los Angeles first.</p>
     </div>
   );
 }

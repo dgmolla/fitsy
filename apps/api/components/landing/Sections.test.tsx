@@ -7,6 +7,7 @@ import { Closing, Faq, FooterCols } from "./Sections";
 jest.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn }));
 jest.mock("@/lib/errorAlert", () => ({ reportServerError: jest.fn() }));
 jest.mock("@/app/landing-sections.module.css", () => ({}));
+jest.mock("./app-store-badge.module.css", () => ({}));
 
 describe("landing FAQ pricing", () => {
   it("renders safe copy after the exact ASC agreement failure", async () => {

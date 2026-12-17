@@ -1,0 +1,34 @@
+/* Clear space around the badge is a quarter of its height (Apple's rule), so
+   each supported height has its own padding and matching flush offset. */
+.badge {
+  display: inline-block;
+  line-height: 0;
+  padding: 12px;
+}
+
+.badgeCompact {
+  padding: 10px;
+}
+
+.flush {
+  margin-left: -12px;
+}
+
+.badgeCompact.flush {
+  margin-left: -10px;
+}
+
+.cta {
+  text-align: start;
+}
+
+.ctaCenter {
+  text-align: center;
+}
+
+.note {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+  margin: 0;
+}
