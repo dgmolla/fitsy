@@ -1,15 +1,15 @@
 {
   "version": 1,
   "platform": "ios",
-  "source_sha": "26f328d3df386134fb1069b487ddc90e875dde61",
-  "integrated_source_sha": "b4e94e8529a1e4c80dac58d38cb31211c063adca",
-  "eas_build_id": "88f682c4-1b24-47a1-a929-4aeb52324275",
-  "asc_build_id": "f1a36bb0-15d0-4d58-9815-fb471fe9bf1f",
+  "source_sha": "a866b89acfc4a0ace8227f06a489d37454dc275f",
+  "integrated_source_sha": "a866b89acfc4a0ace8227f06a489d37454dc275f",
+  "eas_build_id": "67b99af2-afa5-41ba-910e-4617279aebc8",
+  "asc_build_id": "0da12c83-f09d-4b74-b151-c95582477bea",
   "bundle_id": "com.fitsy.mobile",
-  "build_number": "14",
-  "runtime_version": "f88f7ac9bfbf97869c31387c7a6114b4bb5f10c4",
+  "build_number": "15",
+  "runtime_version": "3d26502f13bdeba7f42835164800b180e7fde8aa",
   "fingerprint": {
-    "hash": "f88f7ac9bfbf97869c31387c7a6114b4bb5f10c4",
+    "hash": "3d26502f13bdeba7f42835164800b180e7fde8aa",
     "package_version": "0.15.4"
   },
   "fingerprint_env": {
@@ -18,9 +18,9 @@
   },
   "channel": "testflight",
   "google_ios_client_id": "56878207179-voo8iloc0si51ae7n8illrsu3hapks4d.apps.googleusercontent.com",
-  "ipa_url": "https://expo.dev/artifacts/eas/QZ2rXYumu4gaQoIlACr4iKvoY63N8zfEIRJ9VqIgsXE.ipa",
-  "ipa_sha256": "e2d93c7224a562135e5a8a08da50d177b40f6e962bed5d255b553c90a1125042",
-  "verified_at": "2026-11-30T02:47:56.461Z",
-  "evidence": "https://expo.dev/accounts/dgmolla/projects/fitsy/builds/88f682c4-1b24-47a1-a929-4aeb52324275",
+  "ipa_url": "https://expo.dev/artifacts/eas/ijgJXzR9zDqkQX4zu3SefntuVLfJEepqavW3r2n09zg.ipa",
+  "ipa_sha256": "e5d440185be91f0df76e66548412fb3c0ae4c88afb7bd12cc969cd833a432905",
+  "verified_at": "2026-12-17T09:57:54.546Z",
+  "evidence": "https://expo.dev/accounts/dgmolla/projects/fitsy/builds/67b99af2-afa5-41ba-910e-4617279aebc8",
   "verification_note": "IPA identity and SHA-256 match the source fingerprint and exact EAS build; Apple processing and Internal membership confirmed. Real-device billing acceptance remains separate."
 }
