@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import styles from "../legal.module.css";
 import { Nav } from "@/components/Nav";
 import { LegalFooter } from "@/components/LegalFooter";
+import { APP_STORE_URL } from "@/lib/appStore";
 
 export const metadata: Metadata = {
   title: "Support — Fitsy",
@@ -49,7 +50,7 @@ export default function SupportPage() {
 
           <h3>Why don&rsquo;t I see restaurants near me?</h3>
           <p>
-            Fitsy is in beta and currently covers the Los Angeles area. Make
+            Fitsy currently covers the Los Angeles area. Make
             sure location permission is enabled in Settings so we can find spots
             near you. We&rsquo;re expanding to more cities — tell us where you
             want Fitsy next.
@@ -70,11 +71,12 @@ export default function SupportPage() {
             and subscription record. This cannot be undone.
           </p>
 
-          <h3>How do I join or leave the beta?</h3>
+          <h3>How do I get Fitsy?</h3>
           <p>
-            Fitsy&rsquo;s beta runs through TestFlight. If you received an
-            invite, install Apple&rsquo;s TestFlight app and tap your invite
-            link to join. To leave, delete Fitsy from TestFlight or email us.
+            Fitsy is available from the{" "}
+            <a href={APP_STORE_URL}>App Store</a> on iPhone. Search for
+            &ldquo;Fitsy: Healthy Restaurants&rdquo; or open the link on your
+            iPhone. To remove it, delete Fitsy from your Home Screen.
           </p>
         </section>
 

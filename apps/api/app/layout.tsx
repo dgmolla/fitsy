@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
+import { APP_STORE_ID, SHARE_IMAGE, SITE_URL } from "@/lib/appStore";
 
 const newsreader = localFont({
   src: [
@@ -44,10 +45,31 @@ const nunito = localFont({
   variable: "--font-nunito",
 });
 
+const SHARE_TITLE = "Fitsy — Find food that fits your macros";
+const SHARE_DESCRIPTION =
+  "Fitsy finds restaurants near you with meals that match your protein, carb, and fat targets. Eat out without blowing your plan.";
+const SHARE_IMAGES = [
+  { url: SHARE_IMAGE, width: 1200, height: 630, alt: "Fitsy: find food that fits your macros" },
+];
+
+// metadataBase makes the relative share-image URL absolute, which Open Graph
+// and X crawlers require. Pages that set their own openGraph replace this
+// whole object, so they re-declare their image instead of inheriting it.
 export const metadata: Metadata = {
-  title: "Fitsy — Find food that fits your macros",
-  description:
-    "Fitsy finds restaurants near you with meals that match your protein, carb, and fat targets. Eat out without blowing your plan.",
+  metadataBase: new URL(SITE_URL),
+  title: SHARE_TITLE,
+  description: SHARE_DESCRIPTION,
+  itunes: { appId: APP_STORE_ID },
+  openGraph: {
+    type: "website",
+    siteName: "Fitsy",
+    title: SHARE_TITLE,
+    description: SHARE_DESCRIPTION,
+    images: SHARE_IMAGES,
+  },
+  // X falls back to the og:* tags for title, description and image, so child
+  // pages that set their own openGraph keep a matching X preview.
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

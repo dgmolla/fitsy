@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import styles from "./restaurants.module.css";
+import { SHARE_IMAGE } from "@/lib/appStore";
 import { prisma } from "@/lib/restaurantService";
 import { slugWithId, priceSymbol, formatTag } from "@/lib/seoUtils";
 import { Nav } from "@/components/Nav";
+import { AppStoreBadge } from "@/components/landing/AppStoreBadge";
 
 export const revalidate = 86400;
 
@@ -53,6 +55,7 @@ export async function generateMetadata({
       description:
         "Browse restaurants in Los Angeles with detailed macro data for every menu item.",
       type: "website",
+      images: [SHARE_IMAGE],
     },
   };
 }
@@ -233,9 +236,7 @@ function CtaBanner() {
             match.
           </p>
         </div>
-        <span className={styles.ctaButton}>
-          Coming soon
-        </span>
+        <AppStoreBadge />
       </div>
     </div>
   );

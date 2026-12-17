@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import styles from "../../restaurants.module.css";
+import { SHARE_IMAGE } from "@/lib/appStore";
 import { prisma } from "@/lib/restaurantService";
 import {
   slugWithId,
@@ -10,6 +11,7 @@ import {
   formatTag,
 } from "@/lib/seoUtils";
 import { Nav } from "@/components/Nav";
+import { AppStoreBadge } from "@/components/landing/AppStoreBadge";
 
 export const revalidate = 86400;
 
@@ -72,6 +74,7 @@ export async function generateMetadata({
     openGraph: {
       title: `${item.name} — ${restaurant.name} Macros`,
       description: `Nutrition breakdown for ${item.name} at ${restaurant.name}: ${macroSummary}.`,
+      images: [SHARE_IMAGE],
     },
   };
 }
@@ -290,7 +293,7 @@ export default async function MenuItemPage({
         )}
         <FaqItem
           q={`Is the ${item.name} good for macro tracking?`}
-          a={`The ${item.name} at ${restaurantName} has complete macro data available in the Fitsy app. Fitsy is coming soon to iPhone, Los Angeles first, with personalized recommendations based on your protein, carb, and fat targets.`}
+          a={`The ${item.name} at ${restaurantName} has complete macro data available in the Fitsy app. Fitsy is on the App Store for iPhone, Los Angeles first, with personalized recommendations based on your protein, carb, and fat targets.`}
         />
       </section>
 
@@ -337,9 +340,7 @@ function CtaBanner({
             that fit your exact macro targets.
           </p>
         </div>
-        <span className={styles.ctaButton}>
-          Coming soon
-        </span>
+        <AppStoreBadge />
       </div>
     </div>
   );
