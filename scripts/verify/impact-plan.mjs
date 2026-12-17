@@ -18,7 +18,11 @@ export const serviceHealthPath = path => /^apps\/api\/(?:app\/api\/health\/(?:ro
 // Operator-triggered routes (cron/ops/diagnostics, CRON_SECRET-gated); the
 // mobile client never calls apps/api/app/api/internal/** so they carry no
 // simulator-mapped journey and shouldn't force full coverage on every edit.
-export const internalOpsPath = path => /^apps\/api\/app\/api\/internal\//.test(path);
+// Library files imported only by those internal routes (and each other) are equally unreachable from the app. Decided by import
+// reach, not folder: lib/emailTemplates.ts, launch.ts and the other mail libraries are also imported by /api/waitlist and /api/user,
+// which the app calls, so they stay mobile contract. simulator-scope.test.ts recomputes this reach and fails if the list goes stale.
+export const internalOnlyLibs = ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts'];
+export const internalOpsPath = path => /^apps\/api\/app\/api\/internal\//.test(path) || internalOnlyLibs.includes(path);
 // Dependency-free so classify's media step can import it directly; the real
 // home for this predicate is media-integration.mjs, which re-exports it -
 // importing that module instead would pull in product-flow.mjs's chain down
@@ -147,7 +151,10 @@ const simulatorSource = path => !documentationPath(path) && !staticLegalPage(pat
 // qualify: a nested file of the same name can be a helper in a private or components folder that pages import. .tsx/.jsx
 // variants and image metadata (icon, opengraph-image) can render, so they stay UI.
 const nextMetadataRoute = path => /^apps\/api\/app\/(?:sitemap|robots|manifest)\.[jt]s$/.test(path);
-const uiPath = path => !nextMetadataRoute(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
+// fitsy.org's own website (pages, email-link routes, landing components, static assets) is served to browsers only: the mobile app
+// links to none of it, imports nothing from apps/api/{app,components,public}, and calls the API only under apps/api/app/api/.
+const webOnlySitePath = path => /^apps\/api\/(?:app\/(?!api\/)|components\/|public\/)/.test(path);
+const uiPath = path => !nextMetadataRoute(path) && !webOnlySitePath(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
   /^(?:apps\/mobile\/(?:app|components|assets|styles|theme|tokens)\/|apps\/(?:web|landing|api)\/(?:src\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/)|(?:(?:web|src)\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/))/.test(path);
 const mapOnlyComponent = /^apps\/mobile\/components\/(?:DiscoveryMap|DiscoveryViewToggle)\.[A-Za-z]+$/;
 const sharedUIPath = path => /^apps\/mobile\/(?:components\/|assets\/|(?:styles|theme|tokens)\/|lib\/(?:theme|colors|typography)\.)/.test(path) ||
