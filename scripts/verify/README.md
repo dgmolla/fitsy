@@ -129,9 +129,8 @@ The final runner executes the selected complete YAML journeys and adds explicit 
 Acceptance rejects an omitted selected flow or a truncated command report, as well as failed or skipped required assertions.
 Manifest edits confined to verification scripts are verification tooling, so they do not request a simulator.
 Dependency, lifecycle/build script and other manifest changes retain their normal risk; unreadable manifest comparisons cannot narrow coverage.
-Every mobile or web UI source change requires simulator/E2E coverage.
-Next metadata routes that only return data (`sitemap`, `robots` and `manifest` as `.js` or `.ts` at the app root) render no screen, so they are not UI and select `none`; `.tsx`/`.jsx` variants and image metadata stay UI.
-The fitsy.org website (`apps/api/app` outside `app/api/`, `apps/api/components`, `apps/api/public`) is never loaded by the mobile app, so it is not UI and selects `none`.
+Every mobile UI source change requires simulator/E2E coverage; the fitsy.org website below is the exception.
+The fitsy.org website (`apps/api/app` outside `app/api/`, `apps/api/components`, `apps/api/public`) (including metadata routes and image metadata) is browser-only, since no simulator flow loads web content, so it is not UI and selects `none`.
 `apps/api/lib/launchNotify.ts` and `launchPush.ts` are imported only by internal cron routes, so they join `apps/api/app/api/internal/**` as not mobile-facing; a test recomputes their import reach.
 Proven literal copy or StyleSheet value edits on mapped screens select `scope: smoke` and `mode: render`, using the maintained journey's setup through the screen's render assertion and a screenshot.
 Changed navigation, state, forms, new/deleted screens and uncertain syntax retain affected E2E flows.

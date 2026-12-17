@@ -582,7 +582,7 @@ test('every internal-only library is imported solely by internal routes or other
   const importers = (target: string) => files.filter(f => {
     const text = readFileSync(join(root, f), 'utf8');
     const stem = target.replace(/^apps\/api\//, '').replace(/\.ts$/, '');
-    return [...text.matchAll(/from\s+['"]([^'"]+)['"]/g)].some(([, spec = ""]) =>
+    return [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].some(([, spec = ""]) =>
       (f.startsWith('apps/api/') && (spec === `@/${stem}` || (spec.startsWith('.') && join(dirname(f), spec) === target.replace(/\.ts$/, '')))));
   });
   for (const lib of internalOnlyLibs)

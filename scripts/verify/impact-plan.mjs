@@ -143,18 +143,15 @@ export function mappedCategories(path) {
   return matches.length ? [...new Set(matches.flatMap(([, , categories]) => categories))].sort() : null;
 }
 // The static legal pages (privacy, terms, support) are server-rendered text on the website; the mobile app does not read them,
-// so editing one cannot change a mobile journey. Only these three exact files qualify; any other web UI keeps the full rule.
+// so editing one cannot change a mobile journey. Other website paths are exempt from the UI rule separately (webOnlySitePath), but staticLegalPage also keeps product-flow.mjs out of them.
 export const staticLegalPage = path => /^apps\/api\/app\/(?:privacy|terms|support)\/page\.tsx$/.test(path);
 const simulatorSource = path => !documentationPath(path) && !staticLegalPage(path) && !/\.(md|rst|txt)$/.test(path) &&
   !/(?:\.test\.|\.spec\.|\.d\.ts$|__tests__\/|__mocks__\/|(?:^|\/)(?:__fixtures__|test-fixtures)\/)/.test(path);
-// Next metadata routes return data (sitemap XML, robots rules, web manifest JSON) and render no screen. Only the app-root files
-// qualify: a nested file of the same name can be a helper in a private or components folder that pages import. .tsx/.jsx
-// variants and image metadata (icon, opengraph-image) can render, so they stay UI.
-const nextMetadataRoute = path => /^apps\/api\/app\/(?:sitemap|robots|manifest)\.[jt]s$/.test(path);
-// fitsy.org's own website (pages, email-link routes, landing components, static assets) is served to browsers only: the mobile app
-// links to none of it, imports nothing from apps/api/{app,components,public}, and calls the API only under apps/api/app/api/.
+// fitsy.org's own website (pages, metadata routes, email-link routes, landing components, static assets) is served to browsers only.
+// The app opens just /privacy, /terms and /support, in an external browser that no Maestro flow loads; it imports nothing from
+// apps/api/{app,components,public} and calls the API only under apps/api/app/api/. Revisit if a native flow loads web content.
 const webOnlySitePath = path => /^apps\/api\/(?:app\/(?!api\/)|components\/|public\/)/.test(path);
-const uiPath = path => !nextMetadataRoute(path) && !webOnlySitePath(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
+const uiPath = path => !webOnlySitePath(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
   /^(?:apps\/mobile\/(?:app|components|assets|styles|theme|tokens)\/|apps\/(?:web|landing|api)\/(?:src\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/)|(?:(?:web|src)\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/))/.test(path);
 const mapOnlyComponent = /^apps\/mobile\/components\/(?:DiscoveryMap|DiscoveryViewToggle)\.[A-Za-z]+$/;
 const sharedUIPath = path => /^apps\/mobile\/(?:components\/|assets\/|(?:styles|theme|tokens)\/|lib\/(?:theme|colors|typography)\.)/.test(path) ||
