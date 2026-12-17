@@ -53,19 +53,19 @@ describe("GET /api/internal/waitlist/launch-day", () => {
   });
 
   it("is a no-op before the launch date", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-09-10T16:00:00Z"));
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-15T16:00:00Z"));
     const res = await GET(makeRequest());
     expect(await res.json()).toEqual({
       ok: true,
       skipped: true,
-      today: "2026-09-10",
+      today: "2026-12-15",
       launchDate: LAUNCH_DATE_ISO,
     });
     expect(notifyLaunch).not.toHaveBeenCalled();
   });
 
   it("runs again on later days so a truncated blast and post-launch signups are picked up", async () => {
-    jest.useFakeTimers().setSystemTime(new Date("2026-09-13T16:00:00Z"));
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-18T16:00:00Z"));
     const res = await GET(makeRequest());
     expect(await res.json()).toEqual(expect.objectContaining({ ok: true, notified: 3 }));
     expect(notifyLaunch).toHaveBeenCalledTimes(1);

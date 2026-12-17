@@ -13,6 +13,7 @@ export const ONBOARDING_LA = {
   lng: -118.2,
   city: "Los Angeles",
   notifyAttempts: 0,
+  lastNotifyAttemptAt: null,
   user: { pushToken: "ExponentPushToken[abc]" },
 };
 

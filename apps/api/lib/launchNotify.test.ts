@@ -23,7 +23,7 @@ jest.mock("@/lib/marketingLedger", () => ({
   wasSent: jest.fn(),
 }));
 
-import { MAX_NOTIFY_ATTEMPTS, MAX_PER_RUN, RETRY_COOLDOWN_MS, milesBetween, notifyLaunch } from "@/lib/launchNotify";
+import { ATTEMPTS_COUNT_SINCE, MAX_NOTIFY_ATTEMPTS, MAX_PER_RUN, RETRY_COOLDOWN_MS, milesBetween, notifyLaunch } from "@/lib/launchNotify";
 import { prisma } from "@/lib/restaurantService";
 import { sendLaunchPush } from "@/lib/launchPush";
 import { isEmailOptedOut, optedOutAddresses, sendMarketingEmail } from "@/lib/marketingEmail";
@@ -62,8 +62,13 @@ describe("notifyLaunch: matching, dry run, batching", () => {
     const arg = (prisma.launchWaitlist.findMany as jest.Mock).mock.calls[0]![0];
     expect(arg.orderBy).toEqual({ createdAt: "asc" });
     expect(arg.where.notifiedAt).toBeNull();
-    expect(arg.where.notifyAttempts).toEqual({ lt: MAX_NOTIFY_ATTEMPTS });
-    const [consent, cooldown] = arg.where.AND;
+    const [attemptsLeft, consent, cooldown] = arg.where.AND;
+    // September's domain_unverified failures are void: rows last tried before
+    // the cutoff are eligible again even at the attempt cap.
+    expect(attemptsLeft).toEqual({
+      OR: [{ notifyAttempts: { lt: MAX_NOTIFY_ATTEMPTS } }, { lastNotifyAttemptAt: { lt: ATTEMPTS_COUNT_SINCE } }],
+    });
+    expect(ATTEMPTS_COUNT_SINCE.toISOString()).toBe("2026-12-16T00:00:00.000Z");
     expect(consent).toEqual({ OR: [{ confirmedAt: { not: null } }, { legacyConsent: true }] });
     const [never, cooled] = cooldown.OR;
     expect(never).toEqual({ lastNotifyAttemptAt: null });
