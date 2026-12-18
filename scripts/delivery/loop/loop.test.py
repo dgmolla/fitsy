@@ -113,7 +113,14 @@ elif name=='git':
         p.write_text(json.dumps(s)); print('Temporary fetch connectivity failure',file=sys.stderr); sys.exit(75)
     if 'push' in args and s.get('push_error'):
         s['push_error']=False; p.write_text(json.dumps(s)); print('Focused native check failed',file=sys.stderr); sys.exit(1)
-    p.write_text(json.dumps(s)); os.execv(s['real_git'],[s['real_git']]+args)
+    # Step aside like a PATH launcher instead of exec'ing a fixed git. A git
+    # launcher first on PATH that loses its own variables in the isolated
+    # environment runs the next git on PATH; while this directory stays there
+    # that is this stub again, and the launcher's second hop exits 127.
+    here=Path(__file__).resolve().parent
+    os.environ['PATH']=os.pathsep.join(entry for entry in os.environ.get('PATH','').split(os.pathsep)
+                                       if not entry or Path(entry).resolve()!=here)
+    p.write_text(json.dumps(s)); os.execvp('git',['git']+args)
 elif name=='vercel': print(json.dumps(s['deployment']))
 p.write_text(json.dumps(s))
 '''
