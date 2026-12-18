@@ -47,6 +47,17 @@ Neither a cache hit nor its original build evidence satisfies current-candidate 
 Run `node --test scripts/sim/shared-native-cache.test.mjs` for cross-worktree CLI, corruption, drift, concurrent publication and fresh Metro lifecycle regressions.
 The scripts workspace includes the same suite through its Node test bridge, so the existing verifier, hook and main Verify test callers consume it without adding a native CI job.
 
+## Checkout paths with spaces
+
+A native compile needs a checkout path without whitespace.
+The EXConstants and EXUpdates pods run their Xcode build phases as `bash -l -c "$PODS_TARGET_SRCROOT/..."`, which splits such a path, and React Native's pod helper runs an unquoted `find`.
+`build` therefore stops before claiming the simulator or preparing the native project when it would compile from such a checkout.
+Reusing a local receipt or importing a shared artifact still works there.
+To compile, commit the change and run `git worktree add --detach ~/fitsy-build-tmp/<name> HEAD`.
+In that checkout, run `bash scripts/worktree-setup.sh`, copy the `.env*` files the build command loads, and run the same `build` command.
+A `--test-store` build made there is published to the shared native cache, so the same command in the original checkout then imports it.
+`build` also sets `LANG` and `LC_ALL` to `en_US.UTF-8` for the compile when the effective locale is not UTF-8, because `pod install` otherwise fails with `Unicode Normalization not appropriate for ASCII-8BIT`.
+
 ## Exact rebuild inputs
 
 The receipt records `nativeIdentity.inputs`, `profileIdentity.inputs`, and `recipeIdentity.inputs` as well as their hashes, and seals its fields with `receiptHash`.

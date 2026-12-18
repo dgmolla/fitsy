@@ -635,6 +635,20 @@ export function compileNative(profile, udid, env, jobs = 4) {
   assert(entitlements['application-identifier']?.endsWith('.com.fitsy.mobile'), 'Simulator keychain application entitlement is missing');
   return { app, entitlements };
 }
+// The generated build splits the checkout path at whitespace: the EXConstants and EXUpdates pods run
+// `bash -l -c "$PODS_TARGET_SRCROOT/..."` and React Native's pod helper runs an unquoted `find`.
+// xcodebuild then fails minutes in, reporting only "Command failed: xcodebuild" outside build.log.
+function assertNativeBuildPath(checkout) {
+  assert(!/\s/.test(checkout), `Native builds need a checkout path without spaces; this checkout is at "${checkout}", which ` +
+    "Expo's EXConstants and EXUpdates Xcode build phases split. Commit your changes, then build from a checkout without spaces: " +
+    'git worktree add --detach ~/fitsy-build-tmp/<name> HEAD and run this build there; a --test-store build made there ' +
+    'is then imported here (docs/engineering/devops/native-binary-reuse.md#checkout-paths-with-spaces).');
+}
+// CocoaPods fails in pod install with "Unicode Normalization not appropriate for ASCII-8BIT" unless the
+// effective locale (LC_ALL, then LC_CTYPE, then LANG) is UTF-8; shells started without LANG have none.
+export function cocoaPodsLocale(env) {
+  return /utf-?8/i.test(env.LC_ALL || env.LC_CTYPE || env.LANG || '') ? {} : { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+}
 async function build(udid, testStore, forceReason = null, refreshEmbedded = false) {
   const config = environment();
   const profile = buildProfile(testStore, process.env), buildRecipe = recipeIdentity();
@@ -687,6 +701,9 @@ async function build(udid, testStore, forceReason = null, refreshEmbedded = fals
     : forceReason ? [`operator forced diagnostic rebuild: ${forceReason}`, ...decision.reasons] : decision.reasons;
   assert(reasons.length > 0, 'Native compile requires a changed input, missing artifact, or recorded diagnostic reason');
   console.log(JSON.stringify({ action: 'rebuild', reasons, nativeIdentity: native.hash, profileIdentity: compatibility.hash }));
+  assertNativeBuildPath(root);
+  // prepareNative and compileNative read repoEnv(); their source is hashed into the recipe identity, so the locale is set here.
+  Object.assign(process.env, cocoaPodsLocale(process.env));
   mkdirSync(resumeDir, { recursive: true });
   const admission = admitDisk(root, 'Native build');
   event(join(resumeDir, 'runner-events.jsonl'), { type: 'build-admission', ...admission, simulator: udid, reasons, nativeIdentity: native.hash });
