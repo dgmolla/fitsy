@@ -123,7 +123,7 @@ test('valid XCTest launch rewrites capture policy and records proof on every pla
     const config = join(work, 'maestro-driver-ios-config.xctestrun');
     const suite = 'maestro-driver-iosUITests';
     writeFileSync(config, JSON.stringify({ '__xctestrun_metadata__': { FormatVersion: 1 },
-      [suite]: { PreferredScreenCaptureFormat: 'screenRecording', SystemAttachmentLifetime: 'keepNever' } }));
+      [suite]: { PreferredScreenCaptureFormat: 'screenRecording', SystemAttachmentLifetime: 'deleteOnSuccess' } }));
     const plistTools = join(dir, 'plist-tools.cjs');
     writeFileSync(plistTools, `const child = require('node:child_process');
 const { syncBuiltinESMExports } = require('node:module');
