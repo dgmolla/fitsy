@@ -42,11 +42,12 @@ A worktree that already has a real `node_modules` is left alone.
 
 A symlinked `node_modules` was tried and rejected, so clones stay the default.
 A link keeps setup to about 760 new paths against about 110,800 for a clone, which matters while macOS `fseventsd` leaks memory on every new path.
-`npm test` and Jest pass through the link.
-An Expo bundle fails: Metro resolves `expo-router/entry` to its real path inside the cache, which lies outside the worktree and under `.git`, so Metro cannot find it, even with the cache added to `watchFolders`.
+Jest results through the link matched a real install once four timed-out suites were rerun.
+An Expo bundle fails, the same failure as gotcha 1 under "Metro in a worktree" below: Metro resolves `expo-router/entry` to its real path inside the cache, which lies outside the worktree and under `.git`, so Metro cannot find it, even with the cache added to `watchFolders`.
 The same bundle from a cloned worktree exports.
 A link would also leave the root `node_modules` unusable as one link, because its workspace links (`@fitsy/shared -> ../../packages/shared`) are relative and would resolve inside the cache.
-Revisit it only with a cache outside `.git` and a Metro config that watches it.
+Two more refusals are recorded and were not tested through the link: `next dev --turbopack` (gotcha 3 below) and the product-flow publishers in `shipping-lessons.md`.
+Revisit it only with a cache outside `.git`, a Metro config that watches it, and Turbopack and publisher support.
 
 ## When you still need a fresh dev-client build
 
