@@ -30,7 +30,7 @@ signed in without targets -> `/macro-setup`.
 | `/welcome/trial-reminder` | trial introduction | `trial-reminder-allow`, `trial-reminder-skip` | Name the schedulable default plan; optional OS permission; schedule only after verified trial purchase |
 | `/welcome/payment` | reminder screen or locked action | `paywall-plan-yearly` | Live plans; fresh preview Back retains search and targets; cold/owned/spent checkout exits; explicit decline resets the stack |
 | `/welcome/notification-permission` | legacy links | `notification-allow`, `notification-skip` | Remind me directly asks OS permission; no choices; then selected meal |
-| `/auth/login` | "Have an account? Log in" link on the problem screen (router.push, no intermediate screen) | "Welcome back", "Continue with Apple" | Apple/Google/email in one screen |
+| `/auth/login` | "Have an account? Log in" link on the problem screen (router.push, no intermediate screen) | "Welcome back", "Continue with Apple" | Apple/Google/email in one screen; an account the sign-in creates here starts onboarding at location |
 | `/welcome/signin` | locked preview action | `signup-selected-restaurant`, `signup-apple`, `signup-google` | Selected restaurant/search/targets remain visible; authenticated onboarding continues to trial introduction |
 | `/auth/reviewer` | App Store review deep link | - | demo access |
 | `/macro-setup` | signed in, no targets | `macro-setup-save`, `macro-setup-skip` | daily target editor; assisted-targets flow covers render, Save and Skip |
