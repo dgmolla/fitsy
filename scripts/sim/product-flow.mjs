@@ -878,7 +878,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
     }
   }
   mkdirSync(resumeDir, { recursive: true });
-  const admission = admitDisk(root, 'Native run', plan.simulator.scope === 'full' ? 31 : 8);
+  const admission = admitDisk(root, 'Native run', plan.simulator.scope === 'full' ? 9.4 : 8);
   const history = existsSync(failuresFile) ? read(failuresFile) : [];
   const previous = history.slice(-2);
   if (needsDiagnosis(history)) {

@@ -22,14 +22,18 @@ try {
       throw new Error('Unexpected XCTest configuration path; refusing unscoped capture change');
     const plist = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', resolved], { encoding: 'utf8' }));
     const suites = Object.keys(plist).filter(key => key !== '__xctestrun_metadata__');
-    if (suites.length !== 1 || plist[suites[0]].PreferredScreenCaptureFormat !== 'screenRecording')
+    if (suites.length !== 1 || plist[suites[0]].PreferredScreenCaptureFormat !== 'screenRecording' ||
+      !['deleteOnSuccess', 'keepNever'].includes(plist[suites[0]].SystemAttachmentLifetime))
       throw new Error('Unknown XCTest capture configuration; inspect Maestro driver before running');
     execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${suites[0]}:PreferredScreenCaptureFormat screenshots`, resolved]);
+    // deleteOnSuccess keeps every automatic screenshot in the simulator's attachments folder until the session ends.
+    // Maestro's bundled simulator template already ships keepNever, so this is idempotent there and still guards older templates.
+    execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :${suites[0]}:SystemAttachmentLifetime keepNever`, resolved]);
     const checked = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', resolved], { encoding: 'utf8' }));
-    if (checked[suites[0]].PreferredScreenCaptureFormat !== 'screenshots')
+    if (checked[suites[0]].PreferredScreenCaptureFormat !== 'screenshots' || checked[suites[0]].SystemAttachmentLifetime !== 'keepNever')
       throw new Error('XCTest capture override did not persist');
     appendFileSync(marker, JSON.stringify({ at: new Date().toISOString(), udid, configuration: resolved,
-      preferredScreenCaptureFormat: 'screenshots', xcodebuildArgs: args }) + '\n');
+      preferredScreenCaptureFormat: 'screenshots', systemAttachmentLifetime: 'keepNever', xcodebuildArgs: args }) + '\n');
   }
   const result = spawnSync(real, args, { stdio: 'inherit', env: process.env });
   if (result.error) throw result.error;

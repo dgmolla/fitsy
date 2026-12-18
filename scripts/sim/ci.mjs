@@ -104,9 +104,9 @@ export async function runLocal(args = process.argv.slice(2)) {
   const controller = new AbortController();
   const interrupt = () => controller.abort();
   const sourceHash = inputHash();
-  // Measured #755 full runs grew up to 23 GiB in XCTest attachments alone.
-  // Keep the existing 8 GiB safety floor after that full-run projection.
-  admitDisk(repository, 'Local simulator scope', selection.scope === 'full' ? 31 : 8);
+  // A full run measured 1.4 GiB peak growth (simulator data 0.4 plus worktree evidence 0.9) with
+  // SystemAttachmentLifetime keepNever; add the 8 GiB safety floor to that peak.
+  admitDisk(repository, 'Local simulator scope', selection.scope === 'full' ? 9.4 : 8);
   process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt);
   try {
     for (const { name, flow, path, fixture } of journeys) {
