@@ -121,7 +121,7 @@ test('a compile from a checkout path with a space stops before claiming the simu
   assert.match(miss.stdout, /"action":"rebuild"/);
   const summary = JSON.parse(miss.stderr.trim().split('\n').at(-1)).summary;
   assert.ok(summary.startsWith(`Native builds need a checkout path without spaces; this checkout is at "${f.other}"`), summary);
-  assert.match(summary, /git worktree add --detach ~\/fitsy-wt\/<name> HEAD/);
+  assert.match(summary, /git worktree add --detach ~\/fitsy-build-tmp\/<name> HEAD/);
   assert.doesNotMatch(miss.stderr, /FITSY_SIM_OWNER/);
   publishNativeArtifact(f.cache, f.receiptFile);
   const hit = f.invoke();

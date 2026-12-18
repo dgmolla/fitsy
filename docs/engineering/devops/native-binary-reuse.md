@@ -53,7 +53,7 @@ A native compile needs a checkout path without whitespace.
 The EXConstants and EXUpdates pods run their Xcode build phases as `bash -l -c "$PODS_TARGET_SRCROOT/..."`, which splits such a path, and React Native's pod helper runs an unquoted `find`.
 `build` therefore stops before claiming the simulator or preparing the native project when it would compile from such a checkout.
 Reusing a local receipt or importing a shared artifact still works there.
-To compile, commit the change and run `git worktree add --detach ~/fitsy-wt/<name> HEAD`.
+To compile, commit the change and run `git worktree add --detach ~/fitsy-build-tmp/<name> HEAD`.
 In that checkout, run `bash scripts/worktree-setup.sh`, copy the `.env*` files the build command loads, and run the same `build` command.
 A `--test-store` build made there is published to the shared native cache, so the same command in the original checkout then imports it.
 `build` also sets `LANG` and `LC_ALL` to `en_US.UTF-8` for the compile when the effective locale is not UTF-8, because `pod install` otherwise fails with `Unicode Normalization not appropriate for ASCII-8BIT`.

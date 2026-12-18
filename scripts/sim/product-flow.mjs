@@ -641,7 +641,7 @@ export function compileNative(profile, udid, env, jobs = 4) {
 function assertNativeBuildPath(checkout) {
   assert(!/\s/.test(checkout), `Native builds need a checkout path without spaces; this checkout is at "${checkout}", which ` +
     "Expo's EXConstants and EXUpdates Xcode build phases split. Commit your changes, then build from a checkout without spaces: " +
-    'git worktree add --detach ~/fitsy-wt/<name> HEAD and run this build there; a --test-store build made there ' +
+    'git worktree add --detach ~/fitsy-build-tmp/<name> HEAD and run this build there; a --test-store build made there ' +
     'is then imported here (docs/engineering/devops/native-binary-reuse.md#checkout-paths-with-spaces).');
 }
 // CocoaPods fails in pod install with "Unicode Normalization not appropriate for ASCII-8BIT" unless the
