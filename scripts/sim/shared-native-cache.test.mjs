@@ -263,8 +263,9 @@ test('simultaneous publishers install one complete artifact without changing ori
   assert.ok(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe));
 });
 
-test('Metro reuses only healthy owned matching inputs and restarts for changed source without relabeling the binary', t => {
+test('Metro starts only inside a simulator session, reuses only healthy owned matching inputs and restarts for changed source without relabeling the binary', t => {
   const f = fixture(t), adapter = join(f.temp, 'network-boundary.mjs'), loaded = join(f.temp, 'loaded.json');
+  const home = join(f.temp, 'home'), heldMetro = join(home, 'fitsy-refactor/loop/sim-metro');
   const originalReceipt = readFileSync(f.receiptFile);
   // The sandbox denies sockets and ps. Substitute only those OS/HTTP boundaries;
   // exercise the real Metro spawn, source hashes, reuse and restart lifecycle.
@@ -282,15 +283,25 @@ test('Metro reuses only healthy owned matching inputs and restarts for changed s
         delete process.env.FITSY_METRO_FIXTURE_DRIFT;
       }
       return new Response(url.endsWith('/status')?'packager-status:running':loaded.source);};`);
+  // The session marker names this script's process, which the stand-in reports as a session.
   write(join(f.bin, 'ps'), `#!${process.execPath}\ntry {const pid=Number(process.argv[process.argv.indexOf('-p')+1]);
-    process.kill(pid,0); console.log('fixture-process-'+pid);}catch{process.exit(1);}\n`, 0o700);
+    process.kill(pid,0); console.log('fixture-process-'+pid+(String(pid)===process.env.FITSY_FIXTURE_SESSION_PID?' node session.mjs':''));}
+    catch{process.exit(1);}\n`, 0o700);
   mkdirSync(f.localBuild, { recursive: true });
   const result = spawnSync(process.execPath, ['--import', adapter, '--input-type=module', '-e', `
-    import assert from 'node:assert/strict'; import {writeFileSync,readFileSync} from 'node:fs';
+    import assert from 'node:assert/strict'; import {existsSync,mkdirSync,writeFileSync,readFileSync} from 'node:fs';
     import {startMetro,stopMetro} from ${JSON.stringify(new URL('./product-flow.mjs', import.meta.url).href)};
     import {digest} from ${JSON.stringify(new URL('../verify/product-flow.mjs', import.meta.url).href)};
     try {
+      await assert.rejects(startMetro({metroPort:8099}),/only inside a running simulator session/);
+      assert.equal(existsSync(${JSON.stringify(loaded)}),false,'no Metro process started outside a session');
+      mkdirSync(${JSON.stringify(join(home, 'fitsy-refactor/loop'))},{recursive:true});
+      process.env.FITSY_FIXTURE_SESSION_PID=String(process.pid);
+      writeFileSync(${JSON.stringify(join(home, 'fitsy-refactor/loop/sim-session.json'))},
+        JSON.stringify({udid:${JSON.stringify(udid)},pid:process.pid,ready:true}));
       const first=await startMetro({metroPort:8099});
+      assert.equal(JSON.parse(readFileSync(${JSON.stringify(heldMetro)}+'/'+first.pid+'.json','utf8')).pid,first.pid,
+        'the session records the Metro it must stop before releasing the lock');
       const warm=await startMetro({metroPort:8099});
       assert.equal(warm.pid,first.pid,'unchanged setup must keep its healthy owned Metro');
       assert.equal(warm.bundleHash,first.bundleHash);
@@ -340,13 +351,14 @@ test('Metro reuses only healthy owned matching inputs and restarts for changed s
       process.env.FITSY_METRO_FIXTURE_BUSY='1';
       await assert.rejects(startMetro({metroPort:8099}),{code:'EADDRINUSE'});
       const events=readFileSync(${JSON.stringify(join(f.localBuild, 'metro-timeline.jsonl'))},'utf8').trim().split('\\n').map(JSON.parse);
-      assert.equal(events.filter(row=>row.type==='metro-prepare-failed').length,5);
+      assert.equal(events.filter(row=>row.type==='metro-prepare-failed').length,6);
       assert.equal(events.at(-1).code,'EADDRINUSE');
     } finally { await stopMetro(); }
   `], { cwd: f.other, encoding: 'utf8', timeout: 15_000,
-    env: { ...f.env, FITSY_PRODUCT_ROOT: f.other, FITSY_METRO_FIXTURE_LOADED: loaded } });
+    env: { ...f.env, HOME: home, FITSY_PRODUCT_ROOT: f.other, FITSY_METRO_FIXTURE_LOADED: loaded } });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(join(f.localBuild, 'metro.json')), false);
+  assert.deepEqual(readdirSync(heldMetro), [], 'stop-metro also drops the session record');
   assert.deepEqual(readFileSync(f.receiptFile), originalReceipt);
 });
 
