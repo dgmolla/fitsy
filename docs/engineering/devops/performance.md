@@ -37,7 +37,8 @@ The existing publish-environment override is used only for this deliberately key
 Ambient public app variables are removed from the child export environment, and dotenv loading is disabled so local credentials cannot change the measured build.
 
 Budgets live in `scripts/perf/budgets.json`.
-The iOS limits are 6,350,000 minified JS bytes and 1,540,000 gzip bytes.
+The iOS limits are 6,360,000 minified JS bytes and 1,540,000 gzip bytes.
+The minified limit was raised from 6,350,000 to 6,360,000 for the login-screen onboarding marker (the CI build measured 6,350,382, so the 10,000-byte step is 0.16%).
 The gzip limit was raised from 1,380,000 to 1,530,000 for native Sentry crash capture (#747, about 5% above the measured candidate), then to 1,540,000 for the map infinite-scroll feature (#1083, #1084: main was 26 bytes under the limit by the CI estimate and the feature adds about 60 bytes net, so the step is 10,000 bytes, 0.65%).
 These limits detect dependency and route growth, not launch speed.
 `DiscoveryPerformance.test.tsx` allows zero additional card-gradient renders when opening and dismissing the meal editor over three loaded restaurants.
