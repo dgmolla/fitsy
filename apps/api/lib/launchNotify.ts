@@ -27,10 +27,10 @@ import { sendLaunchPush } from "@/lib/launchPush";
 import {
   isEmailOptedOut,
   isUndeliverableAddress,
-  launchEmailContent,
   optedOutAddresses,
   sendMarketingEmail,
 } from "@/lib/marketingEmail";
+import { launchEmailContent } from "@/lib/launchEmail";
 import { recordSend, wasSent } from "@/lib/marketingLedger";
 
 export type LaunchNotifyOptions = {

@@ -21,8 +21,11 @@ export const serviceHealthPath = path => /^apps\/api\/(?:app\/api\/health\/(?:ro
 // Library files imported only by those internal routes (and each other) are equally unreachable from the app. Decided by import
 // reach, not folder: lib/emailTemplates.ts, launch.ts and the other mail libraries are also imported by /api/waitlist and /api/user,
 // which the app calls, so they stay mobile contract. simulator-scope.test.ts recomputes this reach and fails if the list goes stale.
-export const internalOnlyLibs = ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts'];
-export const internalOpsPath = path => /^apps\/api\/app\/api\/internal\//.test(path) || internalOnlyLibs.includes(path);
+export const internalOnlyLibs = ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts', 'apps/api/lib/launchEmail.ts'];
+// Exempt by the captain's choice, not by reach: /api/waitlist imports launch.ts to show the launch date in its confirmation email,
+// so it is not internal-only. Its date constants never reach a native flow, and the captain decided it needs no full simulator run.
+export const captainExemptLibs = ['apps/api/lib/launch.ts'];
+export const internalOpsPath = path => /^apps\/api\/app\/api\/internal\//.test(path) || internalOnlyLibs.includes(path) || captainExemptLibs.includes(path);
 // Dependency-free so classify's media step can import it directly; the real
 // home for this predicate is media-integration.mjs, which re-exports it -
 // importing that module instead would pull in product-flow.mjs's chain down

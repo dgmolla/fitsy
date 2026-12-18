@@ -65,7 +65,7 @@ The shell does not include unsubscribe footer or postal address.
 
 ## Launch Email
 
-`launchEmailContent(city: string | null)` in `apps/api/lib/emailTemplates.ts` generates the city-launch notification.
+`launchEmailContent(city: string | null)` in `apps/api/lib/launchEmail.ts` generates the city-launch notification.
 It is re-exported from `apps/api/lib/marketingEmail.ts` for backward compatibility.
 Triggered via `POST /api/internal/waitlist/notify` — see [launch-waitlist.md](launch-waitlist.md) for the full flow.
 

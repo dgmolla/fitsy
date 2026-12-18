@@ -14,6 +14,9 @@ jest.mock("@/lib/marketingEmail", () => ({
   isEmailOptedOut: jest.fn(async () => false),
   optedOutAddresses: jest.fn(async () => new Set()),
   isUndeliverableAddress: jest.requireActual("@/lib/marketingEmail").isUndeliverableAddress,
+}));
+
+jest.mock("@/lib/launchEmail", () => ({
   launchEmailContent: jest.fn(() => ({ subject: "s", html: "h" })),
 }));
 jest.mock("@/lib/marketingLedger", () => ({

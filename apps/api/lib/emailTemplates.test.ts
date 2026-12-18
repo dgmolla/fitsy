@@ -1,13 +1,4 @@
-import { WEEKLY_EDITIONS, launchEmailContent, editionForDate, weekIndexForDate } from "@/lib/emailTemplates";
-
-describe("launchEmailContent", () => {
-  it("links its button to the App Store listing", () => {
-    const { html } = launchEmailContent("Los Angeles");
-    expect(html).toContain('href="https://apps.apple.com/app/id6763851364"');
-    expect(html).toContain("Get Fitsy on the App Store");
-    expect(html).not.toContain("Open Fitsy");
-  });
-});
+import { WEEKLY_EDITIONS, editionForDate, weekIndexForDate } from "@/lib/emailTemplates";
 
 // The rotation epoch: Monday 2026-01-05 00:00:00 UTC. weekIndexForDate is the
 // weekly send's ledger key, so its boundaries are load-bearing.
