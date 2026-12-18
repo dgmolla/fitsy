@@ -138,7 +138,7 @@ node scripts/sim/session.mjs --wait <UDID>
 node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs prepare-walkthrough <UDID> changed-journey map-search
 # Run actual Maestro MCP with the returned FITSY_XCTEST_CAPTURE_RECEIPT path.
 # Stop that owned MCP driver before closing its attachment observations.
-node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish-walkthrough mcp/changed-journey.jsonl
+node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish-walkthrough
 node scripts/sim/session.mjs --stop <UDID>
 ```
 

@@ -192,7 +192,7 @@ test('a second session for a held simulator fails at once instead of waiting on 
   assert.equal(h.state(udid), 'Shutdown');
 });
 
-test('a killed session grants nothing, and the next session for its simulator shuts the leftover down first', async t => {
+test('a killed session grants nothing, even once its process number is reused, and the next session shuts the leftover down first', async t => {
   const h = harness(t, { [udid]: { name: 'fit14-pf', state: 'Shutdown' } });
   const killed = h.start([udid, '--', 'sleep', '60'], { detached: true });
   await until(() => h.held().stdout.trim() === udid && h.state(udid) === 'Booted');
@@ -201,6 +201,11 @@ test('a killed session grants nothing, and the next session for its simulator sh
   assert.equal(existsSync(h.marker), true, 'a killed session cannot remove its marker');
   assert.equal(h.state(udid), 'Booted');
   assert.equal(h.held().status, 1, 'a marker naming a dead session holds nothing');
+  // The system can hand the dead session's process number to an unrelated program.
+  const unrelated = spawn('sleep', ['60'], { stdio: 'ignore' });
+  t.after(() => unrelated.kill('SIGKILL'));
+  writeFileSync(h.marker, JSON.stringify({ ...JSON.parse(readFileSync(h.marker, 'utf8')), pid: unrelated.pid }));
+  assert.equal(h.held().status, 1, 'a marker whose process is no longer a session holds nothing');
   const guard = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { requireHeldSimulator } from ${JSON.stringify(sessionPath)}; requireHeldSimulator(${JSON.stringify(udid)});`],
   { env: h.env, encoding: 'utf8' });

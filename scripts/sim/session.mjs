@@ -27,13 +27,20 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { return error.code === 'EPERM'; }
 }
+// A killed session leaves its marker behind, and the system can give its
+// process number to another program, so only a running session proves the hold.
+function sessionProcess(pid) {
+  if (!alive(pid)) return false;
+  const command = spawnSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).stdout || '';
+  return command.includes('session.mjs');
+}
 function liveSession() {
   let session;
   try { session = JSON.parse(readFileSync(sessionFile(), 'utf8')); } catch { return null; }
-  return UDID.test(session?.udid || '') && Number.isInteger(session.pid) && session.pid > 0 && alive(session.pid) ? session : null;
+  return UDID.test(session?.udid || '') && Number.isInteger(session.pid) && session.pid > 0 && sessionProcess(session.pid) ? session : null;
 }
-// The marker is written only while its session holds the lock, and a killed
-// session's marker names a dead process, so a live marker proves the hold.
+// The marker is written only while its session holds the lock, so a marker
+// naming a running session proves the hold.
 export const heldSimulator = () => liveSession()?.udid || null;
 export function requireHeldSimulator(udid) {
   if (heldSimulator() !== udid)
@@ -62,19 +69,27 @@ function shutdown(udid) {
 
 let current = null, stopping = null;
 function exitOf(child) {
-  return new Promise(resolveExit => child.once('exit', (code, signal) => resolveExit({ code, signal })));
+  return new Promise((resolveExit, reject) => {
+    child.once('exit', (code, signal) => resolveExit({ code, signal }));
+    child.once('error', reject);
+  });
 }
 // lockf's descriptor form locks an open file description this process shares
 // with it, so the lock lasts exactly as long as this process keeps `fd` open.
 async function acquireLock(file, started = Date.now()) {
   mkdirSync(dirname(file), { recursive: true });
   for (;;) {
+    if (stopping) return null;
     const fd = openSync(file, 'a');
     const wait = Math.max(0, Math.ceil(LOCK_WAIT_SECONDS - (Date.now() - started) / 1000));
     const locker = spawn('lockf', ['-s', '-t', String(wait), '3'], { stdio: ['ignore', 'ignore', 'inherit', fd] });
     current = locker;
-    const { code } = await exitOf(locker);
+    const { code, error } = await exitOf(locker).catch(failure => ({ error: failure }));
     current = null;
+    if (error) {
+      closeSync(fd);
+      throw new Error(`Cannot take the simulator lock: lockf did not start (${error.code || error.message}); simulator sessions need macOS`);
+    }
     if (code !== 0) {
       closeSync(fd);
       if (stopping) return null;
@@ -181,12 +196,8 @@ export async function waitForSession(udid, timeoutMs = (LOCK_WAIT_SECONDS + 600)
 export async function stopSession(udid, timeoutMs = 120_000) {
   const live = liveSession();
   if (!UDID.test(udid || '') || live?.udid !== udid) throw new Error(`No live simulator session holds ${udid}`);
-  // A killed session's process number can be reused; signal only a session process.
-  const command = spawnSync('ps', ['-o', 'command=', '-p', String(live.pid)], { encoding: 'utf8' }).stdout || '';
-  if (!command.includes('session.mjs')) throw new Error(`Process ${live.pid} is no longer the session for ${udid}`);
   process.kill(live.pid, 'SIGTERM');
-  // The session removes its marker after the shutdown; an exited session stays
-  // signalable until its parent reaps it, so its process number proves nothing.
+  // The session removes its marker only after the shutdown.
   for (const deadline = Date.now() + timeoutMs; liveSession()?.pid === live.pid;) {
     if (Date.now() > deadline) throw new Error(`Session ${live.pid} for ${udid} did not end within ${timeoutMs / 1000}s`);
     await new Promise(resolveWait => setTimeout(resolveWait, 200));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -10,17 +10,25 @@ const simPath = join(dirname(fileURLToPath(import.meta.url)), 'sim');
 const udid = '11111111-1111-1111-1111-111111111111';
 // sim boot boots only the simulator a live session holds the simulator lock for;
 // this is the marker session.mjs keeps while it holds that lock.
-function holdSession(home, pid = process.pid) {
+function writeMarker(home, pid) {
   mkdirSync(join(home, 'fitsy-refactor/loop'), { recursive: true });
   writeFileSync(join(home, 'fitsy-refactor/loop/sim-session.json'), JSON.stringify({ udid, pid }));
 }
+// The marker counts only while a session.mjs process runs under its process number.
+function holdSession(t, home) {
+  const standIn = join(home, 'session.mjs');
+  writeFileSync(standIn, 'setInterval(() => {}, 1000);\n');
+  const session = spawn(process.execPath, [standIn], { stdio: 'ignore' });
+  t.after(() => session.kill('SIGKILL'));
+  writeMarker(home, session.pid);
+}
 
-test('boot pre-dismisses the iOS slide-to-type sheet on a fresh boot and on every reused-device call', () => {
+test('boot pre-dismisses the iOS slide-to-type sheet on a fresh boot and on every reused-device call', t => {
   const dir = mkdtempSync(join(tmpdir(), 'fitsy-sim-boot-'));
   const home = join(dir, 'home'), bin = join(dir, 'bin'), calls = join(dir, 'calls'), booted = join(dir, 'booted-marker');
   mkdirSync(join(home, 'fitsy-wt'), { recursive: true });
   mkdirSync(bin, { recursive: true });
-  holdSession(home);
+  holdSession(t, home);
   try {
     const xcrun = `#!${process.execPath}
 const fs = require('node:fs'), args = process.argv.slice(2);
@@ -69,7 +77,7 @@ function bootHarness(t, outcomes, { preBooted = false, outside = false } = {}) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = join(dir, 'home'), bin = join(dir, 'bin'), calls = join(dir, 'calls'), booted = join(dir, 'booted'), count = join(dir, 'count');
   mkdirSync(join(home, 'fitsy-wt'), { recursive: true }); mkdirSync(bin, { recursive: true });
-  if (!outside) holdSession(home);
+  if (!outside) holdSession(t, home);
   writeFileSync(join(bin, 'xcrun'), `#!${process.execPath}
 const fs = require('node:fs'), args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
@@ -141,7 +149,7 @@ test('sim boot refuses to boot when no live session holds the simulator lock', t
   assert.equal(outside.status, 1);
   assert.equal(JSON.parse(outside.stdout).summary, 'no simulator session holds the simulator lock');
   // A killed session's marker names a process that no longer runs.
-  holdSession(home, spawnSync('true', []).pid);
+  writeMarker(home, spawnSync('true', []).pid);
   assert.equal(boot().status, 1);
   assert.equal(log().some(call => call.startsWith('simctl boot ')), false, log().join('\n'));
 });
