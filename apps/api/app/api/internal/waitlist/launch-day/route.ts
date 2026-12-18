@@ -17,7 +17,7 @@ const BUDGET_MS = 240_000;
  * GET /api/internal/waitlist/launch-day - the scheduled launch blast.
  *
  * Runs daily from Vercel cron and does nothing before LAUNCH_DATE_ISO
- * (lib/launch.ts, the same constant the website shows). From that day on it
+ * (lib/launch.ts, which the waitlist confirmation page and email also show). From that day on it
  * notifies everyone within the launch radius AND every location-less website
  * signup (includeUnlocated). Later days are cheap near-no-ops because
  * notifiedAt is set per row, and they double as the resume path: a blast cut

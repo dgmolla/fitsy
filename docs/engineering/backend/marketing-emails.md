@@ -65,12 +65,12 @@ The shell does not include unsubscribe footer or postal address.
 
 ## Launch Email
 
-`launchEmailContent(city: string | null)` in `apps/api/lib/emailTemplates.ts` generates the city-launch notification.
-It is re-exported from `apps/api/lib/marketingEmail.ts` for backward compatibility.
+`launchEmailContent(city: string | null)` in `apps/api/lib/launchEmail.ts` generates the city-launch notification.
+An older copy of the function in `apps/api/lib/emailTemplates.ts`, re-exported from `apps/api/lib/marketingEmail.ts`, is unused and due for removal.
 Triggered via `POST /api/internal/waitlist/notify` — see [launch-waitlist.md](launch-waitlist.md) for the full flow.
 
 Subject: `Fitsy just launched in <city>` (falls back to "in your city" when city is null).
-CTA: "Open Fitsy" → `https://fitsy.org`.
+CTA: "Get Fitsy on the App Store" → `https://apps.apple.com/app/id6763851364`.
 
 ---
 

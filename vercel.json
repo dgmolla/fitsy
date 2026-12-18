@@ -37,6 +37,10 @@
       "schedule": "0 16 * * 2"
     },
     {
+      "path": "/api/internal/waitlist/launch-day",
+      "schedule": "30 16 * * *"
+    },
+    {
       "path": "/api/internal/weekly-scoreboard",
       "schedule": "0 14 * * 1"
     }

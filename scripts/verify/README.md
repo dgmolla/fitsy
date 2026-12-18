@@ -131,7 +131,8 @@ Manifest edits confined to verification scripts are verification tooling, so the
 Dependency, lifecycle/build script and other manifest changes retain their normal risk; unreadable manifest comparisons cannot narrow coverage.
 Every mobile UI source change requires simulator/E2E coverage; the fitsy.org website below is the exception.
 The fitsy.org website (`apps/api/app` outside `app/api/`, `apps/api/components`, `apps/api/public`) (including metadata routes and image metadata) is browser-only, since no simulator flow loads web content, so it is not UI and selects `none`.
-`apps/api/lib/launchNotify.ts` and `launchPush.ts` are imported only by internal cron routes, so they join `apps/api/app/api/internal/**` as not mobile-facing; a test recomputes their import reach.
+`apps/api/lib/launchNotify.ts`, `launchPush.ts` and `launchEmail.ts` are imported only by internal cron routes, so they join `apps/api/app/api/internal/**` as not mobile-facing; a test recomputes their import reach.
+`apps/api/lib/launch.ts` is exempt by decision, not by reach: `/api/waitlist` imports it, but its launch date only fills the confirmation email and page, so it needs no simulator run (`captainExemptLibs`).
 Proven literal copy or StyleSheet value edits on mapped screens select `scope: smoke` and `mode: render`, using the maintained journey's setup through the screen's render assertion and a screenshot.
 Changed navigation, state, forms, new/deleted screens and uncertain syntax retain affected E2E flows.
 Shared components, theme/assets, app shells and unmapped UI require the full suite.

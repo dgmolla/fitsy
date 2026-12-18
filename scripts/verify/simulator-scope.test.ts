@@ -565,13 +565,18 @@ test('server config mixed with any other source file keeps its own scope (#1037)
 
 // Backend-only libraries are exempt by import reach (the launch-email sender), never by folder.
 test('launch-email sender libraries used only by internal routes need no simulator run', () => {
-  for (const path of ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts'])
+  for (const path of ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts', 'apps/api/lib/launchEmail.ts'])
     expect(select([path])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });
 
 test('mail libraries that mobile-called routes import keep native proof', () => {
-  for (const path of ['apps/api/lib/emailTemplates.ts', 'apps/api/lib/launch.ts', 'apps/api/lib/waitlist.ts', 'apps/api/lib/marketingEmail.ts'])
+  for (const path of ['apps/api/lib/emailTemplates.ts', 'apps/api/lib/waitlist.ts', 'apps/api/lib/marketingEmail.ts'])
     expect(select([path])).not.toMatchObject({ scope: 'none' });
+});
+
+// launch.ts is imported by /api/waitlist, so it would fail the reach test below; it has its own list (captainExemptLibs) because it is exempt by decision.
+test('launch.ts is exempt from the simulator run by the captain, not by import reach', () => {
+  expect(select(['apps/api/lib/launch.ts'])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });
 
 test('every internal-only library is imported solely by internal routes or other internal-only libraries', () => {

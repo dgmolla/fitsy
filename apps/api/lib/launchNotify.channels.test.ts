@@ -15,6 +15,9 @@ jest.mock("@/lib/marketingEmail", () => ({
   isEmailOptedOut: jest.fn(),
   optedOutAddresses: jest.fn(async () => new Set()),
   isUndeliverableAddress: jest.requireActual("@/lib/marketingEmail").isUndeliverableAddress,
+}));
+
+jest.mock("@/lib/launchEmail", () => ({
   launchEmailContent: jest.fn(() => ({ subject: "Fitsy launched", html: "<p>hi</p>" })),
 }));
 
@@ -142,6 +145,23 @@ describe("notifyLaunch: channels and convergence", () => {
     expect(res).toEqual(
       expect.objectContaining({ matched: 2, notified: 0, failed: 1, exhausted: 1, remaining: 0 }),
     );
+  });
+
+  it("a re-armed row that fails again restarts its count at one, not at the old cap", async () => {
+    (prisma.launchWaitlist.findMany as jest.Mock).mockResolvedValue([
+      {
+        ...WEB,
+        notifyAttempts: MAX_NOTIFY_ATTEMPTS,
+        lastNotifyAttemptAt: new Date("2026-09-12T16:30:00Z"),
+      },
+    ]);
+    (sendMarketingEmail as jest.Mock).mockResolvedValue(false);
+    const res = await notifyLaunch({ ...LA, includeUnlocated: true });
+    expect(prisma.launchWaitlist.update).toHaveBeenCalledWith({
+      where: { id: "wl-web" },
+      data: { notifyAttempts: 1, lastNotifyAttemptAt: expect.any(Date) },
+    });
+    expect(res).toEqual(expect.objectContaining({ failed: 1, exhausted: 0 }));
   });
 
   it("live web row with no push token whose email fails is left for retry, not closed", async () => {

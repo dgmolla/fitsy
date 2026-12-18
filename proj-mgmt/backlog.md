@@ -18,7 +18,7 @@ Cross-cutting tasks that span multiple domains.
 - [ ] **Structural check: cron routes are guarded** - every path in `vercel.json` `crons` must resolve to a route file that checks the `CRON_SECRET` bearer; fail the build otherwise. #devops
 - [ ] **Structural check: no download CTA before launch** - landing pages under `apps/api/app/(landing)` must not render App Store / "Download" copy while `LAUNCH_DATE_ISO` (`apps/api/lib/launch.ts`) is in the future; the waitlist CTA replaced it in #256. #devops
 - [ ] **Reconcile `docs/engineering/devops/costs.md`** - it says Vercel Hobby, but `maxDuration = 300` on the send routes was accepted by preview and prod builds (Pro limits); record the actual plan and the cron/function budget. #devops
-- [ ] **Drop legacy `_marketing_send`** - contraction migration once the ledger-backed weekly cron has run in production (ledger migration `20260908100000` copied it into `MarketingSend`). Operator note: the launch-day cron fires on its own from 2026-09-11 16:30 UTC (`apps/api/app/api/internal/waitlist/launch-day`); dry-run it the day before with `?dryRun=1`. #backend
+- [ ] **Drop legacy `_marketing_send`** - contraction migration once the ledger-backed weekly cron has run in production (ledger migration `20260908100000` copied it into `MarketingSend`). Operator note: the launch-day cron fires on its own from `LAUNCH_DATE_ISO` (`apps/api/lib/launch.ts`) at 16:30 UTC (`apps/api/app/api/internal/waitlist/launch-day`); dry-run it before the date moves with `?dryRun=1`. #backend
 
 ## Post-launch
 

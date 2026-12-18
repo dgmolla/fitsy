@@ -27,10 +27,10 @@ import { sendLaunchPush } from "@/lib/launchPush";
 import {
   isEmailOptedOut,
   isUndeliverableAddress,
-  launchEmailContent,
   optedOutAddresses,
   sendMarketingEmail,
 } from "@/lib/marketingEmail";
+import { launchEmailContent } from "@/lib/launchEmail";
 import { recordSend, wasSent } from "@/lib/marketingLedger";
 
 export type LaunchNotifyOptions = {
@@ -58,6 +58,27 @@ export const MAX_PER_RUN = 400;
  * in `exhausted` and can be re-armed by hand (reset notifyAttempts).
  */
 export const MAX_NOTIFY_ATTEMPTS = 3;
+
+/**
+ * Failed attempts recorded before this instant do not count toward
+ * MAX_NOTIFY_ATTEMPTS. The provider rejected every attempt before it (the
+ * September 2026 ticks failed with domain_unverified because the sender
+ * domain was not yet verified; the November 20 cron tick is voided too), so
+ * those rows were exhausted without ever being delivered. Reading their
+ * attempts as zero re-arms them in reviewed code with no production write.
+ * A delivered email is recorded in the MarketingSend ledger (wasSent) and
+ * sets notifiedAt, so a row that was delivered is never sent again. Attempts
+ * made on or after this instant count normally, so a genuinely undeliverable
+ * address still leaves the blast after three tries.
+ */
+export const ATTEMPTS_COUNT_SINCE = new Date("2026-12-16T00:00:00Z");
+
+/** Attempts that count: those recorded before ATTEMPTS_COUNT_SINCE are void. */
+export function countedAttempts(row: { notifyAttempts: number; lastNotifyAttemptAt: Date | null }): number {
+  return row.lastNotifyAttemptAt !== null && row.lastNotifyAttemptAt < ATTEMPTS_COUNT_SINCE
+    ? 0
+    : row.notifyAttempts;
+}
 
 /**
  * A row that just failed is not retried before this much time has passed,
@@ -106,8 +127,14 @@ export async function notifyLaunch(opts: LaunchNotifyOptions): Promise<LaunchNot
   const pending = await prisma.launchWaitlist.findMany({
     where: {
       notifiedAt: null,
-      notifyAttempts: { lt: MAX_NOTIFY_ATTEMPTS },
       AND: [
+        // Attempts left, counting only attempts made since ATTEMPTS_COUNT_SINCE.
+        {
+          OR: [
+            { notifyAttempts: { lt: MAX_NOTIFY_ATTEMPTS } },
+            { lastNotifyAttemptAt: { lt: ATTEMPTS_COUNT_SINCE } },
+          ],
+        },
         // Confirmed, or the single opt-in cohort that asked for exactly this.
         { OR: [{ confirmedAt: { not: null } }, { legacyConsent: true }] },
         // Past the retry cooldown (or never attempted).
@@ -123,6 +150,7 @@ export async function notifyLaunch(opts: LaunchNotifyOptions): Promise<LaunchNot
       lng: true,
       city: true,
       notifyAttempts: true,
+      lastNotifyAttemptAt: true,
       user: { select: { pushToken: true } },
     },
   });
@@ -205,7 +233,7 @@ export async function notifyLaunch(opts: LaunchNotifyOptions): Promise<LaunchNot
     } else {
       // Provider failure: count the attempt; the row is retried next run
       // until it exhausts MAX_NOTIFY_ATTEMPTS and leaves the blast.
-      const attempts = w.notifyAttempts + 1;
+      const attempts = countedAttempts(w) + 1;
       await prisma.launchWaitlist.update({
         where: { id: w.id },
         data: { notifyAttempts: attempts, lastNotifyAttemptAt: new Date() },
