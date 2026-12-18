@@ -2,7 +2,8 @@
 
 **TL;DR:** A small flat base plus a view bonus is the standard consumer-app UGC deal posted on X, and the trend is toward fixed view tiers over open-ended CPM.
 
-> **Status:** reference research, not a spend decision · **Last verified:** 2026-12-17> The figures below are public, self-reported posts on X from founders, agencies and creators.
+> **Status:** reference research, not a spend decision · **Last verified:** 2026-12-17
+> The figures below are public, self-reported posts on X from founders, agencies and creators.
 > They are not audited, and this doc is not a decision to start creator spend.
 
 ## Scope and method
