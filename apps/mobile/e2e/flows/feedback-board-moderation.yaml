@@ -21,6 +21,11 @@ env:
     visible:
       id: profile-feedback
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: profile-feedback
+    direction: DOWN
+    visibilityPercentage: 100
 - tapOn:
     id: profile-feedback
 - extendedWaitUntil:

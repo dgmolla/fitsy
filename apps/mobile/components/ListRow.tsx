@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { EDITORIAL, FONTS } from '@/lib/brand';
 
-/** Danger red shared with the Profile destructive actions. */
 const DANGER = '#B85450';
 
 /** One full-width list row: label left, optional grey value and a chevron right, a hairline below. */

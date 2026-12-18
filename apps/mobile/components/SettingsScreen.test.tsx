@@ -1,6 +1,8 @@
-import { AsyncStorage, act, fireEvent, installPurchasedAccount, renderJourney, routes,
+import { Alert, AsyncStorage, act, fireEvent, installPurchasedAccount, renderJourney, routes,
   saveMacroTargets, saveOnboardingField, waitFor } from './OnboardingNavigationHarness';
 import Profile from '../app/(tabs)/profile';
+import Problem from '../app/welcome/problem';
+import { within } from '@testing-library/react-native';
 import { getOnboardingData } from '../lib/onboardingStorage';
 import { getMacroTargets } from '../lib/macroStorage';
 
@@ -47,16 +49,18 @@ it('still edits the current profile without replacing manual meal targets or old
   expect(screen.getByTestId('profile-edit-meal-targets')).toBeTruthy();
 });
 
-it('shows the plain Profile list: About you rows that open their sheets', async () => {
+it('shows the saved goal on its row and keeps Log out and Delete account working from the list', async () => {
   await installPurchasedAccount();
   await saveOnboardingField('goal', 'maintain');
-  const screen = renderJourney('/profile', profileRoutes);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const screen = renderJourney('/profile', { ...profileRoutes, 'welcome/problem': Problem });
   await screen.findByTestId('profile-edit-goal');
-  expect(screen.getByText('Profile')).toBeTruthy();
-  expect(screen.getByText('About you')).toBeTruthy();
-  for (const id of ['profile-edit-age', 'profile-edit-height', 'profile-edit-weight', 'profile-edit-activity']) {
-    expect(screen.getByTestId(id)).toBeTruthy();
-  }
-  await act(async () => { fireEvent.press(screen.getByTestId('profile-edit-activity')); });
-  expect(screen.getByTestId('profile-edit-apply')).toBeTruthy();
+  expect(within(screen.getByTestId('profile-edit-goal')).getByText('Maintain')).toBeTruthy();
+
+  await act(async () => { fireEvent.press(screen.getByTestId('profile-delete-account')); });
+  expect(alert).toHaveBeenCalledWith('Delete account?', expect.stringContaining('does not cancel your Fitsy Pro subscription'), expect.any(Array));
+
+  await act(async () => { fireEvent.press(screen.getByTestId('profile-logout')); });
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/problem'));
+  alert.mockRestore();
 });

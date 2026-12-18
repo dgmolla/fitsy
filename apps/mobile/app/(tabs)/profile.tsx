@@ -305,7 +305,7 @@ export default function ProfileScreen() {
             onPress={offerLegacyRestore} />
         )}
 
-        {__DEV__ && <DevTestAccountControl />}
+        {__DEV__ && <View style={s.devControl}><DevTestAccountControl /></View>}
 
         {isTestflightOta() && (
           <Text testID="profile-ota-diagnostics" selectable style={s.otaDiagnostics}>
@@ -371,6 +371,7 @@ function MacroBlock({ label, value, unit, color }: { label: string; value: strin
 
 const s = StyleSheet.create({
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: EDITORIAL.creamCard, alignItems: 'center', justifyContent: 'center' },
+  devControl: { paddingHorizontal: 18, marginTop: 16 },
   avatarText: { fontFamily: FONTS.frauncesDisplay, fontSize: 20, color: EDITORIAL.green },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 10 },
   sectionTitle: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 13, fontWeight: '700', color: EDITORIAL.textSoft },

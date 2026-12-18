@@ -653,7 +653,6 @@ graph TD
 | ProfileEditSheet | `ProfileEditSheet.tsx` | Profile editing bottom sheet |
 | ProgressDots | `ProgressDots.tsx` | Onboarding step indicator |
 | ScreenBackground | `ScreenBackground.tsx` | Cream editorial background wrapper |
-| ScreenHeader | `ScreenHeader.tsx` | Screen-level header with back/actions |
 | ScrollPicker | `ScrollPicker.tsx` | Generic scroll-wheel picker primitive |
 | SearchHeader | `SearchHeader.tsx` | Search screen header with filters |
 | SelectionCard | `SelectionCard.tsx` | Single-select card (onboarding goals) |
