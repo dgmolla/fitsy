@@ -30,14 +30,17 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-const run = (cwd: string) => spawnSync('bash', [script], {
+const run = (cwd: string, extraEnv: Record<string, string> = {}) => spawnSync('bash', [script], {
   cwd,
   encoding: 'utf8',
-  env: { ...process.env, PATH: `${stubBin}:${process.env['PATH']}`, NPM_LOG: join(dir, 'npm.log') },
+  env: { ...process.env, PATH: `${stubBin}:${process.env['PATH']}`, NPM_LOG: join(dir, 'npm.log'), ...extraEnv },
 });
 const npmCalls = () => (existsSync(join(dir, 'npm.log')) ? readFileSync(join(dir, 'npm.log'), 'utf8').trim().split('\n').length : 0);
 
-test('with no cache entry it runs npm ci once and seeds the cache; the next worktree clones without npm', () => {
+// Cloning needs APFS, so the cache path is only exercised on macOS; CI runs on Linux.
+const onMac = process.platform === 'darwin' ? test : test.skip;
+
+onMac('with no cache entry it runs npm ci once and seeds the cache; the next worktree clones without npm', () => {
   const first = run(wt);
   expect(first.status).toBe(0);
   expect(npmCalls()).toBe(1);
@@ -52,7 +55,7 @@ test('with no cache entry it runs npm ci once and seeds the cache; the next work
   expect(readFileSync(join(second, 'node_modules/pkg/index.js'), 'utf8')).toBe('installed\n');
 });
 
-test('a changed package-lock.json hash does not reuse the old copy', () => {
+onMac('a changed package-lock.json hash does not reuse the old copy', () => {
   run(wt);
   const other = join(dir, 'wt3');
   execFileSync('git', ['worktree', 'add', '-q', '--detach', other], { cwd: repo });
@@ -67,4 +70,14 @@ test('an existing real node_modules is left alone', () => {
   const result = run(wt);
   expect(result.stdout).toContain('nothing to do');
   expect(npmCalls()).toBe(0);
+});
+
+test('where cloning is unavailable it runs npm ci for every worktree and exits 0', () => {
+  const noClone = { FITSY_NODE_MODULES_NO_CLONE: '1' };
+  expect(run(wt, noClone).status).toBe(0);
+  const second = join(dir, 'wt2');
+  execFileSync('git', ['worktree', 'add', '-q', '--detach', second], { cwd: repo });
+  expect(run(second, noClone).status).toBe(0);
+  expect(npmCalls()).toBe(2);
+  expect(readFileSync(join(second, 'node_modules/pkg/index.js'), 'utf8')).toBe('installed\n');
 });

@@ -36,6 +36,8 @@ clear_worktree() {
 
 # cp -c fails on non-APFS volumes; probing keeps that from looking like a corrupt copy.
 clone_supported() {
+  # GNU cp accepts -c (as --preserve=context) and would pass the probe on Linux.
+  [ "$(uname -s)" = Darwin ] && [ -z "${FITSY_NODE_MODULES_NO_CLONE:-}" ] || return 1
   mkdir -p "$CACHE_ROOT" 2>/dev/null || return 1
   local probe; probe="$(mktemp -d "$CACHE_ROOT/.probe.XXXXXX")" || return 1
   echo x > "$probe/a"
@@ -85,8 +87,9 @@ seed_cache() {
 }
 
 prune_cache() {
+  [ -d "$CACHE_ROOT" ] || return 0
   local e
-  ls -1t "$CACHE_ROOT" 2>/dev/null | grep -v '^\.' | awk -v k="$key" -v n="$KEEP_ENTRIES" '$0==k{next} ++c>=n' | while IFS= read -r e; do
+  ls -1t "$CACHE_ROOT" 2>/dev/null | { grep -v '^\.' || true; } | awk -v k="$key" -v n="$KEEP_ENTRIES" '$0==k{next} ++c>=n' | while IFS= read -r e; do
     rm -rf "${CACHE_ROOT:?}/$e"
   done
 }
