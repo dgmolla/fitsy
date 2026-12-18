@@ -208,7 +208,7 @@ function runtimeImports(path, text, files) {
         count(`\\b${name}\\b`) > 0 && count(`\\b${name}\\b`) === count(`\\bafter\\(\\s*\\(\\)\\s*=>\\s*${name}\\(`)) ? '' : statement;
     });
   }
-  if (/\b(?:import|require)\s*\(\s*(?!['"])/.test(runtime)) return null;
+  if (/\b(?:import|require)\s*\((?!\s*['"])/.test(runtime)) return null;
   const edges = [];
   for (const [, , spec] of runtime.matchAll(/\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g)) {
     const base = spec.startsWith('@/') ? `apps/api/${spec.slice(2)}` : spec.startsWith('.') ? posix.join(posix.dirname(path), spec) : null;

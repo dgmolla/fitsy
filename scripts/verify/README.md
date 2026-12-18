@@ -136,6 +136,7 @@ The app calls every route under `apps/api/app/api/` except `internal/**` (operat
 A library or service no app-called route or top-level `apps/api` module imports, directly or through other libraries, cannot change what the app receives.
 That covers the website-only, pipeline-only, cron-only and launch-email libraries.
 Reach stops at an import used only as `after(() => name(...))`, which Next runs after the response, so the waitlist confirmation email, its templates and `apps/api/lib/launch.ts` select `none`.
+Such a module still loads with the route, so its top-level code runs before the response; only the deferred call is out of reach.
 Libraries an app-called route loads, such as `waitlist.ts`, `marketingEmail.ts` and `emailTemplates.ts` through `/api/user`, keep the mobile-contract rule.
 A mobile, shared or simulator source naming a non-app route, a non-literal dynamic import, a deleted library or an unreadable tree also keeps it.
 Proven literal copy or StyleSheet value edits on mapped screens select `scope: smoke` and `mode: render`, using the maintained journey's setup through the screen's render assertion and a screenshot.

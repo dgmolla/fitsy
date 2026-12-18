@@ -642,6 +642,13 @@ test('a deleted library or an import the scan cannot follow keeps native proof',
   expect(scopeIn(['apps/api/lib/seoUtils.ts'])).toBe('full');
 });
 
+test('a literal dynamic import wrapped across lines is followed, not treated as one the scan cannot follow', () => {
+  reachFixture();
+  edit('apps/api/app/api/waitlist/route.ts', waitlistSend, `${waitlistSend}\n  await import(\n    "@/lib/launchPush"\n  );`);
+  expect(scopeIn(['apps/api/lib/launchPush.ts'])).toBe('full');
+  expect(scopeIn(['apps/api/lib/seoUtils.ts'])).toBe('none');
+});
+
 test('hosted classification reads import reach at the candidate commit, not the checked-out tree', () => {
   const { head: base } = reachFixture();
   edit('apps/api/lib/launch.ts', 'export const LAUNCH_CITY', '// Launch city.\nexport const LAUNCH_CITY'); const head = commit();
