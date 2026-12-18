@@ -75,7 +75,7 @@ import { API_SEMAPHORES } from "./semaphore.js";
 import { withRetry } from "./retry.js";
 import { DailyBudgetExceeded, SharedServiceBudget } from './pipeline-v2/service-budget';
 import { v2Telemetry } from './pipeline-v2/telemetry';
-import { PreloadCostTracker, SpendCapReached, CostAccountingError, parseCostCap } from './preload-cost.js';
+import { PreloadCostTracker, SpendCapReached, CostAccountingError, parseCostCap, envelopeUsd } from './preload-cost.js';
 import {
   PipelineEmitter,
   type RestaurantEvent,
@@ -849,7 +849,7 @@ async function processRestaurant(
       let reservation = '';
       const { result } = await withRetry(
         () => API_SEMAPHORES.haiku.run(() => estimateMacros(unresolved, anthropic, undefined, {
-          beforeRequest: envelope => { assertActive(); reservation = costs.reserve('haiku', (envelope.inputTokens + envelope.outputTokens * 5) / 1_000_000); },
+          beforeRequest: envelope => { assertActive(); reservation = costs.reserve('haiku', envelopeUsd(envelope)); },
           onRequestError: error => costs.requestFailed(reservation, error),
           onUsage: (items, usage) => costs.record({ hexId, restaurantId: r.id, placeId: r.storeUuid }, items, usage, reservation),
         })),

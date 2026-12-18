@@ -6,9 +6,9 @@ import type { StructuredMenuItem } from '../apps/api/services/menuSources/types'
 import { menuItemIdentity } from '../apps/api/services/menuSources/menuItemIdentity';
 import { HAIKU_MODEL } from '../apps/api/services/macroEstimationService';
 
-// Standard synchronous Haiku 4.5 USD/token, including the default 5m cache TTL.
+// Standard synchronous Haiku 5.5 USD per million tokens (prompts up to 100K), including the default 5m cache TTL.
 // https://platform.claude.com/docs/en/about-claude/pricing
-const PRICE = { inputTokens: 1, outputTokens: 5, cacheCreationInputTokens: 1.25, cacheReadInputTokens: 0.1 };
+const PRICE = { inputTokens: 0.1, outputTokens: 0.5, cacheCreationInputTokens: 0.125, cacheReadInputTokens: 0.01 };
 const tokenKeys = ['inputTokens', 'outputTokens', 'cacheCreationInputTokens', 'cacheReadInputTokens'] as const;
 const countKeys = [...tokenKeys, 'requests', 'itemAttempts'] as const;
 type Tokens = Record<typeof tokenKeys[number], number>;
@@ -41,6 +41,11 @@ export function parseCostCap(raw = '15'): number {
 
 export function emptyUsage(): AiUsageTotals {
   return { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, costUsd: 0, requests: 0, itemAttempts: 0 };
+}
+
+/** Upper-bound USD for a request admitted before its usage is known: every input token uncached, every output token billed. */
+export function envelopeUsd(envelope: { inputTokens: number; outputTokens: number }): number {
+  return (envelope.inputTokens * PRICE.inputTokens + envelope.outputTokens * PRICE.outputTokens) / 1_000_000;
 }
 
 function dollars(tokens: Tokens): number {

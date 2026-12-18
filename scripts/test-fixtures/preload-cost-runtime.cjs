@@ -89,9 +89,9 @@ global.fetch = async (url, options) => {
       standardItemsPayload: { title: { text: 'Mains' }, catalogItems: items },
     } }] },
   } });
-  if (address === 'https://api.anthropic.com/v1/models/claude-haiku-4-5') {
+  if (address === 'https://api.anthropic.com/v1/models/claude-haiku-5-5') {
     record({ type: 'preflight', method: options.method || 'GET' });
-    return Response.json({ id: 'claude-haiku-4-5' });
+    return Response.json({ id: 'claude-haiku-5-5' });
   }
   if (address === 'https://api.anthropic.com/v1/messages' && process.env.PRELOAD_TEST_REAL_SDK) {
     const params = JSON.parse(options.body);
