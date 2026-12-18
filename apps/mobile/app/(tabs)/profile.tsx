@@ -185,7 +185,6 @@ export default function ProfileScreen() {
     setEditField(field);
   }
 
-  const initials = email !== '—' ? email.charAt(0).toUpperCase() : '?';
   const age = profile.birthday ? calculateAge(profile.birthday) : null;
 
   if (loading) {
@@ -270,7 +269,6 @@ export default function ProfileScreen() {
       <TabTitleHeader
         title="Profile"
         subtitle={email}
-        right={<View style={s.avatar}><Text style={s.avatarText}>{initials}</Text></View>}
       />
       <ScrollView testID="profile-scroll" contentContainerStyle={{ paddingBottom: Math.max(100, tabBarClearance + 24) }}
         scrollIndicatorInsets={{ bottom: tabBarClearance }} keyboardShouldPersistTaps="handled">
@@ -370,9 +368,7 @@ function MacroBlock({ label, value, unit, color }: { label: string; value: strin
 }
 
 const s = StyleSheet.create({
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: EDITORIAL.creamCard, alignItems: 'center', justifyContent: 'center' },
   devControl: { paddingHorizontal: 18, marginTop: 16 },
-  avatarText: { fontFamily: FONTS.frauncesDisplay, fontSize: 20, color: EDITORIAL.green },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 10 },
   sectionTitle: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 13, fontWeight: '700', color: EDITORIAL.textSoft },
   sectionLone: { paddingHorizontal: 18, paddingTop: 26, paddingBottom: 8 },
