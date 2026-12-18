@@ -11,7 +11,9 @@ Infinitary's own flows (task brief, review, merge card) control orchestration; t
 Retain the real product, security, release and human-authorization contracts in AGENTS.md.
 
 Own every resource you start: one simulator you create and delete, one lock hold, your own Metro and API ports and your own Docker containers.
-Wrap Simulator and Maestro commands in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, and hold the native-build lock as described in AGENTS.md.
+Boot a simulator only through `node scripts/sim/session.mjs <UDID> -- <command>`, which holds the simulator lock from boot to shutdown; never run `xcrun simctl boot` yourself.
+For several commands across turns, start `node scripts/sim/session.mjs <UDID> -- sleep 3600` in the background, wait for its boot with `node scripts/sim/session.mjs --wait <UDID>`, run the commands directly without `lockf`, and end it with `node scripts/sim/session.mjs --stop <UDID>`.
+Run steps that need no booted simulator, such as the native build, as `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, and hold the native-build lock as described in AGENTS.md.
 Check disk and memory before starting; stop and delete what the task created before it closes.
 
 ## Launch

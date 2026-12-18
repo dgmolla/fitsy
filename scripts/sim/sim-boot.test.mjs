@@ -1,19 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const simPath = join(dirname(fileURLToPath(import.meta.url)), 'sim');
 const udid = '11111111-1111-1111-1111-111111111111';
+// sim boot boots only the simulator a live session holds the simulator lock for;
+// this is the marker session.mjs keeps while it holds that lock.
+function writeMarker(home, pid) {
+  mkdirSync(join(home, 'fitsy-refactor/loop'), { recursive: true });
+  writeFileSync(join(home, 'fitsy-refactor/loop/sim-session.json'), JSON.stringify({ udid, pid }));
+}
+// The marker counts only while a session.mjs process runs under its process number.
+function holdSession(t, home) {
+  const standIn = join(home, 'session.mjs');
+  writeFileSync(standIn, 'setInterval(() => {}, 1000);\n');
+  const session = spawn(process.execPath, [standIn], { stdio: 'ignore' });
+  t.after(() => session.kill('SIGKILL'));
+  writeMarker(home, session.pid);
+}
 
-test('boot pre-dismisses the iOS slide-to-type sheet on a fresh boot and on every reused-device call', () => {
+test('boot pre-dismisses the iOS slide-to-type sheet on a fresh boot and on every reused-device call', t => {
   const dir = mkdtempSync(join(tmpdir(), 'fitsy-sim-boot-'));
   const home = join(dir, 'home'), bin = join(dir, 'bin'), calls = join(dir, 'calls'), booted = join(dir, 'booted-marker');
   mkdirSync(join(home, 'fitsy-wt'), { recursive: true });
   mkdirSync(bin, { recursive: true });
+  holdSession(t, home);
   try {
     const xcrun = `#!${process.execPath}
 const fs = require('node:fs'), args = process.argv.slice(2);
@@ -51,16 +66,18 @@ require('node:fs').appendFileSync(${JSON.stringify(calls)}, JSON.stringify(['ope
     const waits = log.filter(call => call.join(' ') === `xcrun simctl bootstatus ${udid} -b`);
     assert.equal(waits.length, 2, 'a fresh boot and a reused device both wait for boot readiness');
     assert.ok(log.indexOf(waits[0]) < log.findIndex(call => call.includes('defaults')), 'readiness is awaited before any simctl spawn');
-    assert.equal(log.filter(call => call[0] === 'open').length, 1, 'the already-booted second call must not relaunch the Simulator app');
+    // Native runs boot headless; an opened Simulator.app would outlive the session's shutdown.
+    assert.equal(log.filter(call => call[0] === 'open').length, 0, 'sim boot never opens the Simulator app');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 // A stand-in xcrun whose `bootstatus` outcome per attempt is scripted: 'ok', 'fail' or 'hang'.
-function bootHarness(t, outcomes, { preBooted = false } = {}) {
+function bootHarness(t, outcomes, { preBooted = false, outside = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fitsy-sim-boot-retry-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = join(dir, 'home'), bin = join(dir, 'bin'), calls = join(dir, 'calls'), booted = join(dir, 'booted'), count = join(dir, 'count');
   mkdirSync(join(home, 'fitsy-wt'), { recursive: true }); mkdirSync(bin, { recursive: true });
+  if (!outside) holdSession(t, home);
   writeFileSync(join(bin, 'xcrun'), `#!${process.execPath}
 const fs = require('node:fs'), args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n');
@@ -78,12 +95,11 @@ if (sub === 'bootstatus') {
   else process.exit(0);
 }
 `, { mode: 0o755 });
-  writeFileSync(join(bin, 'open'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   if (preBooted) writeFileSync(booted, '1');
   const boot = extra => spawnSync('bash', [simPath, 'boot'], { encoding: 'utf8',
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, FITSY_SIM_BOOT_WAIT_SECONDS: '2', ...extra } });
-  const log = () => readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line)).map(call => call.join(' '));
-  return { boot, log };
+  const log = () => existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line)).map(call => call.join(' ')) : [];
+  return { boot, log, home };
 }
 
 test('a failed bootstatus shuts the device down and retries the boot, then succeeds', t => {
@@ -125,4 +141,15 @@ test('an already-booted device that never becomes ready fails and is not shut do
   const calls = log();
   assert.equal(calls.some(call => call.startsWith('simctl shutdown') || call.startsWith('simctl boot ')), false, calls.join('\n'));
   assert.equal(calls.some(call => call.includes('defaults write')), false);
+});
+
+test('sim boot refuses to boot when no live session holds the simulator lock', t => {
+  const { boot, log, home } = bootHarness(t, ['ok'], { outside: true });
+  const outside = boot();
+  assert.equal(outside.status, 1);
+  assert.equal(JSON.parse(outside.stdout).summary, 'no simulator session holds the simulator lock');
+  // A killed session's marker names a process that no longer runs.
+  writeMarker(home, spawnSync('true', []).pid);
+  assert.equal(boot().status, 1);
+  assert.equal(log().some(call => call.startsWith('simctl boot ')), false, log().join('\n'));
 });

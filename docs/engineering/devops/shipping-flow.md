@@ -7,7 +7,14 @@ Release steps are in [the iOS release runbook](ios-release-runbook.md) and the `
 ## Simulator and native gate
 
 The Mac has 16 GB RAM and one Simulator/Maestro user at a time.
-Wrap every simulator or Maestro command in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`; the lock is released when the command exits, so there is no stale-lock cleanup.
+A simulator may be booted only while one session holds the simulator lock `~/fitsy-refactor/loop/sim.lock`.
+`node scripts/sim/session.mjs <UDID> -- <command>` takes the lock, boots that simulator, runs the command and shuts the simulator down before it releases the lock.
+A per-command `lockf` cannot cover a booted simulator, because the lock is released when `simctl boot` exits while the simulator keeps running.
+The session first shuts down its own simulator if it was booted outside the lock, so nothing sits booted while it waits, and it refuses to boot while any other simulator is booted.
+`sim boot`, `product-flow.mjs run`, `check`, walkthroughs and `ci.mjs` refuse a simulator that no live session holds; publishing evidence runs `check`, so it happens inside the session too.
+The lock is held by an open file descriptor, so a killed session releases it and leaves no stale lock; its simulator may stay booted, and the next session for it shuts it down first.
+Steps that need no booted simulator, such as `product-flow.mjs build`, still run as `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`.
+For interactive work across several commands, hold a bounded session in the background with `node scripts/sim/session.mjs <UDID> -- sleep 3600 &`, wait for its boot with `node scripts/sim/session.mjs --wait <UDID>`, run the commands directly, then end it with `node scripts/sim/session.mjs --stop <UDID>`.
 
 The one native gate launch is `node scripts/sim/publish-product-flow.mjs <PR> --standing` (add `--preflight` to check first).
 `--standing` applies `scripts/sim/standing-gate.json`: the standing skip set, each entry tied to its open `test-skip` issue, and the default `FITSY_E2E_FIXTURES` path.

@@ -18,10 +18,10 @@ API contracts come from `@fitsy/shared`; `lib/apiClient.ts` supplies typed opera
 Test visible behavior through rendered screens and real hooks; mock only external HTTP, native SDKs and storage.
 Use fixed clocks and varied fixtures; derive discovery assertions from the current result rather than a seeded restaurant/dish name.
 For changed mobile journeys, update `e2e/flows/` and follow [the fixture/run guide](e2e/README.md).
-Wrap every iOS simulator or Maestro command with the shared lock:
+Run iOS simulator and Maestro commands inside a simulator session, which holds the shared lock from boot to shutdown:
 
 ```sh
-lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node scripts/sim/ci.mjs --scope=flow --flows=<selected-flows> --udid=<owned-UDID>
+node scripts/sim/session.mjs <owned-UDID> -- node scripts/sim/ci.mjs --scope=flow --flows=<selected-flows> --udid=<owned-UDID>
 ```
 
 Use the impact-selected flows and the same candidate API origin in Metro, Maestro and fixtures.

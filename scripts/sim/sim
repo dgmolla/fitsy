@@ -2,7 +2,7 @@
 # Simulator CLI for agents (autoship L7): one wrapper per verb, JSON-friendly,
 # evidence lands in .evidence/ by default. Thin layer over xcrun simctl + expo.
 #
-#   scripts/sim/sim boot [--device "iPhone 16"]     boot (or reuse) a simulator
+#   scripts/sim/sim boot                            boot the simulator session's device (session.mjs)
 #   scripts/sim/sim install <path.app>              install an app bundle
 #   scripts/sim/sim launch <bundle-id|--url URL>    launch app or open deep link
 #   scripts/sim/sim screenshot <name>               PNG -> .evidence/sim/<name>.png
@@ -178,8 +178,11 @@ case "$CMD" in
     ;;
   boot)
     require_claim_or_free
-    DEVICE="iPhone 16"
-    [ "${1:-}" = "--device" ] && DEVICE="$2"
+    # A boot outside the simulator session would outlive any per-command lock.
+    UDID="$(node "$(cd "$(dirname "$0")" && pwd)/session.mjs" --held 2>/dev/null)" || {
+      printf '{"name":"sim-boot","status":"fail","summary":"no simulator session holds the simulator lock","fix":"boot through node scripts/sim/session.mjs <UDID> -- <command>, which shuts the simulator down before releasing the lock"}\n'
+      exit 1
+    }
     # #888: a booted-looking or freshly booted device is not ready until
     # `simctl bootstatus` returns; wait a bounded time and retry a stuck boot.
     BOOT_WAIT="${FITSY_SIM_BOOT_WAIT_SECONDS:-180}"; BOOT_ATTEMPTS="${FITSY_SIM_BOOT_ATTEMPTS:-3}"
@@ -196,14 +199,10 @@ case "$CMD" in
       printf '{"name":"sim-boot","status":"fail","summary":"%s","fix":"check Simulator/CoreSimulator health (xcrun simctl list devices), shut the device down, then retry"}\n' "$1"
       exit 1
     }
-    UDID="$(booted_udid)"
-    if [ -z "$UDID" ]; then
-      UDID="$(xcrun simctl list devices available | grep -F "$DEVICE (" | grep -oE '[0-9A-F-]{36}' | head -1)"
-      [ -n "$UDID" ] || { echo "no available simulator named '$DEVICE'" >&2; exit 1; }
+    if ! xcrun simctl list devices booted | grep -F "($UDID)" >/dev/null; then
       attempt=1
       while :; do
         xcrun simctl boot "$UDID" || true
-        open -a Simulator --background || true
         wait_booted "$UDID" && break
         [ "$attempt" -lt "$BOOT_ATTEMPTS" ] || boot_failed "simulator $UDID did not finish booting after $BOOT_ATTEMPTS attempts"
         xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true

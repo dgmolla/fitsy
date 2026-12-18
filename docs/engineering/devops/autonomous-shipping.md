@@ -308,7 +308,7 @@ Two complementary execution modes:
 
 | Tool | Status | Notes |
 |---|---|---|
-| `scripts/sim/` CLI | **new** | `sim boot [--device]`, `sim install <app>`, `sim launch --url`, `sim screenshot <name>`, `sim logs [--since] [--grep]` (device syslog plus Metro), `sim reset`. Thin wrappers over `xcrun simctl` and `expo`. Every subcommand is agent-callable and writes to `.evidence/` by default. |
+| `scripts/sim/` CLI | **new** | `sim boot` (inside a `session.mjs` simulator session), `sim install <app>`, `sim launch --url`, `sim screenshot <name>`, `sim logs [--since] [--grep]` (device syslog plus Metro), `sim reset`. Thin wrappers over `xcrun simctl` and `expo`. Every subcommand is agent-callable and writes to `.evidence/` by default. |
 | `apps/mobile/FEATURE_MAP.md` | **new** | screen-by-screen: route, entry, testIDs, what "correct" looks like, known flake. Maintained by a check: every screen under `apps/mobile/app/**` has an entry (T11). |
 | testIDs | **new convention** | every interactive element in a screen has `testID`; a lint rule on `Pressable`/`TouchableOpacity`/`TextInput` without `testID` |
 | Maestro flows | **new** | six flows to start; the Layer 10 loop adds one per escaped mobile defect |
