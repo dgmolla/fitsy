@@ -81,8 +81,9 @@ seed_cache() {
   if ! clone_tree "$WT_ROOT" "$stage" "${trees[@]}"; then rm -rf "$stage"; return 1; fi
   printf '%s\n' "${trees[@]}" > "$stage/.trees"
   touch "$stage/.complete"
-  # Rename is atomic; a concurrent seeder that wins the race is just as good.
-  if ! mv "$stage" "$entry" 2>/dev/null; then rm -rf "$stage"; fi
+  # mv into an existing directory nests the stage inside it, so a losing seeder must check first.
+  if [ -e "$entry" ]; then rm -rf "$stage"; return 0; fi
+  mv "$stage" "$entry" 2>/dev/null || rm -rf "$stage"
   echo "  seeded cache entry $key"
 }
 
