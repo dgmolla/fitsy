@@ -1,4 +1,4 @@
-import React, { type ComponentProps, useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -9,10 +9,10 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { clearToken, getStoredToken } from '@/lib/authClient';
 import { api } from '@/lib/api';
-import { ScreenHeader } from '@/components/ScreenHeader';
+import { TabTitleHeader } from '@/components/TabTitleHeader';
+import { ListRow } from '@/components/ListRow';
 import { ScreenBackground } from '@/components/ScreenBackground';
 import { decodeEmailFromToken } from '@/lib/jwtUtils';
 import type { MacroValues } from '@/lib/macroPresets';
@@ -55,15 +55,6 @@ const ACTIVITY_OPTIONS = [
   { id: 'active', label: 'Moderate', icon: 'bicycle-outline', description: '3-5 days per week' },
   { id: 'very_active', label: 'Intense', icon: 'fitness-outline', description: '6-7 days per week' },
 ];
-
-const GOAL_ICONS: Record<string, string> = {
-  lose_fat: 'flame-outline',
-  build_muscle: 'barbell-outline',
-  maintain: 'shield-checkmark-outline',
-  performance: 'fitness-outline',
-  explore: 'compass-outline',
-  eat_healthier: 'leaf-outline',
-};
 
 function formatGoal(g?: string) {
   if (!g) return 'Not set';
@@ -196,7 +187,6 @@ export default function ProfileScreen() {
 
   const initials = email !== '—' ? email.charAt(0).toUpperCase() : '?';
   const age = profile.birthday ? calculateAge(profile.birthday) : null;
-  const goalIcon = GOAL_ICONS[profile.goal ?? ''] ?? 'flag-outline';
 
   if (loading) {
     return (
@@ -270,97 +260,50 @@ export default function ProfileScreen() {
 
   const sheetProps = getEditSheetProps();
 
+  const heightLabel = profile.heightCm ? `${Math.floor(profile.heightCm / 2.54 / 12)}'${Math.round(profile.heightCm / 2.54 % 12)}"` : '—';
+  const weightLabel = profile.weightKg ? `${Math.round(profile.weightKg * 2.20462)} lb` : '—';
+  const activityLabel = ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label ?? '—';
+
   return (
     <>
     <ScreenBackground>
-      <ScreenHeader />
-      <ScrollView testID="profile-scroll" contentContainerStyle={[s.scroll, { paddingBottom: Math.max(100, tabBarClearance + 24) }]}
+      <TabTitleHeader
+        title="Profile"
+        subtitle={email}
+        right={<View style={s.avatar}><Text style={s.avatarText}>{initials}</Text></View>}
+      />
+      <ScrollView testID="profile-scroll" contentContainerStyle={{ paddingBottom: Math.max(100, tabBarClearance + 24) }}
         scrollIndicatorInsets={{ bottom: tabBarClearance }} keyboardShouldPersistTaps="handled">
 
-        {/* Hero identity card */}
-        <View style={s.heroCard}>
-          <View style={s.heroAvatar}>
-            <Text style={s.heroInitial}>{initials}</Text>
-          </View>
-          <View style={s.heroInfo}>
-            <Text style={s.heroEmail} numberOfLines={1}>{email}</Text>
-          </View>
-        </View>
-
-        {/* Goal banner */}
-        <Pressable testID="profile-edit-goal" style={s.goalBanner} onPress={() => openEditField('goal')}>
-          <View style={s.goalIconCircle}>
-            <Ionicons name={goalIcon as ComponentProps<typeof Ionicons>['name']} size={18} color={EDITORIAL.greenAccent} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.goalBannerLabel}>YOUR GOAL</Text>
-            <Text style={s.goalBannerValue}>{formatGoal(profile.goal)}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={14} color={EDITORIAL.creamDeep} />
-        </Pressable>
-
-        {/* Body stats row */}
-        <View style={s.statsCard}>
-          <Pressable testID="profile-edit-age" style={s.statBlock} onPress={() => openEditField('age')}>
-            <Text style={s.statValue}>{age ?? '—'}</Text>
-            <Text style={s.statLabel}>Age</Text>
-          </Pressable>
-          <View style={s.statDivider} />
-          <Pressable testID="profile-edit-height" style={s.statBlock} onPress={() => openEditField('height')}>
-            <Text style={s.statValue}>{profile.heightCm ? `${Math.floor(profile.heightCm / 2.54 / 12)}'${Math.round(profile.heightCm / 2.54 % 12)}"` : '—'}</Text>
-            <Text style={s.statLabel}>Height</Text>
-          </Pressable>
-          <View style={s.statDivider} />
-          <Pressable testID="profile-edit-weight" style={s.statBlock} onPress={() => openEditField('weight')}>
-            <Text style={s.statValue}>{profile.weightKg ? `${Math.round(profile.weightKg * 2.20462)}lbs` : '—'}</Text>
-            <Text style={s.statLabel}>Weight</Text>
-          </Pressable>
-          <View style={s.statDivider} />
-          <Pressable testID="profile-edit-activity" style={s.statBlock} onPress={() => openEditField('activity')}>
-            <Text style={s.statValueWord}>
-              {ACTIVITY_OPTIONS.find((o) => o.id === profile.activity)?.label ?? '—'}
-            </Text>
-            <Text style={s.statLabel}>Activity</Text>
-          </Pressable>
-        </View>
-
-        {/* Per-meal targets */}
         {macroTargets && (
-          <Pressable testID="profile-edit-meal-targets" onPress={() => setFilterVisible(true)} style={s.macroCard}>
-            <View style={s.macroHeader}>
-              <Text style={s.macroTitle}>Per-Meal Targets</Text>
-              <View style={s.editChip}>
-                <Ionicons name="pencil" size={10} color={EDITORIAL.greenAccent} />
-                <Text style={s.editChipText}>Edit</Text>
-              </View>
+          <>
+            <View style={s.sectionHead}>
+              <Text style={s.sectionTitle}>Per-meal targets</Text>
+              <Pressable testID="profile-edit-meal-targets-link" onPress={() => setFilterVisible(true)} hitSlop={10} accessibilityRole="button">
+                <Text style={s.sectionAction}>Edit</Text>
+              </Pressable>
             </View>
-
-            <View style={s.macroRow}>
+            <Pressable testID="profile-edit-meal-targets" style={s.macroStrip} onPress={() => setFilterVisible(true)}>
               <MacroBlock label="Protein" value={macroTargets.protein || '—'} unit="g" color={MACRO_COLORS.protein} />
               <MacroBlock label="Carbs" value={macroTargets.carbs || '—'} unit="g" color={MACRO_COLORS.carbs} />
               <MacroBlock label="Fat" value={macroTargets.fat || '—'} unit="g" color={MACRO_COLORS.fat} />
               <MacroBlock label="Calories" value={macroTargets.calories || '—'} unit="" color={EDITORIAL.text} />
-            </View>
-          </Pressable>
+            </Pressable>
+          </>
         )}
+
+        <Text style={[s.sectionTitle, s.sectionLone]}>About you</Text>
+        <ListRow testID="profile-edit-goal" label="Goal" value={formatGoal(profile.goal)} onPress={() => openEditField('goal')} />
+        <ListRow testID="profile-edit-age" label="Age" value={age ? String(age) : '—'} onPress={() => openEditField('age')} />
+        <ListRow testID="profile-edit-height" label="Height" value={heightLabel} onPress={() => openEditField('height')} />
+        <ListRow testID="profile-edit-weight" label="Weight" value={weightLabel} onPress={() => openEditField('weight')} />
+        <ListRow testID="profile-edit-activity" label="Activity" value={activityLabel} onPress={() => openEditField('activity')} />
+
         {legacyTargetMode && (
-          <Pressable testID="profile-restore-older-target" style={s.feedbackBanner}
-            accessibilityRole="button" onPress={offerLegacyRestore}>
-            <Text style={s.feedbackValue}>Restore older {legacyTargetMode === 'search' ? 'search filter' : 'meal target'}</Text>
-            <Ionicons name="chevron-forward" size={14} color={EDITORIAL.creamDeep} />
-          </Pressable>
+          <ListRow testID="profile-restore-older-target"
+            label={`Restore older ${legacyTargetMode === 'search' ? 'search filter' : 'meal target'}`}
+            onPress={offerLegacyRestore} />
         )}
-        {/* Feedback */}
-        <Pressable testID="profile-feedback" style={s.feedbackBanner} onPress={() => router.push('/feedback-board')}>
-          <View style={s.goalIconCircle}>
-            <Ionicons name="chatbubble-ellipses-outline" size={18} color={EDITORIAL.greenAccent} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.goalBannerLabel}>FEEDBACK</Text>
-            <Text style={s.feedbackValue}>Leave us your feedback</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={14} color={EDITORIAL.creamDeep} />
-        </Pressable>
 
         {__DEV__ && <DevTestAccountControl />}
 
@@ -371,36 +314,20 @@ export default function ProfileScreen() {
           </Text>
         )}
 
-        {/* Logout */}
-        <Pressable testID="profile-logout" style={s.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={16} color="#B85450" />
-          <Text style={s.logoutText}>Log out</Text>
-        </Pressable>
+        <Text style={[s.sectionTitle, s.sectionLone]}>Help</Text>
+        <ListRow testID="profile-feedback" label="Send feedback" onPress={() => router.push('/feedback-board')} />
+        <ListRow testID="profile-privacy" label="Privacy" onPress={() => openLegalLink('privacy')} />
+        <ListRow testID="profile-terms" label="Terms" onPress={() => openLegalLink('terms')} />
+        <ListRow testID="profile-support" label="Support" onPress={() => openLegalLink('support')} />
 
-        {/* Delete account — subtle, destructive */}
-        <Pressable testID="profile-delete-account" style={s.deleteBtn} onPress={confirmDelete}>
-          <Text style={s.deleteText}>Delete account</Text>
-        </Pressable>
+        <Text style={[s.sectionTitle, s.sectionLone]}>Account</Text>
+        <ListRow testID="profile-logout" label="Log out" onPress={handleLogout} />
+        <ListRow testID="profile-delete-account" label="Delete account" danger onPress={confirmDelete} />
 
         {/* Estimates are planning information, not medical advice (App Store listing, #953) */}
         <Text testID="profile-disclaimer" style={s.disclaimer}>
           Nutrition values are estimates and approximate planning information, not medical advice.
         </Text>
-
-        {/* Legal / support — quiet footer */}
-        <View style={s.legalRow}>
-          <Pressable testID="profile-privacy" hitSlop={8} onPress={() => openLegalLink('privacy')}>
-            <Text style={s.legalLink}>Privacy</Text>
-          </Pressable>
-          <Text style={s.legalDot}>·</Text>
-          <Pressable testID="profile-terms" hitSlop={8} onPress={() => openLegalLink('terms')}>
-            <Text style={s.legalLink}>Terms</Text>
-          </Pressable>
-          <Text style={s.legalDot}>·</Text>
-          <Pressable testID="profile-support" hitSlop={8} onPress={() => openLegalLink('support')}>
-            <Text style={s.legalLink}>Support</Text>
-          </Pressable>
-        </View>
 
       </ScrollView>
     </ScreenBackground>
@@ -443,147 +370,13 @@ function MacroBlock({ label, value, unit, color }: { label: string; value: strin
 }
 
 const s = StyleSheet.create({
-  scroll: { paddingHorizontal: 16, paddingBottom: 100 },
-  // Hero
-  heroCard: {
-    backgroundColor: EDITORIAL.green,
-    borderRadius: 20,
-    padding: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 12,
-  },
-  heroAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(253,251,247,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroInitial: {
-    fontFamily: FONTS.frauncesDisplay,
-    fontSize: 22,
-    color: '#FDFBF7',
-  },
-  heroInfo: { flex: 1 },
-  heroEmail: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#FDFBF7',
-    letterSpacing: -0.2,
-  },
-  // Goal banner
-  goalBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: EDITORIAL.cream,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: EDITORIAL.border,
-    padding: 14,
-    marginBottom: 12,
-  },
-  goalIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: EDITORIAL.creamCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goalBannerLabel: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 9,
-    fontWeight: '700',
-    color: EDITORIAL.textSoft,
-    letterSpacing: 1,
-    marginBottom: 2,
-  },
-  goalBannerValue: {
-    fontFamily: FONTS.frauncesMedium,
-    fontSize: 19,
-    color: EDITORIAL.green,
-    letterSpacing: -0.3,
-  },
-  // Stats
-  statsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: EDITORIAL.cream,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: EDITORIAL.border,
-    paddingVertical: 14,
-    paddingHorizontal: 4,
-    marginBottom: 12,
-  },
-  statBlock: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: {
-    fontFamily: FONTS.frauncesRegular,
-    fontSize: 20,
-    color: EDITORIAL.text,
-    letterSpacing: -0.5,
-  },
-  statValueWord: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-    color: EDITORIAL.text,
-    letterSpacing: -0.2,
-    paddingTop: 5,
-  },
-  statLabel: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 9,
-    fontWeight: '600',
-    color: EDITORIAL.textSoft,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  statDivider: { width: 1, height: 24, backgroundColor: EDITORIAL.border },
-  // Macros
-  macroCard: {
-    backgroundColor: EDITORIAL.cream,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: EDITORIAL.border,
-    padding: 16,
-    marginBottom: 12,
-  },
-  macroHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  macroTitle: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 11,
-    fontWeight: '700',
-    color: EDITORIAL.textSoft,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  editChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: EDITORIAL.creamCard,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  editChipText: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 10,
-    fontWeight: '600',
-    color: EDITORIAL.greenAccent,
-  },
-  macroRow: { flexDirection: 'row' },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: EDITORIAL.creamCard, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: FONTS.frauncesDisplay, fontSize: 20, color: EDITORIAL.green },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 10 },
+  sectionTitle: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 13, fontWeight: '700', color: EDITORIAL.textSoft },
+  sectionLone: { paddingHorizontal: 18, paddingTop: 26, paddingBottom: 8 },
+  sectionAction: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 14, fontWeight: '700', color: EDITORIAL.greenAccent },
+  macroStrip: { flexDirection: 'row', paddingHorizontal: 6, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: EDITORIAL.border },
   macroBlock: { flex: 1, alignItems: 'center', gap: 3 },
   macroDot: { width: 6, height: 6, borderRadius: 3 },
   macroValue: { fontFamily: FONTS.frauncesRegular, fontSize: 24, letterSpacing: -0.6 },
@@ -596,70 +389,6 @@ const s = StyleSheet.create({
     letterSpacing: 0.3,
     textTransform: 'uppercase',
   },
-  // Feedback
-  feedbackBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: EDITORIAL.cream,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: EDITORIAL.border,
-    padding: 14,
-    marginBottom: 12,
-  },
-  feedbackValue: {
-    fontFamily: FONTS.nunitoSansSemiBold,
-    fontSize: 16,
-    fontWeight: '700',
-    color: EDITORIAL.text,
-    letterSpacing: -0.3,
-  },
-  // Logout
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#F0D4D3',
-    backgroundColor: '#FDF5F5',
-    marginTop: 4,
-  },
-  logoutText: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 14, fontWeight: '600', color: '#B85450' },
-  // Delete account — subtle text-only, no background
-  deleteBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    marginTop: 8,
-  },
   otaDiagnostics: { fontFamily: FONTS.nunitoSans, fontSize: 11, lineHeight: 15, color: EDITORIAL.textSoft, textAlign: 'center', marginTop: 12 },
-  deleteText: { fontFamily: FONTS.nunitoSans, fontSize: 13, fontWeight: '500', color: '#B85450' },
-  disclaimer: {
-    fontFamily: FONTS.nunitoSans,
-    fontSize: 12,
-    lineHeight: 17,
-    color: EDITORIAL.textSoft,
-    textAlign: 'center',
-    marginTop: 16,
-    paddingHorizontal: 24,
-  },
-  // Legal / support footer — quiet, centered, well below the primary actions
-  legalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 16,
-  },
-  legalLink: {
-    fontFamily: FONTS.nunitoSans,
-    fontSize: 12,
-    fontWeight: '500',
-    color: EDITORIAL.textSoft,
-  },
-  legalDot: { fontSize: 12, color: EDITORIAL.creamDeep },
+  disclaimer: { fontFamily: FONTS.nunitoSans, fontSize: 12, lineHeight: 17, color: EDITORIAL.textSoft, paddingHorizontal: 18, marginTop: 20 },
 });

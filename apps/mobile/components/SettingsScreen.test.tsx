@@ -46,3 +46,17 @@ it('still edits the current profile without replacing manual meal targets or old
   expect(await getMacroTargets()).toEqual({ protein: '40', carbs: '60', fat: '20', calories: '580' });
   expect(screen.getByTestId('profile-edit-meal-targets')).toBeTruthy();
 });
+
+it('shows the plain Profile list: About you rows that open their sheets', async () => {
+  await installPurchasedAccount();
+  await saveOnboardingField('goal', 'maintain');
+  const screen = renderJourney('/profile', profileRoutes);
+  await screen.findByTestId('profile-edit-goal');
+  expect(screen.getByText('Profile')).toBeTruthy();
+  expect(screen.getByText('About you')).toBeTruthy();
+  for (const id of ['profile-edit-age', 'profile-edit-height', 'profile-edit-weight', 'profile-edit-activity']) {
+    expect(screen.getByTestId(id)).toBeTruthy();
+  }
+  await act(async () => { fireEvent.press(screen.getByTestId('profile-edit-activity')); });
+  expect(screen.getByTestId('profile-edit-apply')).toBeTruthy();
+});
