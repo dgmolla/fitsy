@@ -12,7 +12,7 @@ Run this once in a new worktree:
 bash scripts/worktree-setup.sh
 ```
 
-It symlinks `node_modules` from the primary clone and copies the `.env*` files.
+It clones `node_modules` from a per-lockfile cache and copies the `.env*` files.
 Then `npm run dev:mobile` (on a free port) runs the app in the simulator normally.
 
 Copying local dotenv files does not update EAS environments.
@@ -31,9 +31,12 @@ It is just missing environment variables, because `.env*` is gitignored and ther
 
 ## node_modules
 
-Symlinked from the primary clone by the same script.
-Instant, and it cannot drift from the lockfile because there is no separate install.
-A plain `npm install` per worktree also works but is slower and can drift; prefer the symlink.
+`scripts/worktree-node-modules.sh` (run by the setup script) keeps one installed copy per `package-lock.json` hash, Node major and CPU architecture in `fitsy-node-modules-cache` under the git common directory, beside `fitsy-native-binary-cache`.
+A new worktree gets APFS clones of it (one `clonefile` per tree), so a second worktree costs about 0.05 GiB instead of 1.4 GiB.
+It falls back to `npm ci` when there is no matching copy, the clone fails or the volume is not APFS, and a fallback install seeds the cache.
+The two newest entries are kept.
+Do not move the cache under `~/Library/Caches`; the disk job empties it.
+A worktree that already has a real `node_modules` is left alone.
 
 ## When you still need a fresh dev-client build
 
@@ -44,7 +47,7 @@ JS-only changes (the vast majority) hot-reload over Metro on the existing dev cl
 ## Metro in a worktree: three gotchas found 2026-09-07
 
 1. The `node_modules` symlink is enough for `tsc`, jest and `next dev`, but Metro resolves the Expo Router entry through the symlink to `../fitsy/node_modules/expo-router/entry`, which is outside its watch folders, and the dev client shows "Unable to resolve module".
-   Replace the two symlinks with copy-on-write clones instead: `rm node_modules apps/mobile/node_modules && cp -Rc ../fitsy/node_modules node_modules && cp -Rc ../fitsy/apps/mobile/node_modules apps/mobile/node_modules` (about 12 s on APFS, no extra disk until files diverge).
+   The setup script now clones instead of symlinking, which avoids this.
 2. Expo SDK 54 merges the `.env*` files over `process.env` at bundle time, with `.env.development.local` applied last, so a shell `EXPO_PUBLIC_API_URL=...` does NOT win in dev mode.
    To point the simulator at a local API, edit the gitignored `apps/mobile/.env.development.local` and restore it afterwards.
 3. A production-mode bundle (`expo start --no-dev --minify`) loads `.env.local`, which carries the PRODUCTION Supabase project and API URL.

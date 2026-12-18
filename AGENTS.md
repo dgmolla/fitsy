@@ -10,6 +10,7 @@ Read the applicable [API](apps/api/AGENTS.md), [mobile](apps/mobile/AGENTS.md), 
 - One task = one branch = one PR; keep tasks small and prefer app work over process work.
 - Test scope comes from change-impact routing (#773); coupled tooling and product changes can ship together.
 - The Infinitary task record holds task state, PR stories hold proof, and GitHub issues stay the outside record.
+- Set up a new worktree with `bash scripts/worktree-setup.sh`, which clones one shared `node_modules` per lockfile instead of installing 1.4 GiB each.
 - Reproduce bugs through the real user journey before fixing them.
 - Add one small test where the risk is: branching logic, parsing, money, auth, or security; trivial changes stay trivial.
 - Never skip, weaken, or bypass checks; no `--no-verify`, no admin merge, and never touch required-check configuration.
