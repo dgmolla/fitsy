@@ -115,10 +115,14 @@ test('admitDisk falls back to the statfs rule when the macOS reading is unavaila
   assert.doesNotThrow(() => admitDisk('/x', 'Native run', 31, noCleanup, stub(32, null)));
 });
 
-test('admitDisk re-reads both after cleanup and admits when cleanup frees enough', () => {
-  let free = 5;
-  const admission = admitDisk('/x', 'Native run', 8, () => { free = 9; }, { freeBytes: () => gib(free), importantBytes: () => null });
-  assert.equal(admission.freeBytes, gib(9));
+test('admitDisk re-reads both readings after cleanup and admits on the new important-use figure', () => {
+  let important = 20;
+  const admission = admitDisk('/x', 'Native run', 31, () => { important = 40; }, { freeBytes: () => gib(9), importantBytes: () => gib(important) });
+  assert.equal(admission.importantBytes, gib(40));
+});
+
+test('admitDisk refuses a 31 GiB phase when only statfs is read and falls short, even with no purgeable data', () => {
+  assert.throws(() => admitDisk('/x', 'Native run', 31, () => {}, stub(20.9, 20.9)), /statfs free 20\.9 GiB/);
 });
 
 test('importantUsageBytesOf reads a positive figure on macOS and null for a missing path', { skip: process.platform !== 'darwin' }, async () => {
