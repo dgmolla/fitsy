@@ -137,9 +137,12 @@ child.execFileSync = (command, args, options) => {
     return readFileSync(file, 'utf8');
   }
   if (command === '/usr/libexec/PlistBuddy') {
-    assert.deepEqual(args, ['-c', 'Set :maestro-driver-iosUITests:PreferredScreenCaptureFormat screenshots', file]);
     const plist = JSON.parse(readFileSync(file, 'utf8'));
-    plist['maestro-driver-iosUITests'].PreferredScreenCaptureFormat = 'screenshots';
+    const [, set] = args;
+    assert.equal(args[0], '-c'); assert.equal(args[2], file);
+    if (set === 'Set :maestro-driver-iosUITests:PreferredScreenCaptureFormat screenshots') plist['maestro-driver-iosUITests'].PreferredScreenCaptureFormat = 'screenshots';
+    else if (set === 'Set :maestro-driver-iosUITests:SystemAttachmentLifetime keepNever') plist['maestro-driver-iosUITests'].SystemAttachmentLifetime = 'keepNever';
+    else assert.fail('unexpected PlistBuddy edit: ' + set);
     writeFileSync(file, JSON.stringify(plist));
     return '';
   }
@@ -159,9 +162,11 @@ syncBuiltinESMExports();
     assert.equal(result.status, 0, result.stderr);
     const changed = JSON.parse(readFileSync(config, 'utf8'));
     assert.equal(changed[suite].PreferredScreenCaptureFormat, 'screenshots');
-    assert.equal(changed[suite].SystemAttachmentLifetime, 'deleteOnSuccess');
+    assert.equal(changed[suite].SystemAttachmentLifetime, 'keepNever');
     assert.match(readFileSync(actual, 'utf8'), /test-without-building/);
-    assert.equal(JSON.parse(readFileSync(receipt, 'utf8')).preferredScreenCaptureFormat, 'screenshots');
+    const recorded = JSON.parse(readFileSync(receipt, 'utf8'));
+    assert.equal(recorded.preferredScreenCaptureFormat, 'screenshots');
+    assert.equal(recorded.systemAttachmentLifetime, 'keepNever');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -135,7 +135,9 @@ The canonical local media-integration check includes the real FFmpeg preview tes
 Each run writes `.evidence/product-flow/runner-timeline.jsonl` with wall and monotonic runner boundaries.
 Each flow retains its original Maestro command JSON, screenshots, an XCTest capture policy receipt and a derived `timing-summary.json`.
 Video modes also retain the complete untrimmed `flow-untrimmed.mp4` and recorder log.
-The runner scopes a local `xcodebuild` override to its owned Maestro process, changes only that process's temporary XCTest configuration from `screenRecording` to `screenshots`, and fails when no launch receipt proves the override.
+The runner scopes a local `xcodebuild` override to its owned Maestro process, changes only that process's temporary XCTest configuration from `screenRecording` to `screenshots` and sets `SystemAttachmentLifetime` to `keepNever` (it accepts `deleteOnSuccess` or `keepNever` as the starting value and refuses any other), and refuses to launch unless both settings persisted.
+Each receipt line records both as `preferredScreenCaptureFormat` and `systemAttachmentLifetime`.
+The runner fails when no launch receipt proves the override.
 This prevents Maestro's implicit XCTest video from silently replacing the disabled explicit recorder.
 At each flow boundary, the runner snapshots the exact owned simulator's XCTest attachments and writes `xctest-attachment-closeout.json` with file and byte counts.
 It uses a QuickTime-compatible header to select candidates, then requires a positively probed video stream, a clean writer-idle scan, and an exact-file identity recheck immediately before retiring only current-flow videos.

@@ -17,7 +17,7 @@ import { buildProfile, bundleDelegate, embeddedBundleCompatibility, embeddedArti
 import { recordedRunSelection, resolveSelection, selectionFromReport } from './run-selection.mjs';
 import { nativeIdentity, buildInputDrift, profileIdentity, nativeBuildDecision, reusableNativeReceipt, sealReceipt, identityHash, establishPreparationBaseline } from './native-identity.mjs';
 import { appTreeHash as treeHash, sharedNativeCacheDirectory, importNativeArtifact, importedArtifactIntact, publishNativeArtifact, withInstallableApp } from './shared-native-cache.mjs';
-import { admitDisk, appendRecordedFlowFailure, applyCapturePolicy, archiveFailureEvidence, clock, completeMaestroRun, event, latestMaestroLog, nearestFailure, needsDiagnosis, keepFailureCopy, recordFlowOutcome, recordRunFailure, requireMetro, runRecordedFlow, runOwnedMaestro } from './runner-controls.mjs';
+import { admitDisk, FULL_SCOPE_DISK_GiB, FULL_SCOPE_VIDEO_DISK_GiB, appendRecordedFlowFailure, applyCapturePolicy, archiveFailureEvidence, clock, completeMaestroRun, event, latestMaestroLog, nearestFailure, needsDiagnosis, keepFailureCopy, recordFlowOutcome, recordRunFailure, requireMetro, runRecordedFlow, runOwnedMaestro } from './runner-controls.mjs';
 import { classifySimulatorFailure, collectFlowFailures, flowFailuresError, flowFailuresSummary, maestroFailure, withEnvironmentRetry } from './failure-policy.mjs';
 import { prepareActiveEntitlement, verifyInactiveEntitlement } from './active-entitlement.mjs';
 import { inspectScreenshot, inspectScreenshotDirectory, inspectWalkthrough, requireScreenRecognition } from './screen-guard.mjs';
@@ -878,7 +878,7 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
     }
   }
   mkdirSync(resumeDir, { recursive: true });
-  const admission = admitDisk(root, 'Native run', plan.simulator.scope === 'full' ? 31 : 8);
+  const admission = admitDisk(root, 'Native run', plan.simulator.scope === 'full' ? (mode.recordVideo ? FULL_SCOPE_VIDEO_DISK_GiB : FULL_SCOPE_DISK_GiB) : 8);
   const history = existsSync(failuresFile) ? read(failuresFile) : [];
   const previous = history.slice(-2);
   if (needsDiagnosis(history)) {

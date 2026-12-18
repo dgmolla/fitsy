@@ -12,11 +12,12 @@ test('owned xcodebuild launch changes only its temporary XCTest capture config t
   const dir = mkdtempSync(join(tmpdir(), 'fitsy-xctest-policy-'));
   const udid = '9E661282-FCE3-4C70-A503-EB2FFA0AD02B';
   try {
-    const plist = { '__xctestrun_metadata__': { FormatVersion: 1 }, 'maestro-driver-iosUITests': { PreferredScreenCaptureFormat: 'screenRecording', SystemAttachmentLifetime: 'deleteOnSuccess' } };
-    const fixture = (name) => {
+    // Maestro's bundled simulator template ships keepNever; deleteOnSuccess is the XCTest default an older template could carry.
+    const plist = (lifetime) => ({ '__xctestrun_metadata__': { FormatVersion: 1 }, 'maestro-driver-iosUITests': { PreferredScreenCaptureFormat: 'screenRecording', SystemAttachmentLifetime: lifetime } });
+    const fixture = (name, lifetime = 'keepNever') => {
       const work = join(dir, name, udid); mkdirSync(work, { recursive: true });
       const config = join(work, 'maestro-driver-ios-config.xctestrun');
-      const json = join(work, 'config.json'); writeFileSync(json, JSON.stringify(plist));
+      const json = join(work, 'config.json'); writeFileSync(json, JSON.stringify(plist(lifetime)));
       execFileSync('plutil', ['-convert', 'xml1', '-o', config, json]);
       const actual = join(work, 'actual-args.txt');
       const stub = join(work, 'real-xcodebuild');
@@ -33,9 +34,16 @@ test('owned xcodebuild launch changes only its temporary XCTest capture config t
     assert.equal(launch.status, 0, launch.stderr);
     const changed = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', valid.config], { encoding: 'utf8' }));
     assert.equal(captureFormat(valid.config), 'screenshots');
-    assert.equal(changed['maestro-driver-iosUITests'].SystemAttachmentLifetime, 'deleteOnSuccess');
+    assert.equal(changed['maestro-driver-iosUITests'].SystemAttachmentLifetime, 'keepNever');
     assert.match(readFileSync(valid.actual, 'utf8'), /test-without-building/);
-    assert.equal(JSON.parse(readFileSync(valid.receipt, 'utf8')).preferredScreenCaptureFormat, 'screenshots');
+    const recorded = JSON.parse(readFileSync(valid.receipt, 'utf8'));
+    assert.equal(recorded.preferredScreenCaptureFormat, 'screenshots');
+    assert.equal(recorded.systemAttachmentLifetime, 'keepNever');
+
+    const older = fixture('older-template', 'deleteOnSuccess');
+    const olderLaunch = spawnSync(wrapper, ['test-without-building', '-xctestrun', older.config, '-destination', `id=${udid}`], { env: older.env, encoding: 'utf8' });
+    assert.equal(olderLaunch.status, 0, olderLaunch.stderr);
+    assert.equal(JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', older.config], { encoding: 'utf8' }))['maestro-driver-iosUITests'].SystemAttachmentLifetime, 'keepNever');
 
     const invalid = fixture('wrong-destination');
     assert.equal(captureFormat(invalid.config), 'screenRecording');

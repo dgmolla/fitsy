@@ -69,7 +69,7 @@ export async function runLocal(args = process.argv.slice(2)) {
   const udid = options.udid || process.env.FITSY_XCTEST_SIM_UDID;
   if (!/^[a-f0-9-]{36}$/i.test(udid || '')) throw new Error('Pass --udid=<owned booted simulator UDID> or set FITSY_XCTEST_SIM_UDID');
   const { environment, simulatorSession, claimDevice, releaseDevice, startMetro, stopMetro, prepareEntitledEvidence, prepareBillingEvidence, isCommandReceiptPath } = await import('./product-flow.mjs');
-  const { admitDisk, runOwnedMaestro, nearestFailure } = await import('./runner-controls.mjs');
+  const { admitDisk, FULL_SCOPE_DISK_GiB, runOwnedMaestro, nearestFailure } = await import('./runner-controls.mjs');
   const { inspectScreenshotDirectory, requireScreenRecognition } = await import('./screen-guard.mjs');
   const { inputHash, assertFlowCommands } = await import('../verify/product-flow.mjs');
   const maestro = process.env.MAESTRO_BIN || 'maestro';
@@ -104,9 +104,7 @@ export async function runLocal(args = process.argv.slice(2)) {
   const controller = new AbortController();
   const interrupt = () => controller.abort();
   const sourceHash = inputHash();
-  // Measured #755 full runs grew up to 23 GiB in XCTest attachments alone.
-  // Keep the existing 8 GiB safety floor after that full-run projection.
-  admitDisk(repository, 'Local simulator scope', selection.scope === 'full' ? 31 : 8);
+  admitDisk(repository, 'Local simulator scope', selection.scope === 'full' ? FULL_SCOPE_DISK_GiB : 8);
   process.once('SIGINT', interrupt); process.once('SIGTERM', interrupt);
   try {
     for (const { name, flow, path, fixture } of journeys) {
