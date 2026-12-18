@@ -670,4 +670,4 @@ pie title Spec Component Build Status
 
 - **2 not built:** `MacroChart` (ring/bar visualization) and `MatchScore` (bar/badge). These would improve the detail screen UX but were deferred.
 - **4 renamed/restructured:** naming drift happened organically during MVP sprints. A future design system pass should decide whether to align names to spec or update the spec to match shipped reality.
-- **20 ad-hoc components:** the shipped component set is 2.5× larger than the spec anticipated. Most are UI infrastructure (onboarding, navigation, forms) that the spec didn't cover. These should be added to the spec as the design system matures.
+- **19 ad-hoc components:** the shipped component set is 2.5× larger than the spec anticipated. Most are UI infrastructure (onboarding, navigation, forms) that the spec didn't cover. These should be added to the spec as the design system matures.

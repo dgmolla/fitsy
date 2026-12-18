@@ -19,7 +19,7 @@ env:
     id: tab-profile
 - extendedWaitUntil:
     visible:
-      id: profile-feedback
+      id: profile-scroll
     timeout: 15000
 - scrollUntilVisible:
     element:
