@@ -186,5 +186,4 @@ Record the next eligible small PR's hosted L2 duration on issue #712 after this 
 - 2026-12-10: The owner's local AI reviewer failed twice on #1143 because its provider stopped accepting the configured model for the signed-in account, so `AI review` errored on every open PR before reviewing any diff; the reviewer now runs Claude Code, and when `AI review` errors, read the reviewer's provider error first and fix a rejected model in the installed reviewer's setting instead of pushing retries.
 - 2026-12-17: A symlinked shared `node_modules` failed Metro's `expo-router/entry` resolution a second time (first 2026-09-07), because the real path sits under `.git` where Metro ignores files; keep APFS clones and read `worktree-dev.md` before proposing another `node_modules` layout.
 
-
 - 2026-12-18: Concurrent native runs lost attempts to "Metro port 8099 is already in use by another process" because the Test Store build hard-codes the port; start Metro only while holding the simulator lock and stop it before releasing it (#1167).
