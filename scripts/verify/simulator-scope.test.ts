@@ -157,7 +157,7 @@ test.each(['apps/api/app/page.tsx', 'apps/api/app/restaurants/[slug]/page.tsx', 
 });
 
 test('API routes and libraries the app calls keep native proof beside web-only edits', () => {
-  for (const path of ['apps/api/app/api/restaurants/route.ts', 'apps/api/lib/appStore.ts'])
+  for (const path of ['apps/api/app/api/restaurants/route.ts', 'apps/api/lib/waitlist.ts'])
     expect(select([path])).not.toMatchObject({ scope: 'none' });
   expect(select(['apps/api/components/Nav.tsx', 'apps/mobile/lib/menuFilters.ts'])).toEqual(select(['apps/mobile/lib/menuFilters.ts']));
 });
@@ -171,7 +171,8 @@ test('multiple affected areas union and deduplicate flows independently of path 
 });
 
 test('an unmapped backend contract cannot disappear from a mixed mapped selection', () => {
-  expect(select(['apps/mobile/lib/menuFilters.ts', 'apps/api/lib/newContract.ts'])).toMatchObject({ scope: 'full', flows: allFlows });
+  // /api/feedback loads moderation.ts, and no flow is mapped to it.
+  expect(select(['apps/mobile/lib/menuFilters.ts', 'apps/api/lib/moderation.ts'])).toMatchObject({ scope: 'full', flows: allFlows });
 });
 
 test('affected selections explain each omitted journey without adding unrelated baselines', () => {
@@ -574,23 +575,104 @@ test('mail libraries that mobile-called routes import keep native proof', () => 
     expect(select([path])).not.toMatchObject({ scope: 'none' });
 });
 
-// launch.ts is imported by /api/waitlist, so it would fail the reach test below; it has its own list (captainExemptLibs) because it is exempt by decision.
-test('launch.ts is exempt from the simulator run by the captain, not by import reach', () => {
-  expect(select(['apps/api/lib/launch.ts'])).toMatchObject({ scope: 'none', required: false, flows: [] });
+// Owner request: launch.ts stays outside the full native test; /api/waitlist reaches it only through its after() confirmation send.
+test('launch.ts needs no simulator run because the app reaches it only after the waitlist response', () => {
+  const plan = select(['apps/api/lib/launch.ts']);
+  expect(plan).toMatchObject({ scope: 'none', required: false, flows: [] });
+  expect(plan.reason).toContain('apps/api/lib/launch.ts');
 });
 
-test('every internal-only library is imported solely by internal routes or other internal-only libraries', () => {
-  const internalOnlyLibs: string[] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
-    `import {internalOnlyLibs} from ${JSON.stringify(modulePath)}; process.stdout.write(JSON.stringify(internalOnlyLibs));`], { encoding: 'utf8', env }));
+// Owner request: server-only and email code skips the full native test, while screens and flows keep theirs.
+test('a screen or flow change keeps its own scope beside API code outside the app\'s reach', () => {
+  expect(select(['apps/mobile/components/PaywallView.tsx', 'apps/api/lib/launch.ts'])).toMatchObject({ scope: 'full', flows: allFlows });
+  for (const path of ['apps/mobile/e2e/flows/shuffle.yaml', 'apps/mobile/lib/menuFilters.ts'])
+    expect(select([path, 'apps/api/services/chainCatalog.ts', 'apps/api/lib/seoUtils.ts']).flows).toEqual(select([path]).flows);
+});
+
+const reachFiles = ['apps/api/app/api/waitlist/route.ts', 'apps/api/app/api/waitlist/web/route.ts', 'apps/api/lib/waitlist.ts',
+  'apps/api/lib/marketingEmail.ts', 'apps/api/lib/emailTemplates.ts', 'apps/api/lib/waitlistConfirmSend.ts', 'apps/api/lib/lifecycleTemplates.ts',
+  'apps/api/lib/launch.ts', 'apps/api/app/api/internal/waitlist/launch-day/route.ts', 'apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts',
+  'apps/api/lib/seoUtils.ts', 'packages/shared/src/utils/notifySlack.ts', 'apps/mobile/lib/waitlist.ts'];
+function reachFixture() {
+  const base = fixture();
+  for (const path of reachFiles) write(path, readFileSync(join(root, path), 'utf8'));
+  return { base, head: commit() };
+}
+const edit = (path: string, from: string, to: string) => {
+  const text = readFileSync(join(directory, path), 'utf8');
+  expect(text).toContain(from);
+  write(path, text.replace(from, to));
+};
+const scopeIn = (files: string[]) => select(files, { cwd: directory }).scope;
+const waitlistSend = 'after(() => sendWaitlistConfirmation({ id: row.id, email }));';
+
+test('a confirmation send deferred with after() leaves its templates out of scope until the route awaits it first', () => {
+  reachFixture();
+  expect(scopeIn(['apps/api/lib/launch.ts'])).toBe('none');
+  expect(scopeIn(['apps/api/lib/lifecycleTemplates.ts'])).toBe('none');
+  // waitlist.ts imports marketingEmail.ts, so the app's waitlist route loads the email templates before responding.
+  expect(scopeIn(['apps/api/lib/emailTemplates.ts'])).toBe('full');
+  edit('apps/api/app/api/waitlist/route.ts', waitlistSend, 'await sendWaitlistConfirmation({ id: row.id, email });');
+  expect(scopeIn(['apps/api/lib/launch.ts'])).toBe('full');
+});
+
+test('an app route importing a cron-only library brings everything it imports into scope', () => {
+  reachFixture();
+  expect(scopeIn(['apps/api/app/api/internal/waitlist/launch-day/route.ts', 'apps/api/lib/launchPush.ts'])).toBe('none');
+  edit('apps/api/app/api/waitlist/route.ts', 'import { sendWaitlistConfirmation } from "@/lib/waitlistConfirmSend";',
+    'import { sendWaitlistConfirmation } from "@/lib/waitlistConfirmSend";\nimport { notifyLaunch } from "@/lib/launchNotify";');
+  expect(scopeIn(['apps/api/lib/launchPush.ts'])).toBe('full');
+});
+
+test('the website waitlist form route is out of scope until a mobile source calls it', () => {
+  reachFixture();
+  // notifySlack.ts names an internal route's file path in a comment, which is not a call.
+  expect(scopeIn(['apps/api/app/api/waitlist/web/route.ts'])).toBe('none');
+  edit('apps/mobile/lib/waitlist.ts', "api.post('/api/waitlist',", "api.post('/api/waitlist/web',");
+  expect(scopeIn(['apps/api/app/api/waitlist/web/route.ts'])).toBe('full');
+});
+
+test('a deleted library or an import the scan cannot follow keeps native proof', () => {
+  reachFixture();
+  expect(scopeIn(['apps/api/lib/seoUtils.ts'])).toBe('none');
+  rmSync(join(directory, 'apps/api/lib/seoUtils.ts'));
+  expect(scopeIn(['apps/api/lib/seoUtils.ts'])).toBe('full');
+  git('checkout', '--', 'apps/api/lib/seoUtils.ts');
+  edit('apps/api/app/api/waitlist/route.ts', waitlistSend, `${waitlistSend}\n  await import(\`@/lib/\${row.id}\`);`);
+  expect(scopeIn(['apps/api/lib/seoUtils.ts'])).toBe('full');
+});
+
+test('hosted classification reads import reach at the candidate commit, not the checked-out tree', () => {
+  const { head: base } = reachFixture();
+  edit('apps/api/lib/launch.ts', 'export const LAUNCH_CITY', '// Launch city.\nexport const LAUNCH_CITY'); const head = commit();
+  edit('apps/api/app/api/waitlist/route.ts', waitlistSend, 'await sendWaitlistConfirmation({ id: row.id, email });');
+  const run = (extra: Record<string, string>) => JSON.parse(spawnSync(process.execPath, ['scripts/verify/impact-plan.mjs', '--simulator'], {
+    cwd: directory, env: { ...env, FITSY_DIFF_BASE: base, FITSY_DIFF_HEAD: head, ...extra }, encoding: 'utf8' }).stdout);
+  expect(run({ CI: 'true' })).toMatchObject({ scope: 'none', reason: expect.stringContaining('apps/api/lib/launch.ts') });
+});
+
+test('every API library the planner leaves out is imported only by non-app routes, website code, after() sends or other exempt files', () => {
   const files = execFileSync('git', ['ls-files', 'apps/api', 'apps/mobile', 'packages/shared'], { cwd: root, encoding: 'utf8' }).split('\n')
     .filter(f => /\.tsx?$/.test(f) && !/\.test\.|\/tests\//.test(f));
-  const importers = (target: string) => files.filter(f => {
-    const text = readFileSync(join(root, f), 'utf8');
-    const stem = target.replace(/^apps\/api\//, '').replace(/\.ts$/, '');
-    return [...text.matchAll(/(?:from\s+|import\s*\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].some(([, spec = ""]) =>
-      (f.startsWith('apps/api/') && (spec === `@/${stem}` || (spec.startsWith('.') && join(dirname(f), spec) === target.replace(/\.ts$/, '')))));
-  });
-  for (const lib of internalOnlyLibs)
-    for (const importer of importers(lib))
-      expect(importer.startsWith('apps/api/app/api/internal/') || internalOnlyLibs.includes(importer)).toBe(true);
+  const libraries = files.filter(f => /^apps\/api\/(?:lib|services)\//.test(f));
+  const exempt: string[] = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e',
+    `import {outsideAppReach} from ${JSON.stringify(modulePath)};
+     process.stdout.write(JSON.stringify(outsideAppReach(${JSON.stringify(libraries)}, undefined, ${JSON.stringify(root)})));`], { encoding: 'utf8', env }));
+  expect(exempt).toEqual(expect.arrayContaining(['apps/api/lib/launch.ts', 'apps/api/lib/seoUtils.ts', 'apps/api/services/chainCatalog.ts']));
+  const imports = (importer: string, target: string) => {
+    const text = readFileSync(join(root, importer), 'utf8'), stem = target.replace(/^apps\/api\//, '').replace(/\.tsx?$/, '');
+    return [...text.matchAll(/(?:(?:import|export)\s*(\{[^}]*\})?[^'"]*?from\s+|import\s*\(\s*|import\s+|require\(\s*)['"]([^'"]+)['"]/g)].filter(([, , spec = '']) =>
+      importer.startsWith('apps/api/') && (spec === `@/${stem}` || (spec.startsWith('.') && join(dirname(importer), spec) === target.replace(/\.tsx?$/, ''))))
+      .map(([, names = '']) => ({ text, names: names.replace(/[{}]/g, '').split(',').map(name => name.trim().split(/\s+as\s+/).pop()!).filter(Boolean) }));
+  };
+  for (const library of exempt)
+    for (const importer of files)
+      for (const { text, names } of imports(importer, library)) {
+        const uses = (pattern: string) => text.match(new RegExp(pattern, 'g'))?.length ?? 0;
+        // One use is the import itself; every other use must be a call Next defers past the response.
+        const deferred = names.length > 0 && names.every(name => /^\w+$/.test(name) &&
+          uses(`\\b${name}\\b`) - 1 === uses(`after\\(\\(\\) => ${name}\\(`));
+        expect({ library, importer, allowed: /^apps\/api\/(?:app\/(?:api\/(?:internal|waitlist\/web)\/|(?!api\/))|components\/)/.test(importer) ||
+          exempt.includes(importer) || deferred }).toEqual({ library, importer, allowed: true });
+      }
 });

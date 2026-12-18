@@ -131,8 +131,13 @@ Manifest edits confined to verification scripts are verification tooling, so the
 Dependency, lifecycle/build script and other manifest changes retain their normal risk; unreadable manifest comparisons cannot narrow coverage.
 Every mobile UI source change requires simulator/E2E coverage; the fitsy.org website below is the exception.
 The fitsy.org website (`apps/api/app` outside `app/api/`, `apps/api/components`, `apps/api/public`) (including metadata routes and image metadata) is browser-only, since no simulator flow loads web content, so it is not UI and selects `none`.
-`apps/api/lib/launchNotify.ts`, `launchPush.ts` and `launchEmail.ts` are imported only by internal cron routes, so they join `apps/api/app/api/internal/**` as not mobile-facing; a test recomputes their import reach.
-`apps/api/lib/launch.ts` is exempt by decision, not by reach: `/api/waitlist` imports it, but its launch date only fills the confirmation email and page, so it needs no simulator run (`captainExemptLibs`).
+API code the app cannot reach selects `none`, decided by import reach at the candidate revision rather than by a list of files.
+The app calls every route under `apps/api/app/api/` except `internal/**` (operator crons and diagnostics) and `waitlist/web` (the fitsy.org form).
+A library or service no app-called route or top-level `apps/api` module imports, directly or through other libraries, cannot change what the app receives.
+That covers the website-only, pipeline-only, cron-only and launch-email libraries.
+Reach stops at an import used only as `after(() => name(...))`, which Next runs after the response, so the waitlist confirmation email, its templates and `apps/api/lib/launch.ts` select `none`.
+Libraries an app-called route loads, such as `waitlist.ts`, `marketingEmail.ts` and `emailTemplates.ts` through `/api/user`, keep the mobile-contract rule.
+A mobile, shared or simulator source naming a non-app route, a non-literal dynamic import, a deleted library or an unreadable tree also keeps it.
 Proven literal copy or StyleSheet value edits on mapped screens select `scope: smoke` and `mode: render`, using the maintained journey's setup through the screen's render assertion and a screenshot.
 Changed navigation, state, forms, new/deleted screens and uncertain syntax retain affected E2E flows.
 Shared components, theme/assets, app shells and unmapped UI require the full suite.

@@ -2,7 +2,7 @@
 // Dependency-free diff selection shared by local verification and hosted jobs.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -15,18 +15,6 @@ export function isMain(url) {
 // This service-only observability endpoint has no mobile caller or journey.
 // Any other API, shared, or mobile path still requires native proof.
 export const serviceHealthPath = path => /^apps\/api\/(?:app\/api\/health\/(?:route|deep)(?:\.test)?\.ts|lib\/dependencyHealth\.ts|services\/emailService(?:\.test)?\.ts)$/.test(path);
-// Operator-triggered routes (cron/ops/diagnostics, CRON_SECRET-gated); the
-// mobile client never calls apps/api/app/api/internal/** so they carry no
-// simulator-mapped journey and shouldn't force full coverage on every edit.
-// Library files imported only by those internal routes (and each other) are equally unreachable from the app. Decided by import
-// reach, not folder: lib/emailTemplates.ts and the other mail libraries are also imported by /api/waitlist and /api/user, which the
-// app calls, so they stay mobile contract (launch.ts is the one exception, below). simulator-scope.test.ts recomputes this reach
-// and fails if the list goes stale.
-export const internalOnlyLibs = ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts', 'apps/api/lib/launchEmail.ts'];
-// Exempt by the captain's choice, not by reach: /api/waitlist imports launch.ts to show the launch date in its confirmation email,
-// so it is not internal-only. Its date constants never reach a native flow, and the captain decided it needs no full simulator run.
-export const captainExemptLibs = ['apps/api/lib/launch.ts'];
-export const internalOpsPath = path => /^apps\/api\/app\/api\/internal\//.test(path) || internalOnlyLibs.includes(path) || captainExemptLibs.includes(path);
 // Dependency-free so classify's media step can import it directly; the real
 // home for this predicate is media-integration.mjs, which re-exports it -
 // importing that module instead would pull in product-flow.mjs's chain down
@@ -157,6 +145,99 @@ const simulatorSource = path => !documentationPath(path) && !staticLegalPage(pat
 const webOnlySitePath = path => /^apps\/api\/(?:app\/(?!api\/)|components\/|public\/)/.test(path);
 const uiPath = path => !webOnlySitePath(path) && /\.(?:[jt]sx?|mdx|css|scss|sass|less|svg|png|jpe?g|webp|gif|avif|ico|ttf|otf|woff2?)$/.test(path) &&
   /^(?:apps\/mobile\/(?:app|components|assets|styles|theme|tokens)\/|apps\/(?:web|landing|api)\/(?:src\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/)|(?:(?:web|src)\/)?(?:app\/(?!api\/)|pages\/(?!api\/)|components\/|styles\/|public\/|assets\/))/.test(path);
+// API code outside the app's reach needs unit tests, not the simulator. The app calls every route under apps/api/app/api/
+// except operator crons and diagnostics (internal/**, CRON_SECRET-gated) and the fitsy.org waitlist form (waitlist/web).
+// Reach follows static imports from the routes it calls and from the server-wide files every request loads (top-level
+// apps/api modules such as instrumentation.ts), read at the candidate revision, so no list of exempt files can go stale.
+// It stops at an import whose names are only called as `after(() => name(...))`: Next runs those after the response is
+// sent, so the waitlist confirmation email and its templates cannot change what the app receives. Such a module still
+// loads with the route; only its top-level code runs before the response.
+// A mobile, shared or simulator source naming a non-app route, a non-literal dynamic import, a library missing at the
+// candidate or an unreadable tree keeps the ordinary mobile-contract rule.
+const nonAppRoute = /^apps\/api\/app\/api\/(?:internal|waitlist\/web)\//;
+const nonAppRouteCall = /(?<!apps\/api\/app)\/api\/(?:internal|waitlist\/web)(?![\w-])/;
+const apiModule = /^apps\/api\/.+\.[cm]?[jt]sx?$/;
+const apiEntry = path => /^apps\/api\/(?:app\/api\/|[^/]+$)/.test(path);
+const reachCandidate = /^apps\/api\/(?:app\/api|lib|services)\/.+\.[cm]?[jt]sx?$/;
+
+function apiModulesAt(head, cwd, env) {
+  const files = new Map();
+  if (!head) {
+    for (const path of git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'apps/api'], cwd, env).split('\0')) {
+      if (!apiModule.test(path)) continue;
+      try { files.set(path, readFileSync(resolve(cwd, path), 'utf8')); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; } // Deleted in the working tree.
+    }
+    return files;
+  }
+  const paths = git(['ls-tree', '-r', '-z', '--name-only', head, '--', 'apps/api'], cwd, env).split('\0').filter(path => apiModule.test(path));
+  const batch = execFileSync('git', ['cat-file', '--batch'], { cwd, env: gitEnv(env), maxBuffer: 256 * 1024 * 1024,
+    input: paths.map(path => `${head}:${path}\n`).join(''), stdio: ['pipe', 'pipe', 'pipe'] });
+  let offset = 0;
+  for (const path of paths) {
+    const end = batch.indexOf(10, offset), [, type, size] = batch.toString('utf8', offset, end).split(' ');
+    if (type !== 'blob') throw new Error(`Unreadable ${path}`);
+    files.set(path, batch.toString('utf8', end + 1, end + 1 + Number(size)));
+    offset = end + 2 + Number(size);
+  }
+  return files;
+}
+
+function nonAppRouteNamed(head, cwd, env) {
+  let output;
+  try {
+    output = execFileSync('git', ['grep', '-z', '-I', ...(head ? [] : ['--untracked']), '-E', '/api/(internal|waitlist/web)', ...(head ? [head] : []),
+      '--', 'apps/mobile', 'packages/shared', 'scripts/sim'], { cwd, env: gitEnv(env), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) { if (error.status === 1) return false; throw error; } // git grep exits 1 when nothing matches.
+  return output.split('\n').filter(Boolean).some(line => {
+    const [name, text] = line.split('\0');
+    return simulatorSource(head ? name.slice(head.length + 1) : name) && nonAppRouteCall.test(text);
+  });
+}
+
+// null means a specifier this scan cannot follow, so reach is unknown.
+function runtimeImports(path, text, files) {
+  let runtime = text;
+  if (/\bimport\s*\{[^}]*\bafter\b[^}]*\}\s*from\s*['"]next\/server['"]/.test(text)) {
+    runtime = text.replace(/\bimport\s*\{([^}]*)\}\s*from\s*(['"])[^'"\n]+\2;?/g, (statement, names) => {
+      const rest = text.replace(statement, '');
+      const locals = names.split(',').map(name => name.trim()).filter(name => name && !name.startsWith('type '))
+        .map(name => name.split(/\s+as\s+/).pop());
+      const count = pattern => rest.match(new RegExp(pattern, 'g'))?.length || 0;
+      return locals.length && locals.every(name => /^[A-Za-z_]\w*$/.test(name) &&
+        count(`\\b${name}\\b`) > 0 && count(`\\b${name}\\b`) === count(`\\bafter\\(\\s*\\(\\)\\s*=>\\s*${name}\\(`)) ? '' : statement;
+    });
+  }
+  if (/\b(?:import|require)\s*\(\s*(?!['"])/.test(runtime)) return null;
+  const edges = [];
+  for (const [, , spec] of runtime.matchAll(/\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g)) {
+    const base = spec.startsWith('@/') ? `apps/api/${spec.slice(2)}` : spec.startsWith('.') ? posix.join(posix.dirname(path), spec) : null;
+    const target = base && [base, base.replace(/\.js$/, '.ts'), ...['.ts', '.tsx', '.js', '.mjs', '.cjs', '/index.ts', '/index.tsx', '/index.js']
+      .map(suffix => base + suffix)].find(candidate => files.has(candidate));
+    if (target) edges.push(target);
+  }
+  return edges;
+}
+
+export function outsideAppReach(paths, range, cwd = repository, env = process.env) {
+  const candidates = paths.filter(path => reachCandidate.test(path));
+  if (!candidates.length || range?.unknown) return [];
+  try {
+    const head = range && (env.CI || env.GITHUB_EVENT_NAME || range.head !== git(['rev-parse', 'HEAD'], cwd, env)) ? range.head : null;
+    const files = apiModulesAt(head, cwd, env), named = nonAppRouteNamed(head, cwd, env);
+    const nonApp = path => !named && nonAppRoute.test(path);
+    const reached = new Set(), pending = [...files.keys()].filter(path => apiEntry(path) && simulatorSource(path) && !nonApp(path));
+    while (pending.length) {
+      const path = pending.pop();
+      if (reached.has(path)) continue;
+      reached.add(path);
+      const edges = runtimeImports(path, files.get(path), files);
+      if (!edges) return [];
+      pending.push(...edges);
+    }
+    return candidates.filter(path => !reached.has(path) && (nonApp(path) || (!apiEntry(path) && files.has(path))));
+  } catch { return []; }
+}
 const mapOnlyComponent = /^apps\/mobile\/components\/(?:DiscoveryMap|DiscoveryViewToggle)\.[A-Za-z]+$/;
 const sharedUIPath = path => /^apps\/mobile\/(?:components\/|assets\/|(?:styles|theme|tokens)\/|lib\/(?:theme|colors|typography)\.)/.test(path) ||
   (uiPath(path) && /(?:^|\/)(?:components|styles|theme)\/|(?:^|\/)(?:layout|_app|global)\./.test(path));
@@ -575,7 +656,9 @@ export function simulatorSelection(files, { cwd = repository, env = process.env,
   if (files === null) return full('Comparison history unavailable; all journeys may be affected');
   if (unknownContext) return full('Event context unavailable; simulator overrides cannot be ruled out');
   if (release) return full('Release candidate requires the full simulator flow set');
-  const source = files.filter(path => simulatorSource(path) && !verificationScriptsOnly(path, range, cwd, env) && !recordedReleaseNumbersOnly(path, range, cwd, env));
+  const candidate = files.filter(path => simulatorSource(path) && !verificationScriptsOnly(path, range, cwd, env) && !recordedReleaseNumbersOnly(path, range, cwd, env));
+  const outside = outsideAppReach(candidate, range, cwd, env);
+  const source = candidate.filter(path => !outside.includes(path));
   // #906: a PR whose only simulator-relevant source is release tooling under scripts/deploy/ cannot change app behavior,
   // so it needs unit/focused tests, not a native run. Any other source file in the PR keeps the full high-path rule.
   const releaseToolingOnly = source.length > 0 && source.every(path => path.startsWith('scripts/deploy/'));
@@ -603,10 +686,12 @@ export function simulatorSelection(files, { cwd = repository, env = process.env,
   // those flows instead of the full suite. Every other shared UI path still requires full coverage.
   const sharedUI = source.find(path => sharedUIPath(path) && !mapOnlyComponent.test(path));
   if (sharedUI) return full(`Shared UI or app shell requires the full smoke suite: ${sharedUI}`);
-  const contracts = source.filter(path => mobileContract(path) && !serviceHealthPath(path) && !internalOpsPath(path));
+  const contracts = source.filter(path => mobileContract(path) && !serviceHealthPath(path));
   const mobile = contracts.filter(path => path.startsWith('apps/mobile/'));
-  let selection = result('low', 'none', [], 'Verification tooling or non-mobile change; unit and focused tests only');
-  if (mobile.length || source.some(path => uiPath(path) || (mobileContract(path) && !serviceHealthPath(path) && !internalOpsPath(path)))) {
+  let selection = result('low', 'none', [], outside.length
+    ? `Non-mobile change; no API route the app calls loads ${outside.join(', ')} before responding; unit and focused tests only`
+    : 'Verification tooling or non-mobile change; unit and focused tests only');
+  if (mobile.length || source.some(path => uiPath(path) || (mobileContract(path) && !serviceHealthPath(path)))) {
     let reviewTier;
     try {
       reviewTier = simulatorReviewTier(source, cwd, env);
