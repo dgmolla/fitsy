@@ -38,6 +38,16 @@ The two newest entries are kept.
 Do not move the cache under `~/Library/Caches`; the disk job empties it.
 A worktree that already has a real `node_modules` is left alone.
 
+### Why not a symlink to the shared copy
+
+A symlinked `node_modules` was tried and rejected, so clones stay the default.
+A link keeps setup to about 760 new paths against about 110,800 for a clone, which matters while macOS `fseventsd` leaks memory on every new path.
+`npm test` and Jest pass through the link.
+An Expo bundle fails: Metro resolves `expo-router/entry` to its real path inside the cache, which lies outside the worktree and under `.git`, so Metro cannot find it, even with the cache added to `watchFolders`.
+The same bundle from a cloned worktree exports.
+A link would also leave the root `node_modules` unusable as one link, because its workspace links (`@fitsy/shared -> ../../packages/shared`) are relative and would resolve inside the cache.
+Revisit it only with a cache outside `.git` and a Metro config that watches it.
+
 ## When you still need a fresh dev-client build
 
 Rarely.
