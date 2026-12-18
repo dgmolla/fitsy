@@ -89,6 +89,50 @@ test('admitDisk removes merged worktrees once on a shortage, keeps the real erro
   assert.doesNotThrow(() => admitDisk(path, 'Native run', 0.001, () => assert.fail('no cleanup when space is sufficient')));
 });
 
+// Dec 17 reading: statfs 20.9 GiB while macOS reported 37.6 GiB available for important use.
+const gib = n => n * 1024 ** 3;
+const stub = (free, important) => ({ freeBytes: () => gib(free), importantBytes: () => important === null ? null : gib(important) });
+const noCleanup = () => assert.fail('cleanup must not run when admitted');
+
+test('admitDisk admits a 31 GiB phase on important-use space and reports both readings', () => {
+  const admission = admitDisk('/x', 'Native run', 31, noCleanup, stub(20.9, 37.6));
+  assert.deepEqual(admission, { freeBytes: gib(20.9), importantBytes: gib(37.6), requiredBytes: gib(31) });
+});
+
+test('admitDisk refuses when statfs is under the 8 GiB floor, naming both readings', () => {
+  const calls = [];
+  assert.throws(() => admitDisk('/x', 'Native run', 31, () => calls.push(1), stub(7.9, 37.6)),
+    /needs 31 GiB free on \/x; statfs free 7\.9 GiB, macOS important-use available 37\.6 GiB.*after removing merged worktrees/);
+  assert.equal(calls.length, 1);
+});
+
+test('admitDisk refuses when important-use space is also short', () => {
+  assert.throws(() => admitDisk('/x', 'Native run', 31, () => {}, stub(20.9, 30.9)), /statfs free 20\.9 GiB, macOS important-use available 30\.9 GiB/);
+});
+
+test('admitDisk falls back to the statfs rule when the macOS reading is unavailable', () => {
+  assert.throws(() => admitDisk('/x', 'Native run', 31, () => {}, stub(20.9, null)), /statfs free 20\.9 GiB, macOS important-use available unavailable/);
+  assert.doesNotThrow(() => admitDisk('/x', 'Native run', 31, noCleanup, stub(32, null)));
+});
+
+test('admitDisk re-reads both readings after cleanup and admits on the new important-use figure', () => {
+  let important = 20;
+  const admission = admitDisk('/x', 'Native run', 31, () => { important = 40; }, { freeBytes: () => gib(9), importantBytes: () => gib(important) });
+  assert.equal(admission.importantBytes, gib(40));
+});
+
+test('admitDisk refuses a 31 GiB phase when only statfs is read and falls short, even with no purgeable data', () => {
+  assert.throws(() => admitDisk('/x', 'Native run', 31, () => {}, stub(20.9, 20.9)), /statfs free 20\.9 GiB/);
+});
+
+// The node suite bridge rejects skipped tests, so the probe test runs on every platform: macOS reads a figure, elsewhere the probe reports no reading.
+test('importantUsageBytesOf reads a positive figure on macOS, null elsewhere and for a missing path', async () => {
+  const { importantUsageBytesOf } = await import('../sim/runner-controls.mjs');
+  if (process.platform === 'darwin') assert.ok(importantUsageBytesOf(tmpdir()) > 0);
+  else assert.equal(importantUsageBytesOf(tmpdir()), null);
+  assert.equal(importantUsageBytesOf('/nonexistent-path-for-probe'), null);
+});
+
 test('an untracked file is never hidden by status.showUntrackedFiles=no', t => {
   const { repo, add } = fixture(t);
   const one = add('untracked', { extraCommit: true });
