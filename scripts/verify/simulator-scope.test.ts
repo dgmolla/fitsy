@@ -574,7 +574,7 @@ test('mail libraries that mobile-called routes import keep native proof', () => 
     expect(select([path])).not.toMatchObject({ scope: 'none' });
 });
 
-// launch.ts is imported by /api/waitlist, so it fails the reach test below by design; the captain chose to exempt it (launch email task).
+// launch.ts is imported by /api/waitlist, so it would fail the reach test below; it has its own list (captainExemptLibs) because it is exempt by decision.
 test('launch.ts is exempt from the simulator run by the captain, not by import reach', () => {
   expect(select(['apps/api/lib/launch.ts'])).toMatchObject({ scope: 'none', required: false, flows: [] });
 });

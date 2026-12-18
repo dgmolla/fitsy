@@ -19,8 +19,9 @@ export const serviceHealthPath = path => /^apps\/api\/(?:app\/api\/health\/(?:ro
 // mobile client never calls apps/api/app/api/internal/** so they carry no
 // simulator-mapped journey and shouldn't force full coverage on every edit.
 // Library files imported only by those internal routes (and each other) are equally unreachable from the app. Decided by import
-// reach, not folder: lib/emailTemplates.ts, launch.ts and the other mail libraries are also imported by /api/waitlist and /api/user,
-// which the app calls, so they stay mobile contract. simulator-scope.test.ts recomputes this reach and fails if the list goes stale.
+// reach, not folder: lib/emailTemplates.ts and the other mail libraries are also imported by /api/waitlist and /api/user, which the
+// app calls, so they stay mobile contract (launch.ts is the one exception, below). simulator-scope.test.ts recomputes this reach
+// and fails if the list goes stale.
 export const internalOnlyLibs = ['apps/api/lib/launchNotify.ts', 'apps/api/lib/launchPush.ts', 'apps/api/lib/launchEmail.ts'];
 // Exempt by the captain's choice, not by reach: /api/waitlist imports launch.ts to show the launch date in its confirmation email,
 // so it is not internal-only. Its date constants never reach a native flow, and the captain decided it needs no full simulator run.
