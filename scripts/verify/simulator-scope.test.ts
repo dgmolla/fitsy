@@ -571,7 +571,7 @@ test('launch-email sender libraries used only by internal routes need no simulat
 });
 
 test('mail libraries that mobile-called routes import keep native proof', () => {
-  for (const path of ['apps/api/lib/emailTemplates.ts', 'apps/api/lib/waitlist.ts', 'apps/api/lib/marketingEmail.ts'])
+  for (const path of ['apps/api/lib/waitlist.ts', 'apps/api/lib/marketingEmail.ts'])
     expect(select([path])).not.toMatchObject({ scope: 'none' });
 });
 
@@ -610,10 +610,19 @@ test('a confirmation send deferred with after() leaves its templates out of scop
   reachFixture();
   expect(scopeIn(['apps/api/lib/launch.ts'])).toBe('none');
   expect(scopeIn(['apps/api/lib/lifecycleTemplates.ts'])).toBe('none');
-  // waitlist.ts imports marketingEmail.ts, so the app's waitlist route loads the email templates before responding.
-  expect(scopeIn(['apps/api/lib/emailTemplates.ts'])).toBe('full');
   edit('apps/api/app/api/waitlist/route.ts', waitlistSend, 'await sendWaitlistConfirmation({ id: row.id, email });');
   expect(scopeIn(['apps/api/lib/launch.ts'])).toBe('full');
+});
+
+// Why emailTemplates.ts is out of reach: marketingEmail.ts no longer re-exports launchEmailContent, so the waitlist route
+// loads it only through the after() confirmation send (lifecycleTemplates.ts). Its only other importer is the internal launch email.
+// Awaiting that send brings it into the app's reach again.
+test('emailTemplates.ts is out of reach until a mobile-called route awaits its confirmation send', () => {
+  reachFixture();
+  expect(scopeIn(['apps/api/lib/marketingEmail.ts'])).not.toBe('none');
+  expect(scopeIn(['apps/api/lib/emailTemplates.ts'])).toBe('none');
+  edit('apps/api/app/api/waitlist/route.ts', waitlistSend, 'await sendWaitlistConfirmation({ id: row.id, email });');
+  expect(scopeIn(['apps/api/lib/emailTemplates.ts'])).toBe('full');
 });
 
 test('an app route importing a cron-only library brings everything it imports into scope', () => {
