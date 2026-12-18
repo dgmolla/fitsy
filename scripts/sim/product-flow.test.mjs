@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isCommandReceiptPath, finishedBundleReceipt, finishedBundleStillValid, inputDriftHint } from './product-flow.mjs';
+import { isCommandReceiptPath, finishedBundleReceipt, finishedBundleStillValid, inputDriftHint, cocoaPodsLocale } from './product-flow.mjs';
 
 // #864: a real pass was misreported as a hard failure because this matcher
 // required a literal "commands-" prefix, but Maestro 2.12.1 writes a bare
@@ -36,4 +36,13 @@ test('#1110: input drift hint names local non-ignored changes and ignores markdo
   assert.match(hint, /claude-queue\/supervisor\.log/);
   assert.match(hint, /M a\.js/);
   assert.match(inputDriftHint(Array.from({ length: 10 }, (_, i) => `?? f${i}`).join('\n')), /\+2 more/);
+});
+
+// pod install (CocoaPods 1.16.2 on Ruby 4.0) raised "Unicode Normalization not appropriate for ASCII-8BIT" in shells without LANG.
+test('native builds give CocoaPods a UTF-8 locale only when the effective locale is not UTF-8', () => {
+  const utf8 = { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+  assert.deepEqual(cocoaPodsLocale({}), utf8, 'shell started without a locale');
+  assert.deepEqual(cocoaPodsLocale({ LANG: 'en_US.UTF-8', LC_ALL: 'C' }), utf8, 'LC_ALL wins over LANG');
+  assert.deepEqual(cocoaPodsLocale({ LANG: 'en_US.UTF-8' }), {});
+  assert.deepEqual(cocoaPodsLocale({ LC_CTYPE: 'UTF-8' }), {});
 });

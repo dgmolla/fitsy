@@ -31,10 +31,10 @@ function writable(directory) {
     else if (!stat.isSymbolicLink()) chmodSync(path, stat.mode | 0o200);
   }
 }
-function fixture(t) {
+function fixture(t, { otherCheckout = 'second' } = {}) {
   const temp = mkdtempSync(join(tmpdir(), 'fitsy-shared-native-'));
   t.after(() => { writable(temp); rmSync(temp, { recursive: true, force: true }); });
-  const root = join(temp, 'first'), other = join(temp, 'second'), bin = join(temp, 'bin');
+  const root = join(temp, 'first'), other = join(temp, otherCheckout), bin = join(temp, 'bin');
   const git = (...args) => execFileSync('git', ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...args], { cwd: root, env: cleanEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   write(join(root, '.gitignore'), 'node_modules/\n.evidence/\napps/mobile/ios/\n');
   write(join(root, 'apps/mobile/app/screen.js'), 'source-one');
@@ -111,6 +111,22 @@ test('public build imports across real worktrees after JS-only edits, preserving
   const repeat = f.invoke();
   assert.equal(repeat.status, 0, repeat.stderr);
   assert.match(repeat.stdout, /verified compatible native artifact/);
+});
+
+// Worktrees under "Application Support" failed minutes into xcodebuild, where EXConstants' build phase split the path.
+test('a compile from a checkout path with a space stops before claiming the simulator, while shared imports still work there', t => {
+  const f = fixture(t, { otherCheckout: 'Application Support/second' });
+  const miss = f.invoke();
+  assert.equal(miss.status, 1);
+  assert.match(miss.stdout, /"action":"rebuild"/);
+  const summary = JSON.parse(miss.stderr.trim().split('\n').at(-1)).summary;
+  assert.ok(summary.startsWith(`Native builds need a checkout path without spaces; this checkout is at "${f.other}"`), summary);
+  assert.match(summary, /git worktree add --detach ~\/fitsy-wt\/<name> HEAD/);
+  assert.doesNotMatch(miss.stderr, /FITSY_SIM_OWNER/);
+  publishNativeArtifact(f.cache, f.receiptFile);
+  const hit = f.invoke();
+  assert.equal(hit.status, 0, hit.stderr);
+  assert.match(hit.stdout, /verified shared native artifact/);
 });
 
 test('native, generated configuration, recipe, SDK, toolchain, architecture and profile drift miss the cache', t => {
