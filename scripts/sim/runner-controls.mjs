@@ -65,6 +65,7 @@ const STATFS_FLOOR_GiB = 8;
 // A full-scope run measured 1.36 GiB peak growth (simulator data 0.43, worktree evidence 0.93) with
 // SystemAttachmentLifetime keepNever across 26 of 28 flows; widget-setup (about 0.05 GiB) and
 // subscription-restore-expired did not run. The need is that peak plus the statfs floor.
+// Measured without video: requested-video mode also keeps an untrimmed MP4 per flow, which no run has measured.
 export const FULL_SCOPE_DISK_GiB = 1.4 + STATFS_FLOOR_GiB;
 export function admitDisk(path, phase, requiredGiB = 8, cleanup = cleanupMergedWorktrees, readers = {}) {
   const readFree = readers.freeBytes ?? freeBytesOf, readImportant = readers.importantBytes ?? importantUsageBytesOf;
