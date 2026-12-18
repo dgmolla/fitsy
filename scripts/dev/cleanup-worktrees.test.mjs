@@ -125,9 +125,11 @@ test('admitDisk refuses a 31 GiB phase when only statfs is read and falls short,
   assert.throws(() => admitDisk('/x', 'Native run', 31, () => {}, stub(20.9, 20.9)), /statfs free 20\.9 GiB/);
 });
 
-test('importantUsageBytesOf reads a positive figure on macOS and null for a missing path', { skip: process.platform !== 'darwin' }, async () => {
+// The node suite bridge rejects skipped tests, so the probe test runs on every platform: macOS reads a figure, elsewhere the probe reports no reading.
+test('importantUsageBytesOf reads a positive figure on macOS, null elsewhere and for a missing path', async () => {
   const { importantUsageBytesOf } = await import('../sim/runner-controls.mjs');
-  assert.ok(importantUsageBytesOf(tmpdir()) > 0);
+  if (process.platform === 'darwin') assert.ok(importantUsageBytesOf(tmpdir()) > 0);
+  else assert.equal(importantUsageBytesOf(tmpdir()), null);
   assert.equal(importantUsageBytesOf('/nonexistent-path-for-probe'), null);
 });
 
