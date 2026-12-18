@@ -1,10 +1,12 @@
 // Intent: a Fitsy task boots or keeps a simulator booted only while it holds
-// the one simulator lock, so a 16 GB Mac never runs two simulators at once.
-// Only xcrun is a stand-in; lockf, sim and the session are real.
+// the one simulator lock, so a 16 GB Mac never runs two simulators at once,
+// and the owned Metro on the Test Store build's fixed port 8099 stops before
+// the lock is released, so the next task's run does not fail on a busy port.
+// Only xcrun and Metro are stand-ins; lockf, sim, ps and the session are real.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,6 +73,8 @@ else if (args[0] === 'shutdown') {
     lockFree: () => spawnSync('lockf', ['-t', '0', lock, 'true']).status === 0,
     held: () => spawnSync(process.execPath, [sessionPath, '--held'], { env, encoding: 'utf8' }),
     record: join(dir, 'command.json'),
+    metro: { stopped: join(dir, 'metro-stopped.json'), receipt: join(dir, 'metro.json'), pid: join(dir, 'metro.pid'),
+      records: join(home, 'fitsy-refactor/loop/sim-metro') },
   };
 }
 async function until(check, ms = 15_000) {
@@ -79,6 +83,32 @@ async function until(check, ms = 15_000) {
     await delay(20);
   }
 }
+// Starts a stand-in Metro detached, as product-flow.mjs does, records it as the
+// session's owned Metro and returns. On SIGTERM the stand-in records whether the
+// simulator lock was still held.
+function startsMetro(h, { stay = false } = {}) {
+  const ready = `${h.metro.stopped}.ready`;
+  const metro = `const fs = require('node:fs'), { spawnSync } = require('node:child_process');
+process.on('SIGTERM', () => {
+  fs.writeFileSync(${JSON.stringify(h.metro.stopped)}, JSON.stringify({ at: Date.now(),
+    busy: spawnSync('lockf', ['-t', '0', ${JSON.stringify(h.lock)}, 'true']).status }));
+  process.exit(0);
+});
+fs.writeFileSync(${JSON.stringify(ready)}, '');
+setInterval(() => {}, 1000);`;
+  return ['--', process.execPath, '--input-type=module', '-e', `
+import { spawn } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { holdMetro } from ${JSON.stringify(sessionPath)};
+const metro = spawn(process.execPath, ['-e', ${JSON.stringify(metro)}], { detached: true, stdio: 'ignore' });
+metro.unref();
+while (!existsSync(${JSON.stringify(ready)})) await new Promise(done => setTimeout(done, 20));
+writeFileSync(${JSON.stringify(h.metro.receipt)}, JSON.stringify({ pid: metro.pid }));
+holdMetro({ pid: metro.pid, port: 8099, receipt: ${JSON.stringify(h.metro.receipt)} });
+writeFileSync(${JSON.stringify(h.metro.pid)}, String(metro.pid));
+${stay ? 'setInterval(() => {}, 1000);' : ''}`];
+}
+const running = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const at = (calls, verb, id = udid) => calls.filter(call => call.args[0] === verb && call.args[1] === id).map(call => call.at);
 // The session's command records what it observed while running.
 const observe = (h, exit = 0) => ['--', process.execPath, '-e', `
@@ -216,4 +246,38 @@ test('a killed session grants nothing, even once its process number is reused, a
   assert.match(result.stderr, /booted outside the simulator lock/);
   assert.equal(JSON.parse(readFileSync(h.record, 'utf8')).held, udid);
   assert.equal(h.state(udid), 'Shutdown');
+});
+
+test('a session stops the owned Metro its command left running before it releases the simulator lock', async t => {
+  const h = harness(t, { [udid]: { name: 'fit14-pf', state: 'Shutdown' } });
+  t.after(() => { if (existsSync(h.metro.pid)) try { process.kill(Number(readFileSync(h.metro.pid, 'utf8')), 'SIGKILL'); } catch { /* stopped */ } });
+  const result = await h.start([udid, ...startsMetro(h)]).done;
+  assert.equal(result.code, 0, result.stderr);
+  const pid = Number(readFileSync(h.metro.pid, 'utf8'));
+  assert.match(result.stderr, new RegExp(`Stopped owned Metro ${pid} on port 8099 before releasing the simulator lock`));
+  assert.equal(JSON.parse(readFileSync(h.metro.stopped, 'utf8')).busy, 75, 'Metro stopped while the session still held the lock');
+  assert.equal(running(pid), false);
+  assert.deepEqual(readdirSync(h.metro.records), []);
+  assert.equal(existsSync(h.metro.receipt), false, 'the starter\'s receipt is retired with its server');
+  assert.equal(h.state(udid), 'Shutdown');
+  assert.equal(h.lockFree(), true);
+});
+
+test('the next session stops owned Metro a killed session left running before it boots', async t => {
+  const h = harness(t, { [udid]: { name: 'fit14-pf', state: 'Shutdown' } });
+  t.after(() => { if (existsSync(h.metro.pid)) try { process.kill(Number(readFileSync(h.metro.pid, 'utf8')), 'SIGKILL'); } catch { /* stopped */ } });
+  const killed = h.start([udid, ...startsMetro(h, { stay: true })], { detached: true });
+  await until(() => existsSync(h.metro.pid));
+  process.kill(-killed.pid, 'SIGKILL');
+  await killed.done;
+  const pid = Number(readFileSync(h.metro.pid, 'utf8'));
+  assert.equal(running(pid), true, 'a killed session cannot stop its Metro');
+  const result = await h.start([udid, ...observe(h)]).done;
+  assert.equal(result.code, 0, result.stderr);
+  const stopped = JSON.parse(readFileSync(h.metro.stopped, 'utf8'));
+  assert.equal(stopped.busy, 75, 'the new session held the lock when it stopped the leftover');
+  assert.ok(stopped.at <= at(h.calls(), 'boot').at(-1), 'the leftover stopped before the boot');
+  assert.equal(running(pid), false);
+  assert.deepEqual(readdirSync(h.metro.records), []);
+  assert.equal(h.lockFree(), true);
 });

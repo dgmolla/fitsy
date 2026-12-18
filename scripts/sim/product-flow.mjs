@@ -24,7 +24,7 @@ import { inspectScreenshot, inspectScreenshotDirectory, inspectWalkthrough, requ
 import { billingSkipSelection, matchesFinalCandidate, readPreviousReportForReuse, runSelection, finishSelection } from './evidence-mode.mjs';
 export { readPreviousReportForReuse } from './evidence-mode.mjs';
 import { closeoutXCTestAttachments, snapshotXCTestAttachments } from './xctest-attachments.mjs';
-import { requireHeldSimulator } from './session.mjs';
+import { holdMetro, releaseMetro, requireHeldSimulator, requireMetroSession } from './session.mjs';
 const yaml = createRequire(import.meta.url)('js-yaml');
 const controlDirectory = fileURLToPath(new URL('.', import.meta.url));
 const out = resolve(root, '.evidence/product-flow');
@@ -357,6 +357,7 @@ export async function stopMetro() {
     assert(!current, 'Owned Metro did not stop; retaining its receipt for cleanup');
   }
   else assert(!current, 'Owned Metro PID was reused; inspect before stopping it');
+  releaseMetro(m.pid);
   rmSync(metroFile);
 }
 async function metroBundle(m) {
@@ -383,6 +384,7 @@ export async function startMetro(r, { maxWorkers } = {}) {
     return { ...m, startup };
   };
   try {
+    requireMetroSession();
     if (existsSync(metroFile)) {
       const m = read(metroFile);
       assert(!m.root || m.root === root, 'Metro receipt belongs to another checkout; refusing to reuse or stop it');
@@ -394,6 +396,8 @@ export async function startMetro(r, { maxWorkers } = {}) {
       if (alive && m.root === root && m.port === r.metroPort && m.route === metroRoute &&
           m.maxWorkers === (maxWorkers ?? null) && m.jsHash === inputHash(root, 'js') && m.configHash === environment().configHash) {
         await requireMetro(m, { processIdentity, sourceHash: m.jsHash, configHash: m.configHash });
+        // Recorded on reuse too, so the session stops a server it served from but did not start.
+        holdMetro({ pid: m.pid, port: m.port, receipt: metroFile });
         return complete({ ...m, bundleHash: await metroBundle(m) }, 'reuse');
       }
     }
@@ -412,7 +416,8 @@ export async function assertPortFree(port) {
       const server = createServer();
       server.once('error', error => {
         if (error.code === 'EADDRINUSE')
-          reject(Object.assign(new Error(`Metro port ${port} is already in use by another process; wait for its owner to run stop-metro (the Test Store build hard-codes this port)`), { code: error.code }));
+          reject(Object.assign(new Error(`Metro port ${port} is already in use by another process outside any simulator session; ` +
+            'its owner must stop it, or run stop-metro in its checkout for owned Metro (the Test Store build hard-codes this port)'), { code: error.code }));
         else if (host === '::' && ['EAFNOSUPPORT', 'EADDRNOTAVAIL'].includes(error.code)) resolvePort(); // no IPv6 on this host
         else reject(error);
       });
@@ -437,6 +442,7 @@ async function startMetroProcess(r, maxWorkers) {
     jsHash: inputHash(root, 'js'), configHash: environment().configHash };
   save(metroFile, m);
   try {
+    holdMetro({ pid: m.pid, port: m.port, receipt: metroFile });
     for (let attempt = 0; attempt < 120; attempt++) {
       let ready = false;
       try {

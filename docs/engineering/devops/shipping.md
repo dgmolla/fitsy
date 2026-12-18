@@ -189,9 +189,10 @@ For RevenueCat Test Store, add `--test-store` to `build` and configure the publi
 This builds Debug without the dev launcher and uses an owned Metro server on port 8099.
 Expo development bundles require a server connection; an embedded Debug bundle cannot initialize.
 Each run starts its own server, refuses a busy port, and records its process, source, configuration and served-bundle hashes.
-Keep that server running through walkthrough, publication and merge; the gate rechecks its identity and bundle.
-Use `node scripts/sim/product-flow.mjs stop-metro` after shipping.
-It only stops the recorded process; the usual development server is untouched.
+The server starts only inside a simulator session and keeps running through walkthroughs, `finish` and publication in that session; each of them rechecks its identity and bundle.
+The session stops it before releasing the simulator lock, so the next task finds port 8099 free; a later `check` relies on the bundle check `finish` recorded.
+`node scripts/sim/product-flow.mjs stop-metro` stops it sooner.
+Only the recorded process stops; the usual development server is untouched.
 Test Store evidence does not establish Apple sandbox billing behavior.
 Synthetic plan names and trial periods come from `apps/mobile/lib/testStoreFixtures.cjs`, imported by the Debug offering and loaded directly by each saved Maestro flow.
 The runners retain every attempt, classify failures as environment or code, and retry diagnosed environment failures once against unchanged inputs after owned-process cleanup.
@@ -227,7 +228,7 @@ node --env-file=apps/mobile/.env.development.local scripts/sim/publish-product-f
 node scripts/sim/session.mjs --stop <UDID>
 ```
 
-Choose a `sleep` bound that covers the run and its walkthroughs; when it ends, the session shuts the simulator down even if the work is unfinished.
+Choose a `sleep` bound that covers the run and its walkthroughs; when it ends, the session stops owned Metro and shuts the simulator down even if the work is unfinished.
 
 The final runner automatically includes every affected journey, including cold-start and sign-in only when selected.
 Explicit names add diagnostic journeys; they cannot replace mandatory flows.

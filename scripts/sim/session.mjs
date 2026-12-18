@@ -3,13 +3,16 @@
 // A per-command `lockf` releases the lock when `simctl boot` exits, so the
 // booted simulator would outlive it; this session takes the lock before the
 // boot and gives it back only after the shutdown.
+// The Test Store build loads its JavaScript from owned Metro on a port fixed at
+// build time, so a server left running would make the next task's run fail on
+// a busy port; the session stops every recorded Metro before the release.
 //
 //   node scripts/sim/session.mjs <UDID> -- <command> [arguments]
 //   node scripts/sim/session.mjs --held          print the UDID a live session holds
 //   node scripts/sim/session.mjs --wait <UDID>   wait until that UDID's session has booted it
 //   node scripts/sim/session.mjs --stop <UDID>   end that UDID's session
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,10 +21,12 @@ import { isMain } from '../verify/impact-plan.mjs';
 const UDID = /^[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}$/i;
 const LOCK_WAIT_SECONDS = 3600;
 const STOP_GRACE_MS = 30_000;
+const METRO_STOP_MS = 10_000;
 const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 const controlDirectory = fileURLToPath(new URL('.', import.meta.url));
 export const lockFile = () => join(homedir(), 'fitsy-refactor/loop/sim.lock');
 const sessionFile = () => join(homedir(), 'fitsy-refactor/loop/sim-session.json');
+const metroDirectory = () => join(homedir(), 'fitsy-refactor/loop/sim-metro');
 
 function alive(pid) {
   try { process.kill(pid, 0); return true; }
@@ -46,6 +51,68 @@ export function requireHeldSimulator(udid) {
   if (heldSimulator() !== udid)
     throw new Error(`Simulator ${udid} is outside a simulator session; drive it through ` +
       `node scripts/sim/session.mjs ${udid} -- <command>, which holds the simulator lock from boot to shutdown`);
+}
+
+// An ending session has stopped, or is stopping, its Metro, so a server started
+// then would outlive the lock.
+export function requireMetroSession() {
+  const live = liveSession();
+  if (!live || live.ending)
+    throw new Error('Owned Metro starts only inside a running simulator session, which stops it before releasing the simulator lock; ' +
+      'run it through node scripts/sim/session.mjs <UDID> -- <command>');
+}
+// Start time and command tell a process from a later one given the same number.
+const processIdentity = pid => (spawnSync('ps', ['-p', String(pid), '-o', 'lstart=,command='],
+  { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).stdout || '').trim();
+// `receipt` is the starter's own ownership file, retired with the server so a
+// later process given the same number is never mistaken for it.
+export function holdMetro({ pid, port, receipt }) {
+  requireMetroSession();
+  const identity = processIdentity(pid);
+  if (!identity) throw new Error(`Owned Metro ${pid} is not running`);
+  mkdirSync(metroDirectory(), { recursive: true });
+  writeFileSync(join(metroDirectory(), `${pid}.json`), JSON.stringify({ pid, identity, port, receipt }) + '\n');
+  // A session that began ending after the check above may already have swept
+  // the records; the caller then stops the server it just started.
+  requireMetroSession();
+}
+export const releaseMetro = pid => rmSync(join(metroDirectory(), `${pid}.json`), { force: true });
+function signalMetro(pid, signal) {
+  // Metro starts detached, so it leads a process group that holds its workers.
+  try { process.kill(-pid, signal); }
+  catch { try { process.kill(pid, signal); } catch { /* already gone */ } }
+}
+async function metroGone(held, ms) {
+  for (const deadline = Date.now() + ms; processIdentity(held.pid) === held.identity;) {
+    if (Date.now() > deadline) return false;
+    await new Promise(resolveWait => setTimeout(resolveWait, 100));
+  }
+  return true;
+}
+function retireReceipt(held) {
+  try { if (JSON.parse(readFileSync(held.receipt, 'utf8')).pid === held.pid) rmSync(held.receipt); }
+  catch { /* no receipt left to retire */ }
+}
+// Called only while this session holds the lock, so every recorded server is
+// either its own or one a killed session could not stop.
+async function stopHeldMetro() {
+  let names;
+  try { names = readdirSync(metroDirectory()).filter(name => /^\d+\.json$/.test(name)); } catch { return; }
+  const stuck = [];
+  for (const name of names) {
+    const file = join(metroDirectory(), name);
+    let held = null;
+    try { held = JSON.parse(readFileSync(file, 'utf8')); } catch { /* unreadable: names no process to stop */ }
+    if (Number.isInteger(held?.pid) && held.pid > 0 && held.identity && processIdentity(held.pid) === held.identity) {
+      signalMetro(held.pid, 'SIGTERM');
+      if (!await metroGone(held, METRO_STOP_MS)) { signalMetro(held.pid, 'SIGKILL'); await metroGone(held, 5000); }
+      if (processIdentity(held.pid) === held.identity) { stuck.push(held.pid); continue; }
+      console.error(`Stopped owned Metro ${held.pid} on port ${held.port} before releasing the simulator lock`);
+    }
+    if (held) retireReceipt(held);
+    rmSync(file, { force: true });
+  }
+  if (stuck.length) throw new Error(`Owned Metro ${stuck.join(', ')} did not stop; its record is kept for the next session`);
 }
 
 function simctl(args, timeout = 120_000) {
@@ -136,31 +203,37 @@ export async function session(udid, command, args) {
   if (!fd) return 128 + SIGNALS[stopping];
   const marker = sessionFile(), temporary = `${marker}.${process.pid}.tmp`;
   const record = { udid, pid: process.pid, owner: process.env.FITSY_SIM_OWNER || null, startedAt: new Date().toISOString() };
-  const mark = ready => {
-    writeFileSync(temporary, JSON.stringify({ ...record, ready }) + '\n');
+  const mark = state => {
+    writeFileSync(temporary, JSON.stringify({ ...record, ...state }) + '\n');
     renameSync(temporary, marker);
   };
   let status = null;
   try {
-    mark(false);
+    mark({ ready: false });
     const others = devices().filter(item => item.udid !== udid && running(item.state));
     if (others.length) {
       throw new Error(`Not booting ${udid}: ${others.map(item => `${item.name} (${item.udid})`).join(', ')} ` +
         'is already booted outside the simulator lock, so two simulators would run at once; its owner must shut it down');
     }
     console.error(`Simulator session ${process.pid} holds the simulator lock for ${udid}`);
+    await stopHeldMetro();
     if (!stopping) {
       const boot = await run('bash', [join(controlDirectory, 'sim'), 'boot']);
       if (boot.code !== 0 && !stopping) throw new Error(`Simulator ${udid} did not boot (sim boot exit ${boot.code})`);
     }
     if (!stopping) {
-      mark(true);
+      mark({ ready: true });
       const result = await run(command, args);
       status = result.code ?? 128 + (SIGNALS[result.signal] || 0);
     }
   } catch (error) {
     console.error(error.message);
   } finally {
+    try {
+      // Marked first, so a command beside the session starts no Metro after the sweep.
+      mark({ ready: false, ending: true });
+      await stopHeldMetro();
+    } catch (error) { console.error(error.message); if (!status) status = 1; }
     try { shutdown(udid); }
     catch (error) { console.error(error.message); if (!status) status = 1; }
     finally {

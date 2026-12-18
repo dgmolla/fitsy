@@ -13,6 +13,8 @@ A per-command `lockf` cannot cover a booted simulator, because the lock is relea
 The session first shuts down its own simulator if it was booted outside the lock, so nothing sits booted while it waits, and it refuses to boot while any other simulator is booted.
 `sim boot`, `product-flow.mjs run`, `check`, walkthroughs and `ci.mjs` refuse a simulator that no live session holds; publishing evidence runs `check`, so it happens inside the session too.
 The lock is held by an open file descriptor, so a killed session releases it and leaves no stale lock; its simulator may stay booted, and the next session for it shuts it down first.
+Owned Metro for the Test Store build serves the port 8099 fixed in that build, so `product-flow.mjs` and `ci.mjs` start it only inside a session.
+The session stops that Metro before it releases the lock, and the next session stops one a killed session left running before it boots.
 Steps that need no booted simulator, such as `product-flow.mjs build`, still run as `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`.
 For interactive work across several commands, hold a bounded session in the background with `node scripts/sim/session.mjs <UDID> -- sleep 3600 &`, wait for its boot with `node scripts/sim/session.mjs --wait <UDID>`, run the commands directly, then end it with `node scripts/sim/session.mjs --stop <UDID>`.
 
