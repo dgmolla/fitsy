@@ -36,7 +36,7 @@ Use Infinitary's own flows for planning, review, merge cards and PR stories; thi
 - Never enable GitHub auto-merge or `gh pr merge`; merging happens only from the Infinitary merge card.
 - Drive the PR to green: required checks are Verify, AI review and `product-flow/local`.
   Read failed logs, fix on the branch, push and recheck; if BEHIND, bring the branch up to date with main.
-- A change to `apps/mobile/e2e/flows/**` makes `product-flow/local` need a native run: `node scripts/sim/publish-product-flow.mjs <PR> --standing` (add `--preflight` to check first).
+- A change to `apps/mobile/e2e/flows/**` makes `product-flow/local` need a native run, published inside its simulator session with `node scripts/sim/publish-product-flow.mjs <PR> --standing` (add `--preflight` to check first).
 - Infrastructure failures (runner, simulator, network, GitHub outage) get one retry, then report the blocker with evidence.
   Do not loop identical failures or weaken checks.
 - If the same failure happens twice anywhere, add a one-line entry to `docs/engineering/devops/shipping-lessons.md` in that PR with the lasting prevention.
@@ -45,7 +45,11 @@ Use Infinitary's own flows for planning, review, merge cards and PR stories; thi
 ### Simulator and native builds
 
 The Mac has 16 GB RAM and one Simulator/Maestro user at a time.
-The one simulator lock is `~/fitsy-refactor/loop/sim.lock`: wrap every simulator or Maestro command in `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`, which releases on exit.
+The one simulator lock is `~/fitsy-refactor/loop/sim.lock`, and a simulator may be booted only while a session holds it.
+Run simulator and Maestro work as `node scripts/sim/session.mjs <UDID> -- <command>`: it waits for the lock, boots that simulator, runs the command, then shuts the simulator down before releasing the lock.
+Never boot a simulator by hand; `sim boot`, `product-flow.mjs run`, `check`, walkthroughs and `ci.mjs` refuse a simulator no live session holds, so publish evidence inside the session too.
+Inside a session, run commands directly: another `lockf` on the simulator lock would wait for the session itself.
+Steps that need no booted simulator, such as `product-flow.mjs build` or creating a simulator, run as `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`.
 Create and delete simulators your task owns; never touch another task's or the retired lanes' simulators.
 Native builds (EAS build + TestFlight upload) are pre-approved by Dawit on November 2, 2026 when required to roll out a change, including an OTA fingerprint mismatch.
 Run at most one native build/upload at a time, note it in the PR, then do the OTA; never submit to App Store review.

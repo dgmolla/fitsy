@@ -91,11 +91,11 @@ Run the existing native builder and simulator gate under the required shared loc
 
 ```sh
 lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs build UDID --test-store
-lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=UDID
+node scripts/sim/session.mjs UDID -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=UDID
 ```
 
 Maestro covers the app's setup journey but cannot prove a WidgetKit Home Screen rendering.
-While holding that same simulator lock, manually add each widget size and verify the following outcomes:
+Hold the simulator with `node scripts/sim/session.mjs UDID -- sleep 3600` in the background and wait for its boot with `node scripts/sim/session.mjs --wait UDID`; manually add each widget size and verify the following outcomes, then end the hold with `node scripts/sim/session.mjs --stop UDID`:
 
 1. A subscribed account sees only one fitting dish name and four readable single API numbers; a tap opens its selected menu item with matching values.
 2. A subscriber with no results sees the empty state; an account without a subscription sees only the locked state and the appropriate paywall on tap.

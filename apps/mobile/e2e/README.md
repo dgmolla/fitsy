@@ -32,6 +32,7 @@ The hosted Simulator workflow was removed (#781); `product-flow/local` is now th
 Its smoke/full Test Store policy is separate from the impact-selected manual acceptance commands below; keep the old publisher paused.
 The pre-push hook stays free of simulator execution.
 Use `node scripts/sim/ci.mjs --scope=<none|smoke|flow|full> --flows=<comma-list> --udid=<UDID>` with environment configuration loaded from the Mac.
+Run it inside a simulator session, `node scripts/sim/session.mjs <UDID> -- <command>`, which boots the simulator under the shared lock and shuts it down before releasing the lock.
 Add `--record-video` or set `FITSY_SIM_RECORD_VIDEO=1` for optional short Slack previews beside the screenshots; recording failures do not fail a journey.
 See [runner controls](../../../scripts/sim/native-runner-controls.md#optional-slack-previews) for bounds and the existing Mac poller integration.
 The runner uses saved Maestro YAML and the existing exclusive simulator lease; use Maestro MCP (`maestro mcp`) for interactive inspection.
@@ -63,7 +64,7 @@ Required YAML assertions remain mandatory; only explicit optional commands and c
 Final acceptance runs complete selected YAML journeys even when a development render smoke was sufficient for a local style check.
 Reuse a compatible installed binary or a supported build; the shared binary cache is optional.
 The normal `product-flow.mjs build <UDID> --test-store` command can import a verified [shared native artifact](../../../docs/engineering/devops/native-binary-reuse.md#shared-native-cache), while each run starts fresh owned Metro for this checkout.
-After acceptance or failure, stop owned Metro with `product-flow.mjs stop-metro`, release the device lease, and shut down only the owned idle simulator through the lifecycle procedure.
+After acceptance or failure, stop owned Metro with `product-flow.mjs stop-metro` and release the device lease; ending the simulator session shuts its simulator down.
 If sandbox access prevents the canonical simulator lease or media process inspection, retain the failure and resume through the existing authorized host owner; a plan or fixture pass is not native acceptance.
 
 ## Local journey fixtures
@@ -131,10 +132,14 @@ Without that argument, the original caller stays active; billing verifies its ge
 Never load an entitled environment over a free caller or invoke the active preparer on the free account.
 
 ```sh
-lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs prepare-walkthrough <UDID> changed-journey map-search
+# Hold the simulator for the whole walkthrough; run the commands below directly, without lockf.
+node scripts/sim/session.mjs <UDID> -- sleep 3600 &
+node scripts/sim/session.mjs --wait <UDID>
+node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs prepare-walkthrough <UDID> changed-journey map-search
 # Run actual Maestro MCP with the returned FITSY_XCTEST_CAPTURE_RECEIPT path.
 # Stop that owned MCP driver before closing its attachment observations.
-lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish-walkthrough mcp/changed-journey.jsonl
+node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish-walkthrough mcp/changed-journey.jsonl
+node scripts/sim/session.mjs --stop <UDID>
 ```
 
 The existing caller records each real fixture, served bundle and Metro process transition, then restores the original configuration and exact bundle before accepting the category.
@@ -151,7 +156,7 @@ Standalone host captures can use `node scripts/sim/screen-guard.mjs <capture-dir
 
 ```sh
 export FITSY_E2E_FIXTURES=/absolute/local/fitsy-fixtures.json
-node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=<UDID>
+node scripts/sim/session.mjs <UDID> -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=<UDID>
 ```
 
 ## Native helper checks
@@ -208,7 +213,7 @@ Maestro passes `launchApp.permissions` values to iOS without expanding variables
 The installed iOS location driver rejects generic `allow`/`deny`; `inuse` grants foreground location and `never` exercises denial.
 Keep both permission scenarios covered by `scripts/sim/ci.test.ts` before host replay.
 The planner and product acceptance entrypoint consume both saved flows; the native dependency change requires the full selection.
-Run `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node scripts/sim/ci.mjs --scope=full --udid=<owned-UDID>` with the documented host fixture configuration.
+Run `node scripts/sim/session.mjs <owned-UDID> -- node scripts/sim/ci.mjs --scope=full --udid=<owned-UDID>` with the documented host fixture configuration.
 If the managed worker cannot open that shared lock, stop native execution and preserve the exact denial for the existing host owner.
 Do not substitute another lock or drive the device through another tool; YAML parsing and component tests do not establish a native pass.
 

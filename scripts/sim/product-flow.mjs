@@ -24,6 +24,7 @@ import { inspectScreenshot, inspectScreenshotDirectory, inspectWalkthrough, requ
 import { billingSkipSelection, matchesFinalCandidate, readPreviousReportForReuse, runSelection, finishSelection } from './evidence-mode.mjs';
 export { readPreviousReportForReuse } from './evidence-mode.mjs';
 import { closeoutXCTestAttachments, snapshotXCTestAttachments } from './xctest-attachments.mjs';
+import { requireHeldSimulator } from './session.mjs';
 const yaml = createRequire(import.meta.url)('js-yaml');
 const controlDirectory = fileURLToPath(new URL('.', import.meta.url));
 const out = resolve(root, '.evidence/product-flow');
@@ -67,12 +68,22 @@ export function backend(value = process.env.EXPO_PUBLIC_API_URL) {
     { code: 'FITSY_BACKEND_SOURCE_MISMATCH' });
   return { backendRevision: revision, backendDeployment: d.id };
 }
-function device(udid) {
+function listedSimulator(udid) {
   assert(/^[A-F0-9-]{36}$/i.test(udid || ''), 'Pass an explicit simulator UDID');
-  const devices = JSON.parse(run('xcrun', ['simctl', 'list', 'devices', 'booted', '--json'])).devices;
-  const found = Object.entries(devices).find(([, list]) => list.some(d => d.udid === udid && d.state === 'Booted'));
-  assert(found, 'The selected simulator is not booted');
-  return { simulator: udid, os: found[0] };
+  const devices = JSON.parse(run('xcrun', ['simctl', 'list', 'devices', '--json'])).devices;
+  for (const [os, list] of Object.entries(devices)) {
+    const found = list.find(d => d.udid === udid);
+    if (found) return { identity: { simulator: udid, os }, state: found.state };
+  }
+  throw new Error('The selected simulator does not exist');
+}
+// A build reads only the simulator's runtime, so it never needs one booted.
+const simulatorIdentity = udid => listedSimulator(udid).identity;
+function device(udid) {
+  const { identity, state } = listedSimulator(udid);
+  requireHeldSimulator(udid);
+  assert(state === 'Booted', 'The selected simulator is not booted');
+  return identity;
 }
 export function claimDevice() {
   assert(process.env.FITSY_SIM_OWNER, 'Set FITSY_SIM_OWNER for simulator coordination');
@@ -556,7 +567,7 @@ function intact(r, buildDirectory = buildDir) {
 }
 function buildDecision(udid, profile) {
   const active = existingReceipt();
-  const identity = device(udid);
+  const identity = simulatorIdentity(udid);
   const native = nativeIdentity(root, { ...process.env, NODE_ENV: profile.configuration === 'Debug' ? 'development' : 'production' });
   const compatibility = profileIdentity(profile, identity);
   const recipe = recipeIdentity();
@@ -1138,6 +1149,9 @@ async function check({ skipBillingPersonas = false, skipBillingReason, excludeFl
   if (r.buildMode === 'embedded-release') assert(report.jsHash === r.jsHash && report.bundleHash === r.bundleHash,
     'Embedded Release bundle cannot provide evidence for newer JavaScript');
   assert(report.backendDeployment === backend().backendDeployment, 'Dev deployment changed after tests');
+  // Reading the installed app needs the simulator booted, so check, and the
+  // publisher that calls it, run only inside the session that booted it.
+  device(report.simulator);
   installedApp(report.simulator, r.appHash);
   await checkBundle(report, { acceptFinished: true });
   ({ skipBillingPersonas, skipBillingReason, excludeFlows, waiveWalkthrough } = resolveSelection(

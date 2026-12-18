@@ -120,7 +120,8 @@ The pre-push hook stays a cheap static and focused-test gate.
 Load the dev environment on the Mac and activate a compatible existing binary or use a supported build with measured capacity through the native procedure below.
 The shared binary cache is optional, and compatibility still requires matching native inputs, configuration and the served candidate source.
 The ordinary `product-flow.mjs build` entrypoint selects local receipts, then verified [shared native artifacts](native-binary-reuse.md#shared-native-cache), before compiling; `FITSY_NATIVE_CACHE_DIR=off` retains the uncached path.
-The local scripted gate requires an explicitly owned, booted simulator and validates its native receipt, installed artifact, source and dev backend before driving it.
+The local scripted gate requires an explicitly owned simulator booted by a simulator session and validates its native receipt, installed artifact, source and dev backend before driving it.
+Run it as `node scripts/sim/session.mjs <UDID> -- <command>`, which holds the shared simulator lock from boot to shutdown; see [shipping flow](shipping-flow.md#simulator-and-native-gate).
 It uses `FITSY_SIM_OWNER` for the existing exclusive device lease and releases its own Maestro processes and Metro after execution.
 Retire only the task's idle simulator through the resource lifecycle after the native phase; preserve active or shared devices and required evidence.
 When sandbox access prevents that lease or the media ownership preflight, retain the failure and resume through the existing authorized host owner without substituting an unleased run.
@@ -129,10 +130,10 @@ Use the matching `FITSY_DIFF_BASE` and `FITSY_DIFF_HEAD` when reproducing CI's s
 
 ```sh
 npm run verify:sim-plan
-node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=changed --udid=<UDID>
-node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=flow --flows=signin-options,paywall-access --udid=<UDID>
-node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=changed --udid=<UDID> --record-video
-node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=<UDID>
+node scripts/sim/session.mjs <UDID> -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=changed --udid=<UDID>
+node scripts/sim/session.mjs <UDID> -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=flow --flows=signin-options,paywall-access --udid=<UDID>
+node scripts/sim/session.mjs <UDID> -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=changed --udid=<UDID> --record-video
+node scripts/sim/session.mjs <UDID> -- node --env-file=apps/mobile/.env.development.local scripts/sim/ci.mjs --scope=full --udid=<UDID>
 ```
 
 Optional `--record-video` (or `FITSY_SIM_RECORD_VIDEO=1`) adds short Slack previews alongside screenshots without changing the simulator result.
@@ -206,7 +207,11 @@ Never set it for a simulator containing accounts you need to keep.
 ```sh
 npm run verify:product-plan
 export FITSY_SIM_OWNER=my-task MAESTRO_BIN="$HOME/.maestro/bin/maestro"
-node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs build <UDID>
+# The build needs no booted simulator; it still takes its turn on the shared lock.
+lockf -t 3600 ~/fitsy-refactor/loop/sim.lock node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs build <UDID>
+# Hold the simulator from boot to shutdown for every step below; run them directly, without lockf.
+node scripts/sim/session.mjs <UDID> -- sleep 3600 &
+node scripts/sim/session.mjs --wait <UDID>
 # Run final acceptance against the current candidate:
 node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs run <UDID> --mode=final-candidate
 # Prepare each required category using the original run environment.
@@ -217,7 +222,12 @@ node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs 
 node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish-walkthrough
 # Repeat for the remaining categories, then finish the complete observation set.
 node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs finish .evidence/walkthrough.json
+# Publish while the session still holds the booted simulator, then shut it down and release the lock:
+node --env-file=apps/mobile/.env.development.local scripts/sim/publish-product-flow.mjs <PR_NUMBER>
+node scripts/sim/session.mjs --stop <UDID>
 ```
+
+Choose a `sleep` bound that covers the run and its walkthroughs; when it ends, the session shuts the simulator down even if the work is unfinished.
 
 The final runner automatically includes every affected journey, including cold-start and sign-in only when selected.
 Explicit names add diagnostic journeys; they cannot replace mandatory flows.
