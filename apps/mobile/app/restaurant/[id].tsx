@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Redirect, Stack, router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
-import { MenuItemResult, MenuResponse } from '@fitsy/shared';
+import { MenuResponse } from '@fitsy/shared';
 import { BookmarkButton, FitsyLoader, LockedUnlockCard, MenuItemCard } from '@/components';
 import { fetchMenuOutcome, getSavedItems, saveItem, unsaveItem } from '@/lib/apiClient';
 import { getDiscoveryMacroTargets } from '@/lib/macroStorage';
@@ -24,6 +24,7 @@ import { recordSaveAndMaybePrompt } from '@/lib/ratingPrompt';
 import { markPreviewSampleUsed, routeToPaywall } from '@/lib/teaserGate';
 import { supabase } from '@/lib/supabase';
 import type { MacroValues } from '@/lib/macroPresets';
+import { computeMatchPct } from '@/lib/matchPct';
 import { EDITORIAL, FONTS } from '@/lib/brand';
 import { useTheme } from '@/lib/theme';
 import { usePurchases } from '@/lib/usePurchases';
@@ -49,26 +50,6 @@ import {
   deriveTags,
   textMatches,
 } from '@/lib/menuFilters';
-
-/* ── Match scoring (unchanged from prior implementation) ────────────────── */
-
-function computeMatchPct(item: MenuItemResult, targets: MacroValues | null): number {
-  if (!targets || !item.macros) return -1;
-  const t = {
-    calories: targets.calories ? Number(targets.calories) : 0,
-    protein: targets.protein ? Number(targets.protein) : 0,
-    carbs: targets.carbs ? Number(targets.carbs) : 0,
-    fat: targets.fat ? Number(targets.fat) : 0,
-  };
-  const dims: { target: number; actual: number }[] = [];
-  if (t.calories > 0) dims.push({ target: t.calories, actual: item.macros.calories });
-  if (t.protein > 0) dims.push({ target: t.protein, actual: item.macros.proteinG });
-  if (t.carbs > 0) dims.push({ target: t.carbs, actual: item.macros.carbsG });
-  if (t.fat > 0) dims.push({ target: t.fat, actual: item.macros.fatG });
-  if (dims.length === 0) return -1;
-  const avgError = dims.reduce((sum, d) => sum + Math.abs(d.actual - d.target) / d.target, 0) / dims.length;
-  return Math.max(0, Math.round((1 - avgError) * 100));
-}
 
 /* ── Main Screen ───────────────────────────────────────────────────────── */
 

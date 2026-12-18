@@ -30,7 +30,7 @@ env:
 - assertTrue: ${!!output.meal}
 - launchApp
 # Reset only this controlled DEV account's bookmarks through the Saved screen.
-# Each removal must change the visible count, and the bounded setup must finish empty.
+# Each removal must change the visible meal count, and the bounded setup must finish empty.
 - openLink: com.fitsy.mobile://saved
 - tapOn:
     text: '^Open$'
@@ -49,7 +49,7 @@ env:
             visible: Remove bookmark
           commands:
             - copyTextFrom:
-                text: '^[0-9]+$'
+                text: '^[0-9]+ meals? · [0-9]+ restaurants?$'
             - evalScript: ${output.savedCount = maestro.copiedText}
             - tapOn:
                 text: Remove bookmark
@@ -58,7 +58,7 @@ env:
                 notVisible:
                   text: ${'^' + output.savedCount + '$'}
                 timeout: 15000
-- assertVisible: '(?s)No saved meals yet.*'
+- assertVisible: 'Save meals for later'
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id + '?selectedItemId=' + output.meal.id + '&saveSelected=1'}
 - tapOn:
     text: '^Open$'
@@ -79,6 +79,8 @@ env:
     visible:
       id: ${'saved-restaurant-' + output.seed.id}
     timeout: 15000
-- assertVisible: '^1$'
+- assertVisible: '^1 meal · 1 restaurant$'
+- assertVisible:
+    id: ${'menu-item-' + output.meal.id}
 - assertVisible: Remove bookmark
 - takeScreenshot: saved-continuation
