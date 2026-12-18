@@ -36,7 +36,7 @@ signed in without targets -> `/macro-setup`.
 | `/macro-setup` | signed in, no targets | `macro-setup-save`, `macro-setup-skip` | daily target editor; assisted-targets flow covers render, Save and Skip |
 | `/(tabs)/search` | cold start when entitled; tab bar | "Search restaurants or dishes" | same discovery component as preview; tabs require entitlement; hard paywall after decline by default |
 | `/(tabs)/saved` | tab bar | - | saved restaurants/items |
-| `/(tabs)/profile` | tab bar | "YOUR GOAL" | profile facts, meal targets, legacy macro-target recovery, feedback, sign out and account deletion; notification/widget management stays in iOS Settings and the Home Screen |
+| `/(tabs)/profile` | tab bar | "About you" | per-meal targets, profile fact rows, legacy macro-target recovery, Help rows (feedback, privacy, terms, support), log out and account deletion; notification/widget management stays in iOS Settings and the Home Screen |
 | `/restaurant/[id]` | tapping a search result | restaurant name | menu + macro detail |
 | `/welcome/leave-review` | legacy links only | redirects to permission/out-of-area | no rating prompt in onboarding |
 | `/welcome/resubscribe` | cold start when lapsed | - | win-back screen with bundled sample search card |
