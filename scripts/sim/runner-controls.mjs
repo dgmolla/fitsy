@@ -46,14 +46,37 @@ function cleanupMergedWorktrees(path) {
   const script = fileURLToPath(new URL('../dev/cleanup-worktrees.mjs', import.meta.url));
   execFileSync(process.execPath, [script, '--apply'], { cwd: path, stdio: 'ignore', timeout: 120_000 });
 }
-export function admitDisk(path, phase, requiredGiB = 8, cleanup = cleanupMergedWorktrees) {
-  let freeBytes = freeBytesOf(path), cleaned = false;
-  if (freeBytes < requiredGiB * GiB) {
+// statfs omits space macOS frees on demand (Dec 17: 20.9 GiB by statfs, 37.6 GiB
+// for important use). Null off macOS or when the read fails, so the caller falls
+// back to the statfs rule alone.
+const importantUsageScript = `function run(a) { ObjC.import('Foundation'); var o = Ref();
+  var ok = $.NSURL.fileURLWithPath(a[0]).getResourceValueForKeyError(o, $.NSURLVolumeAvailableCapacityForImportantUsageKey, null);
+  return ok ? String(ObjC.unwrap(o[0])) : ''; }`;
+export function importantUsageBytesOf(path) {
+  if (process.platform !== 'darwin') return null;
+  try {
+    const bytes = Number(execFileSync('osascript', ['-l', 'JavaScript', '-e', importantUsageScript, path], { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim());
+    return Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+  } catch { return null; }
+}
+// The 8 GiB statfs floor keeps purgeable space from admitting a run on a disk that is
+// truly almost full, since macOS purges lazily.
+const STATFS_FLOOR_GiB = 8;
+export function admitDisk(path, phase, requiredGiB = 8, cleanup = cleanupMergedWorktrees, readers = {}) {
+  const readFree = readers.freeBytes ?? freeBytesOf, readImportant = readers.importantBytes ?? importantUsageBytesOf;
+  const required = requiredGiB * GiB;
+  const read = () => {
+    const freeBytes = readFree(path), importantBytes = readImportant(path) ?? null;
+    return { freeBytes, importantBytes, ok: freeBytes >= required || (importantBytes !== null && importantBytes >= required && freeBytes >= STATFS_FLOOR_GiB * GiB) };
+  };
+  let reading = read(), cleaned = false;
+  if (!reading.ok) {
     try { cleanup(path); cleaned = true; } catch { /* report the original shortage below */ }
-    freeBytes = freeBytesOf(path);
+    reading = read();
   }
-  if (freeBytes < requiredGiB * GiB) throw new Error(`${phase} needs ${requiredGiB} GiB free on ${path}; ${Math.floor(freeBytes / GiB * 10) / 10} GiB available${cleaned ? ' after removing merged worktrees' : ''}. Free owned disposable build data at an idle boundary, then retry.`);
-  return { freeBytes, requiredBytes: requiredGiB * GiB };
+  const gib = bytes => bytes === null ? 'unavailable' : `${Math.floor(bytes / GiB * 10) / 10} GiB`;
+  if (!reading.ok) throw new Error(`${phase} needs ${requiredGiB} GiB free on ${path}; statfs free ${gib(reading.freeBytes)}, macOS important-use available ${gib(reading.importantBytes)} (counts only with at least ${STATFS_FLOOR_GiB} GiB statfs free)${cleaned ? ' after removing merged worktrees' : ''}. Free owned disposable build data at an idle boundary, then retry.`);
+  return { freeBytes: reading.freeBytes, importantBytes: reading.importantBytes, requiredBytes: required };
 }
 export async function requireMetro(metro, { processIdentity, sourceHash, configHash, route }) {
   if (!metro || processIdentity(metro.pid) !== metro.processIdentity) throw new Error('Required owned Metro is absent or its PID changed. Start a fresh canonical product-flow run.');
