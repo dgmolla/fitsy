@@ -25,6 +25,7 @@ it('resumes unfinished anonymous setup', () => {
 });
 it('preserves intentional first-time account setup until it completes or access changes', () => {
   const firstTime: Partial<State> = { signedIn: true, purchasesReady: true, entitled: false, newAccountOnboarding: true };
+  expect(resolve(firstTime)).toBe('/welcome/location-permission');
   expect(resolve({ ...firstTime, resume: '/welcome/goal' })).toBe('/welcome/goal');
   expect(resolve({ ...firstTime, resume: '/welcome/signin' })).toBe('/welcome/trial');
   expect(resolve({ ...firstTime, resume: '/welcome/signin', paymentSignInContinuation: true })).toBe('/welcome/payment');

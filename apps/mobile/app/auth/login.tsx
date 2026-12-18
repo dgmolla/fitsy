@@ -7,6 +7,7 @@ import * as Google from 'expo-auth-session/providers/google';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from 'react-native';
 import { appleSignIn, completeGoogleSignIn, devLogin } from '@/lib/authClient';
+import { readAccountOnboarding, rememberAccountOnboarding } from '@/lib/accountHistory';
 import { requireProfileFromServer } from '@/lib/profileSync';
 import { useTheme } from '@/lib/theme';
 import { BRAND, EDITORIAL, FONTS } from '@/lib/brand';
@@ -16,6 +17,18 @@ WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+
+/** Sign in, keeping first-time setup open for an account that has not finished it. */
+async function signInKeepingSetup<T extends { isNewUser?: boolean; user: { id: string } }>(signIn: () => Promise<T>): Promise<T> {
+  // Read before signing in: adopting the session clears this device's mark.
+  const unfinished = await readAccountOnboarding();
+  const result = await signIn();
+  // Apple and Google create a missing account instead of rejecting it, so a
+  // person without one can sign up here. Like an account created at the
+  // onboarding sign-in step, it resumes onboarding rather than opening plans.
+  if (result.isNewUser || result.user.id === unfinished) await rememberAccountOnboarding(result.user.id);
+  return result;
+}
 
 export default function LoginScreen() {
   const { colors } = useTheme();
@@ -31,7 +44,7 @@ export default function LoginScreen() {
     if (response?.type === 'success') {
       const idToken = response.params['id_token'];
       setGoogleLoading(true);
-      completeGoogleSignIn(idToken)
+      signInKeepingSetup(() => completeGoogleSignIn(idToken))
         .then(async (result) => {
           trackAuthSuccess({ provider: 'google', is_new_user: result.isNewUser });
           await requireProfileFromServer();
@@ -52,7 +65,7 @@ export default function LoginScreen() {
   async function handleAppleSignIn() {
     setAppleLoading(true);
     try {
-      const result = await appleSignIn();
+      const result = await signInKeepingSetup(appleSignIn);
       trackAuthSuccess({ provider: 'apple', is_new_user: result.isNewUser });
       await requireProfileFromServer();
       router.replace('/');
@@ -80,7 +93,7 @@ export default function LoginScreen() {
   async function handleDevLogin() {
     setDevLoading(true);
     try {
-      await devLogin();
+      await signInKeepingSetup(devLogin);
       trackAuthSuccess({ provider: 'dev', is_new_user: false });
       await requireProfileFromServer();
       router.replace('/');
