@@ -67,13 +67,15 @@ const processIdentity = pid => (spawnSync('ps', ['-p', String(pid), '-o', 'lstar
 // `receipt` is the starter's own ownership file, retired with the server so a
 // later process given the same number is never mistaken for it.
 export function holdMetro({ pid, port, receipt }) {
-  requireMetroSession();
   const identity = processIdentity(pid);
   if (!identity) throw new Error(`Owned Metro ${pid} is not running`);
   mkdirSync(metroDirectory(), { recursive: true });
-  writeFileSync(join(metroDirectory(), `${pid}.json`), JSON.stringify({ pid, identity, port, receipt }) + '\n');
-  // A session that began ending after the check above may already have swept
-  // the records; the caller then stops the server it just started.
+  const file = join(metroDirectory(), `${pid}.json`), temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ pid, identity, port, receipt }) + '\n');
+  renameSync(temporary, file);
+  // Checked only after the record exists: a server refused here, or one a
+  // session that began ending may already have swept past, stays recorded for
+  // the next sweep even when its starter cannot stop it.
   requireMetroSession();
 }
 export const releaseMetro = pid => rmSync(join(metroDirectory(), `${pid}.json`), { force: true });

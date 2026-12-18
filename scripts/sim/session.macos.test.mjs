@@ -104,8 +104,8 @@ const metro = spawn(process.execPath, ['-e', ${JSON.stringify(metro)}], { detach
 metro.unref();
 while (!existsSync(${JSON.stringify(ready)})) await new Promise(done => setTimeout(done, 20));
 writeFileSync(${JSON.stringify(h.metro.receipt)}, JSON.stringify({ pid: metro.pid }));
-holdMetro({ pid: metro.pid, port: 8099, receipt: ${JSON.stringify(h.metro.receipt)} });
 writeFileSync(${JSON.stringify(h.metro.pid)}, String(metro.pid));
+holdMetro({ pid: metro.pid, port: 8099, receipt: ${JSON.stringify(h.metro.receipt)} });
 ${stay ? 'setInterval(() => {}, 1000);' : ''}`];
 }
 const running = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -263,11 +263,30 @@ test('a session stops the owned Metro its command left running before it release
   assert.equal(h.lockFree(), true);
 });
 
+test('a Metro refused outside a session stays recorded, so the next session stops it before it boots', async t => {
+  const h = harness(t, { [udid]: { name: 'fit14-pf', state: 'Shutdown' } });
+  t.after(() => { if (existsSync(h.metro.pid)) try { process.kill(Number(readFileSync(h.metro.pid, 'utf8')), 'SIGKILL'); } catch { /* stopped */ } });
+  const refused = spawnSync(process.execPath, startsMetro(h).slice(2), { env: h.env, encoding: 'utf8', timeout: 15_000 });
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Owned Metro starts only inside a running simulator session/);
+  const pid = Number(readFileSync(h.metro.pid, 'utf8'));
+  assert.equal(running(pid), true, 'the refused server is still running, as when its starter cannot stop it');
+  assert.deepEqual(readdirSync(h.metro.records), [`${pid}.json`]);
+  const result = await h.start([udid, ...observe(h)]).done;
+  assert.equal(result.code, 0, result.stderr);
+  const stopped = JSON.parse(readFileSync(h.metro.stopped, 'utf8'));
+  assert.equal(stopped.busy, 75);
+  assert.ok(stopped.at <= at(h.calls(), 'boot')[0], 'the refused server stopped before the boot');
+  assert.equal(running(pid), false);
+  assert.deepEqual(readdirSync(h.metro.records), []);
+});
+
 test('the next session stops owned Metro a killed session left running before it boots', async t => {
   const h = harness(t, { [udid]: { name: 'fit14-pf', state: 'Shutdown' } });
   t.after(() => { if (existsSync(h.metro.pid)) try { process.kill(Number(readFileSync(h.metro.pid, 'utf8')), 'SIGKILL'); } catch { /* stopped */ } });
   const killed = h.start([udid, ...startsMetro(h, { stay: true })], { detached: true });
-  await until(() => existsSync(h.metro.pid));
+  // The kill must come after the record, which the command writes after the PID file.
+  await until(() => existsSync(h.metro.records) && readdirSync(h.metro.records).some(name => name.endsWith('.json')));
   process.kill(-killed.pid, 'SIGKILL');
   await killed.done;
   const pid = Number(readFileSync(h.metro.pid, 'utf8'));
