@@ -17,11 +17,16 @@ export async function rememberAccountOnboarding(userId: string | null): Promise<
   else await AsyncStorage.removeItem(ONBOARDING_ACCOUNT_KEY);
 }
 
-export async function hasAccountOnboarding(): Promise<boolean> {
+/** The signed-in account whose first-time setup is still open on this device. */
+export async function readAccountOnboarding(): Promise<string | null> {
   const [owner, { data }] = await Promise.all([
     AsyncStorage.getItem(ONBOARDING_ACCOUNT_KEY), supabase.auth.getSession(),
   ]);
-  return !!owner && owner === data.session?.user.id;
+  return owner && owner === data.session?.user.id ? owner : null;
+}
+
+export async function hasAccountOnboarding(): Promise<boolean> {
+  return !!await readAccountOnboarding();
 }
 
 export async function readAccountHistory(): Promise<boolean> {

@@ -36,6 +36,7 @@ export function onboardingEntry(state: EntryState): EntryDestination {
       if (state.paymentSignInContinuation) return '/welcome/payment';
       if (state.resume === '/welcome/signin') return '/welcome/trial';
       if (state.resume) return state.resume;
+      return '/welcome/location-permission';
     }
     if (!state.entitled) return '/welcome/payment';
     if (!state.hasTargets) return '/macro-setup';
