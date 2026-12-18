@@ -3,15 +3,11 @@
  *
  * sendMarketingEmail is FAIL-CLOSED: it checks every compliance requirement
  * before sending and returns false if any gate fails.  It never throws.
- *
- * launchEmailContent has moved to emailTemplates.ts and is re-exported here
- * for backward compatibility.
  */
 import { prisma } from "@/lib/restaurantService";
 import { Prisma } from "@prisma/client";
 import { unsubscribeUrl, type UnsubscribeSubject } from "@/lib/unsubscribe";
 import { sendResendEmail, type ResendFailureReason } from "@/services/resendService";
-export { launchEmailContent } from "@/lib/emailTemplates";
 
 // RFC 2606 and RFC 6762 reserve these TLDs; no address under them can receive
 // mail. Seeded test accounts use them, and every send would hard-bounce —
