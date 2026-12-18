@@ -2,7 +2,8 @@
  * The city-launch notification email, sent only by the launch-day and notify
  * routes through launchNotify.ts. It lives apart from emailTemplates.ts because
  * routes the app calls import that file; this one is reached only by internal
- * routes, which scripts/verify/impact-plan.mjs relies on (internalOnlyLibs).
+ * routes, so scripts/verify/impact-plan.mjs finds it outside the app's import
+ * reach (outsideAppReach) and selects no simulator run for it.
  */
 import { brandEmailShell } from "@/lib/emailTemplates";
 

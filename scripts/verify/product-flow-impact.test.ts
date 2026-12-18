@@ -339,6 +339,12 @@ test.each([
   symlinkSync(resolve(__dirname, '../../node_modules'), join(directory, 'node_modules'));
   writeFileSync(join(directory, '.gitignore'), 'node_modules\n.evidence/\n');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: directory, env: env() });
+  // The app reaches shuffleSearch.ts through /api/restaurants; without that real route the planner finds no app caller.
+  const caller = 'apps/api/app/api/restaurants/route.ts';
+  if ((path as string).startsWith('apps/api/lib/')) {
+    mkdirSync(dirname(join(directory, caller)), { recursive: true });
+    copyFileSync(resolve(__dirname, '../..', caller), join(directory, caller));
+  }
   git('init', '-q'); git('config', 'user.name', 'Affected caller fixture'); git('config', 'user.email', 'fixture@example.test');
   git('config', 'core.hooksPath', '/dev/null'); git('add', '.'); git('commit', '-qm', 'base');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
