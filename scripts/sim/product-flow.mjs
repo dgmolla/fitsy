@@ -592,9 +592,17 @@ function buildDecision(udid, profile) {
   let native = nativeIdentity(root, env), generated = false;
   if (cacheEnabled()) {
     let generatedEnv = env;
-    native = establishPreparationBaseline({ root, early: native,
-      generate: () => { generatedEnv = generateNativeProject(profile.storeMode === 'test-store'); generated = true; },
-      identity: () => nativeIdentity(root, generatedEnv) }).native;
+    const baseline = establishPreparationBaseline({ root, early: native,
+      generate: () => { generatedEnv = generateNativeProject(profile.storeMode === 'test-store'); },
+      identity: () => nativeIdentity(root, generatedEnv) });
+    native = baseline.native;
+    generated = baseline.generated;
+    // Written as soon as this checkout generates the tree, so a build that stops before importing (space refusal, disk, device claim)
+    // still leaves the tree attested; any later edit changes its hash.
+    if (generated) {
+      mkdirSync(buildDir, { recursive: true });
+      save(freshTreeMarker(), { generatedFilesHash: generatedTreeHash(native) });
+    }
   }
   const importedTree = generated || importedTreeAttested(native);
   const compatibility = profileIdentity(profile, identity);
@@ -727,9 +735,6 @@ async function build(udid, testStore, forceReason = null, refreshEmbedded = fals
       console.error(`Native cache lookup skipped: ${error.message}`);
     }
     if (imported) {
-      // The generated tree now belongs to this imported artifact; a later edit to it changes this hash and needs a real build.
-      mkdirSync(buildDir, { recursive: true });
-      save(freshTreeMarker(), { generatedFilesHash: generatedTreeHash(native) });
       mkdirSync(resumeDir, { recursive: true });
       archiveActiveReceipt();
       save(join(buildDir, 'receipt.json'), sealReceipt({ ...imported,

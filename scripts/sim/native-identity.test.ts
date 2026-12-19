@@ -225,7 +225,6 @@ test('editing an Expo plugin native sound resource requires a rebuild with its p
   expect(result.reasons.join(' ')).toContain('apps/mobile/assets/alert.wav');
 });
 
-// FIT-73: a README under a native plugin folder changed the key of every checkout that had it; markdown never reaches the compile.
 test('a docs-only README under a native plugin folder keeps the native key, while a plugin source edit still rebuilds', () => {
   mkdirSync(join(fixtureRoot, 'apps/mobile/plugins/widget'), { recursive: true });
   writeFileSync(join(fixtureRoot, 'apps/mobile/plugins/widget/README.md'), 'first docs');
