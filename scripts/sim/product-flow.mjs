@@ -571,15 +571,37 @@ function intact(r, buildDirectory = buildDir) {
     r.appHash === treeHash(r.app) && (!r.sharedNativeArtifact || importedArtifactIntact(r, buildDirectory)); }
   catch { return false; }
 }
+// The shared cache is keyed on the identity after prebuild, and a fresh checkout's identity before prebuild differs (`expo config
+// --type introspect` reads the project it finds), so with the cache enabled a missing generated tree is generated first. The tree
+// stays for the compile path; `importedTree` says whether an earlier import attested that tree, or this call just generated it.
+const freshTreeMarker = () => join(buildDir, 'imported-generated-tree.json');
+const generatedTreeHash = native => identityHash(native.inputs.generatedFiles || {});
+function importedTreeAttested(native) {
+  try {
+    return Object.keys(native.inputs.generatedFiles || {}).length > 0 &&
+      read(freshTreeMarker()).generatedFilesHash === generatedTreeHash(native);
+  } catch { return false; }
+}
+function cacheEnabled() {
+  try { return Boolean(sharedNativeCacheDirectory(root)); } catch { return false; }
+}
 function buildDecision(udid, profile) {
   const active = existingReceipt();
   const identity = simulatorIdentity(udid);
-  const native = nativeIdentity(root, { ...process.env, NODE_ENV: profile.configuration === 'Debug' ? 'development' : 'production' });
+  const env = { ...process.env, NODE_ENV: profile.configuration === 'Debug' ? 'development' : 'production' };
+  let native = nativeIdentity(root, env), generated = false;
+  if (cacheEnabled()) {
+    let generatedEnv = env;
+    native = establishPreparationBaseline({ root, early: native,
+      generate: () => { generatedEnv = generateNativeProject(profile.storeMode === 'test-store'); generated = true; },
+      identity: () => nativeIdentity(root, generatedEnv) }).native;
+  }
+  const importedTree = generated || importedTreeAttested(native);
   const compatibility = profileIdentity(profile, identity);
   const recipe = recipeIdentity();
-  const selected = reusableNativeReceipt([active, ...retainedReceipts()], native, compatibility, recipe, intact);
+  const selected = reusableNativeReceipt([active, ...retainedReceipts()], native, compatibility, recipe, intact, { importedTree });
   const r = selected || active;
-  return { r, active, identity, native, compatibility,
+  return { r, active, identity, native, compatibility, importedTree,
     decision: selected ? { rebuild: false, reasons: [] } :
       nativeBuildDecision({ receipt: r, native, profile: compatibility, recipe, appIntact: intact(r) }) };
 }
@@ -669,7 +691,7 @@ export function cocoaPodsLocale(env) {
 async function build(udid, testStore, forceReason = null, refreshEmbedded = false) {
   const config = environment();
   const profile = buildProfile(testStore, process.env), buildRecipe = recipeIdentity();
-  const { r: previous, active, identity, native, compatibility, decision } = buildDecision(udid, profile);
+  const { r: previous, active, identity, native, compatibility, decision, importedTree } = buildDecision(udid, profile);
   const sourceJsHash = inputHash(root, 'js');
   const matchingEmbedded = profile.buildMode === 'embedded-release' ? reusableNativeReceipt(
     [active, ...retainedReceipts()].filter(r => r?.buildMode === 'embedded-release' &&
@@ -699,12 +721,15 @@ async function build(udid, testStore, forceReason = null, refreshEmbedded = fals
     let imported;
     try {
       imported = importNativeArtifact(sharedNativeCacheDirectory(root), buildDir, native, compatibility,
-        buildRecipe, [active, ...retainedReceipts()], intact, () => admitDisk(root, 'Native cache import'));
+        buildRecipe, [active, ...retainedReceipts()], intact, () => admitDisk(root, 'Native cache import'), importedTree);
     } catch (error) {
       if (!['EACCES', 'EPERM', 'EROFS', 'ENOENT'].includes(error.code)) throw error;
       console.error(`Native cache lookup skipped: ${error.message}`);
     }
     if (imported) {
+      // The generated tree now belongs to this imported artifact; a later edit to it changes this hash and needs a real build.
+      mkdirSync(buildDir, { recursive: true });
+      save(freshTreeMarker(), { generatedFilesHash: generatedTreeHash(native) });
       mkdirSync(resumeDir, { recursive: true });
       archiveActiveReceipt();
       save(join(buildDir, 'receipt.json'), sealReceipt({ ...imported,

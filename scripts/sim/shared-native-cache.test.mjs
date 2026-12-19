@@ -39,6 +39,7 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   write(join(root, '.gitignore'), 'node_modules/\n.evidence/\napps/mobile/ios/\n');
   write(join(root, 'apps/mobile/app/screen.js'), 'source-one');
   write(join(root, 'apps/mobile/native-config.json'), JSON.stringify({ name: 'Fitsy', slug: 'fitsy', ios: { bundleIdentifier: 'com.fitsy.mobile' } }));
+  write(join(root, 'apps/mobile/package.json'), JSON.stringify({ name: 'fitsy-mobile', scripts: { start: 'expo start' } }));
   write(join(root, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/expo': { version: '54.0.0', integrity: 'sha512-expo' },
     'node_modules/react-native': { version: '0.81.5' }, 'node_modules/js-only': { version: '1.0.0' } } }));
   git('init', '-q'); git('config', 'user.name', 'Native cache fixture'); git('config', 'user.email', 'fixture@example.test');
@@ -50,6 +51,10 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   executable('xcodebuild', `if(process.argv.includes('-version')) console.log('Xcode fixture 15.4'); else process.exit(91);`);
   executable('xcode-select', "console.log('/Applications/Xcode-fixture.app/Contents/Developer');");
   executable('pod', "if(process.argv.includes('--version')) console.log('1.16.2'); else process.exit(92);");
+  // A fresh checkout generates its iOS project before the cache lookup; the stand-in writes what the attested tree holds.
+  executable('npx', `const fs=require('fs'); const args=process.argv.slice(2);
+    if(args[0]==='expo'&&args.includes('prebuild')){ fs.mkdirSync('ios',{recursive:true}); fs.writeFileSync('ios/Generated.swift','native compile source'); }
+    else process.exit(93);`);
   for (const directory of [root, other]) {
     // Only the external Expo/Xcode boundaries are substitutes. The actual Git,
     // native identity, artifact storage and public build caller execute below.
@@ -111,6 +116,21 @@ test('public build imports across real worktrees after JS-only edits, preserving
   const repeat = f.invoke();
   assert.equal(repeat.status, 0, repeat.stderr);
   assert.match(repeat.stdout, /verified compatible native artifact/);
+});
+
+// A fresh checkout attests the generated tree it made for an import; editing that tree afterwards must not keep the import.
+test('a generated tree edited after a cache import is no longer attested and needs a real build', t => {
+  const f = fixture(t);
+  f.invoke();
+  publishNativeArtifact(f.cache, f.receiptFile);
+  const child = f.invoke();
+  assert.equal(child.status, 0, child.stderr);
+  assert.match(child.stdout, /verified shared native artifact/);
+  write(join(f.other, 'apps/mobile/ios/Generated.swift'), 'edited after import');
+  const edited = f.invoke();
+  assert.equal(edited.status, 1);
+  assert.match(edited.stdout, /"action":"rebuild"/);
+  assert.match(edited.stdout, /generatedFiles\.apps\/mobile\/ios\/Generated\.swift/);
 });
 
 // Worktrees under "Application Support" failed minutes into xcodebuild, where EXConstants' build phase split the path.
