@@ -56,19 +56,18 @@ struct WidgetDish: Codable, Equatable {
         return url.url!
     }
 
-    // "Sweetgreen · 0.4 mi · $14"; the dish price wins over the restaurant's
-    // price level, and either missing part is dropped without a dangling "·".
-    var subtitleSuffix: String? {
-        var parts: [String] = []
-        if let distanceMi, distanceMi.isFinite, distanceMi >= 0 {
-            parts.append(String(format: "%.1f mi", distanceMi))
-        }
-        if let price, price.isFinite, price >= 0 {
-            parts.append("$\(Int(price.rounded()))")
-        } else if let priceLevel, !priceLevel.isEmpty {
-            parts.append(priceLevel)
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    // The line under the dish name reads "Sweetgreen · 0.4 mi · $14"; a missing
+    // distance or price drops its segment, separator included.
+    var distanceText: String? {
+        guard let distanceMi, distanceMi.isFinite, distanceMi >= 0 else { return nil }
+        return String(format: "%.1f mi", distanceMi)
+    }
+
+    // The dish price wins over the restaurant's price level.
+    var priceText: String? {
+        if let price, price.isFinite, price >= 0 { return "$\(Int(price.rounded()))" }
+        if let priceLevel, !priceLevel.isEmpty { return priceLevel }
+        return nil
     }
 
     static func number(_ value: Double) -> String {
