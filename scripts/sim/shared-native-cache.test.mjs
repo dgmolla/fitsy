@@ -175,7 +175,7 @@ test('native, generated configuration, recipe, SDK, toolchain, architecture and 
     ...['sdk', 'sdkBuild', 'xcode', 'developerDirectory', 'cocoapods', 'node', 'architecture', 'configuration', 'metroPort', 'os']
       .map(key => [key, native, reseal(f.profile, { [key]: 'changed' }), f.recipe]),
     ['recipe', native, f.profile, reseal(f.recipe, { compileNative: 'changed' })],
-  ]) assert.equal(importNativeArtifact(f.cache, f.localBuild, n, p, r), null, label);
+  ]) assert.equal(importNativeArtifact(f.cache, f.localBuild, n, p, r, [], () => false, () => {}, true), null, label);
   write(join(f.other, 'apps/mobile/ios/Generated.swift'), 'manual native edit');
   // No marker attests this edited tree, so the import stays refused without importedTree.
   assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);

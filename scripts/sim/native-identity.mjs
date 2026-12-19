@@ -198,8 +198,8 @@ export function nativeBuildDecision({ receipt, native, profile, recipe = null, a
 // Generated iOS files can reflect the most recently prepared profile while an
 // older profile's intact app remains reusable. Accept that difference only
 // when another sealed, intact receipt attests the exact current generated tree.
-// importedTree: the caller's generated tree was produced for this checkout by an earlier import (or just now, from no tree) and is
-// unchanged since, so it stands in for a fresh tree for an imported artifact only.
+// importedTree: the caller's generated tree was produced by this checkout's own prebuild and is unchanged since (its marker still
+// matches), so it stands in for a fresh tree for an imported artifact only.
 export function reusableNativeReceipt(receipts, native, profile, recipe, appIntact, { importedTree = false } = {}) {
   const valid = receipt => !nativeBuildDecision({ receipt, native: receipt.nativeIdentity,
     profile: receipt.profileIdentity, recipe: receipt.recipeIdentity, appIntact: appIntact(receipt) }).rebuild;
