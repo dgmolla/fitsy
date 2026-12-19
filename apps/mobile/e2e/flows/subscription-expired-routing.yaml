@@ -42,9 +42,11 @@ tags: [billing, onboarding, changed-journey, 'fixture:expired-subscription', 'st
 # Signing the same expired account back in must return to the bundled sample
 # on win-back, without a restaurant request or discovery recovery.
 - openLink: com.fitsy.mobile://welcome/signin?returnTo=resubscribe
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - runFlow:
     file: ../helpers/discovery-signin.yaml
     env:

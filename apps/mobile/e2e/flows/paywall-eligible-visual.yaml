@@ -19,9 +19,11 @@ env:
 - tapOn:
     point: "92%,93%"
 - openLink: com.fitsy.mobile://welcome/trial?devTrialVisual=${SCENARIO}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "We want you to try Fitsy for free"
     timeout: 30000

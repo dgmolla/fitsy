@@ -54,9 +54,11 @@ env:
       - tapOn:
           id: map-search-entry
 - openLink: com.fitsy.mobile://search?floatingNavDebug=0
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: discovery-list
@@ -67,9 +69,11 @@ env:
 - assertVisible: PROFILE
 - takeScreenshot: floating-nav-off-search
 - openLink: com.fitsy.mobile://search?floatingNavDebug=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: floating-tab-bar

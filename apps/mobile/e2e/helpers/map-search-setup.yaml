@@ -61,9 +61,11 @@ appId: com.fitsy.mobile
     timeout: 30000
 - assertNotVisible: "Dev Login Failed"
 - openLink: com.fitsy.mobile://search?mapDebug=1&floatingNavDebug=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 # A retained DEV session can meet the native rating-prompt threshold.
 - tapOn:
     text: "^Not Now$"

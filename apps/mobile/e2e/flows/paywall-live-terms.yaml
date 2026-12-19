@@ -31,9 +31,11 @@ tags: [auth, billing, onboarding, changed-journey, 'fixture:unsubscribed-dev', '
 # A direct no-trial entry authenticates before displaying Test Store terms.
 - openLink: com.fitsy.mobile://welcome/payment
 # A fresh simulator can require system confirmation for an app link.
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "Continue with Apple"
     timeout: 15000
@@ -138,9 +140,11 @@ tags: [auth, billing, onboarding, changed-journey, 'fixture:unsubscribed-dev', '
     id: paywall-offer-paid
 - assertNotVisible: "Leave a review"
 - openLink: com.fitsy.mobile://welcome/payment
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: paywall-plan-yearly

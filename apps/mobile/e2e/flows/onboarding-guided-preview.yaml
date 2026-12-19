@@ -30,9 +30,11 @@ env:
 # Pin the paywall access variant (Debug builds only, #967): the flow asserts a
 # decline returns to the preview, which live RevenueCat metadata does not promise.
 - openLink: com.fitsy.mobile://welcome/problem?devPaywallAccess=preview
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: welcome-start
@@ -667,9 +669,11 @@ env:
 # Replaying target setup requires explicit confirmation and preserves the search.
 - openLink: com.fitsy.mobile://welcome/target-setup
 # A fresh simulator can require system confirmation for an app link.
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: target-mode-saved
@@ -704,9 +708,11 @@ env:
 # A legacy preview link must reach the welcome preview, without a paywall loop.
 - openLink: com.fitsy.mobile://search?preview=1
 # A fresh simulator can require system confirmation for an app link.
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 # The welcome preview is map-first; the picks live in the list.
 - runFlow:
     when:
@@ -731,9 +737,11 @@ env:
     commands:
       - waitForAnimationToEnd:
           timeout: 10000
-      - tapOn:
-          text: "^Open$"
-          optional: true
+      - runFlow:
+          when:
+            visible: "^Open$"
+          commands:
+            - tapOn: "^Open$"
       - extendedWaitUntil:
           visible:
             id: preview-guide

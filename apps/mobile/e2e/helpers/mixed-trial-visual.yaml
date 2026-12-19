@@ -25,9 +25,11 @@ appId: com.fitsy.mobile
 - tapOn:
     point: "92%,93%"
 - openLink: com.fitsy.mobile://welcome/trial?devTrialVisual=${SCENARIO}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "We want you to try Fitsy for free"
     timeout: 30000
@@ -130,9 +132,11 @@ appId: com.fitsy.mobile
     id: paywall-plan-${output.trialFixture.longPlan}
 # This explicitly simulated opt-in does not change device permission or preferences.
 - openLink: com.fitsy.mobile://welcome/payment?devTrialVisual=${SCENARIO}&devReminderEnabled=1&devPaywallVariant=B
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - scrollUntilVisible:
     element:
       id: paywall-plan-${output.trialFixture.longPlan}

@@ -40,9 +40,11 @@ env:
     visible: "Search restaurants or dishes"
     timeout: 30000
 - openLink: com.fitsy.mobile://profile
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: profile-edit-goal
@@ -62,9 +64,11 @@ env:
 # empty-state route). It must land on Discovery, where the map explains the empty
 # state, and never on the setup steps (#1006).
 - openLink: com.fitsy.mobile://widget
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "Search restaurants or dishes"
     timeout: 15000
@@ -74,7 +78,9 @@ env:
 - takeScreenshot: widget-tap-discovery
 # The locked state keeps its upgrade hand-off through the widget screen.
 - openLink: com.fitsy.mobile://widget?upgrade=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - waitForAnimationToEnd

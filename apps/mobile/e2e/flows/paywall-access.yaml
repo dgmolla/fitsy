@@ -41,9 +41,11 @@ env:
     point: "92%,93%"
 # A restaurant deep link cannot expose even its sample before sign-in.
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: signup-apple
@@ -60,9 +62,11 @@ env:
     timeout: 15000
 # Direct checkout and win-back links also keep plans behind sign-in.
 - openLink: com.fitsy.mobile://welcome/payment
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: signup-apple
@@ -72,9 +76,11 @@ env:
 - tapOn:
     id: welcome-back
 - openLink: com.fitsy.mobile://welcome/resubscribe
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: signup-google
@@ -89,9 +95,11 @@ env:
     timeout: 15000
 # A real free account can inspect its bounded sample; a plan is still required.
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - runFlow:
     file: ../helpers/discovery-signin.yaml
     env:

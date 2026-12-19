@@ -32,9 +32,11 @@ env:
 # Reset only this controlled DEV account's bookmarks through the Saved screen.
 # Each removal must change the visible meal count, and the bounded setup must finish empty.
 - openLink: com.fitsy.mobile://saved
-- tapOn:
-    text: '^Open$'
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: saved-content
@@ -60,9 +62,11 @@ env:
                 timeout: 15000
 - assertVisible: 'Save meals for later'
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id + '?selectedItemId=' + output.meal.id + '&saveSelected=1'}
-- tapOn:
-    text: '^Open$'
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: menu-search
@@ -72,9 +76,11 @@ env:
 - assertNotVisible: '.*dish name hidden, view plans to find this meal.*'
 - takeScreenshot: unlocked-macro-menu
 - openLink: com.fitsy.mobile://saved
-- tapOn:
-    text: '^Open$'
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: ${'saved-restaurant-' + output.seed.id}

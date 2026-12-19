@@ -26,9 +26,11 @@ env:
 - tapOn:
     point: "92%,93%"
 - openLink: com.fitsy.mobile://welcome/location-permission
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - runFlow:
     file: ../helpers/discovery-signin.yaml
     env:
@@ -47,9 +49,11 @@ env:
 # direct payment link asks for an account first. After that sign-in it still
 # enforces entitlement and opens the ordinary free-account paywall.
 - openLink: com.fitsy.mobile://welcome/payment
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: signup-dev
@@ -95,9 +99,11 @@ env:
 - waitForAnimationToEnd:
     timeout: 10000
 - openLink: com.fitsy.mobile://welcome/preview
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "Continue with Apple"
     timeout: 15000
@@ -161,9 +167,11 @@ env:
     id: paywall-logo
 # A direct preview link after the locked choice cannot reuse the old entry.
 - openLink: com.fitsy.mobile://welcome/preview
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "Continue with Apple"
     timeout: 15000
@@ -181,9 +189,11 @@ env:
     id: paywall-logo
 - assertNotVisible: "Continue with Apple"
 - openLink: com.fitsy.mobile://welcome/location-permission
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 # Account-owned goals are hidden while signed out. Restore authentication
 # before entering the goal-dependent nutrition context screen.
 - runFlow:
@@ -191,9 +201,11 @@ env:
     env:
       DESTINATION: "^location-(use-current|continue-area)$"
 - openLink: com.fitsy.mobile://welcome/goal
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: goal-lose_fat
@@ -232,9 +244,11 @@ env:
       id: tried-meal_prep
     timeout: 15000
 - openLink: com.fitsy.mobile://welcome/how-it-works
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: nutrition-source-published
@@ -260,9 +274,11 @@ env:
 - tapOn:
     id: welcome-continue
 - openLink: com.fitsy.mobile://welcome/preview
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - tapOn:
     id: coachmark-skip
     optional: true

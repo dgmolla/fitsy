@@ -54,9 +54,11 @@ env:
             id: welcome-start
           timeout: 30000
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - runFlow:
     file: ../helpers/discovery-signin.yaml
     env:

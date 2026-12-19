@@ -53,9 +53,11 @@ env:
     visible: "Search restaurants or dishes"
     timeout: 30000
 - openLink: ${'com.fitsy.mobile://restaurant/' + output.seed.id}
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "Seed Bowl Co #01"
     timeout: 20000
@@ -79,9 +81,11 @@ env:
     visible: "Remove bookmark"
     timeout: 15000
 - openLink: com.fitsy.mobile://saved
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: ".*Grilled Chicken Bowl.*"
     timeout: 20000
@@ -90,9 +94,11 @@ env:
 - takeScreenshot: saved-meal
 - launchApp
 - openLink: com.fitsy.mobile://saved
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: ".*Grilled Chicken Bowl.*"
     timeout: 20000

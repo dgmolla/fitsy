@@ -58,9 +58,11 @@ env:
     timeout: 30000
 - assertNotVisible: "Dev Login Failed"
 - openLink: com.fitsy.mobile://search?shuffleDebug=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - tapOn:
     id: discovery-location
 - scrollUntilVisible:

@@ -32,9 +32,11 @@ env:
     longitude: -74.0060
 - openLink: com.fitsy.mobile://welcome/location-permission
 # A fresh simulator can require system confirmation for an app link.
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - runFlow:
     file: ../helpers/discovery-signin.yaml
     env:
@@ -119,9 +121,11 @@ env:
     id: waitlist-join
 - openLink: com.fitsy.mobile://welcome/location-permission
 # A fresh simulator can require system confirmation for an app link.
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: location-continue-area

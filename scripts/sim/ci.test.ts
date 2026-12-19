@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
@@ -180,13 +180,37 @@ test('an empty widget tap lands on Discovery and never on the setup steps, while
   const [, commands] = loadAll(readFileSync(resolve(__dirname, '../../apps/mobile/e2e/flows/widget-setup.yaml'), 'utf8')) as [unknown, Record<string, unknown>[]];
   const open = commands.findIndex(step => step.openLink === 'com.fitsy.mobile://widget');
   expect(open).toBeGreaterThan(-1);
-  expect(commands[open + 1]).toEqual({ tapOn: { text: '^Open$', optional: true } });
+  expect(commands[open + 1]).toEqual({ runFlow: { when: { visible: '^Open$' }, commands: [{ tapOn: '^Open$' }] } });
   expect(commands[open + 2]).toEqual({ extendedWaitUntil: { visible: 'Search restaurants or dishes', timeout: 15000 } });
   expect(commands[open + 3]).toEqual({ assertNotVisible: { id: 'widget-step-1' } });
   expect(commands[open + 4]).toEqual({ assertNotVisible: 'Your next meal, at a glance.' });
   expect(commands.some(step => step.openLink === 'com.fitsy.mobile://widget?upgrade=1')).toBe(true);
   // The old setup-screen assertions must be gone: nothing on this journey expects the steps to show.
   expect(JSON.stringify(commands)).not.toContain('widget-search');
+});
+
+test('every Open dialog tap is guarded by a visibility check, so an absent dialog costs no wait', () => {
+  const e2e = resolve(__dirname, '../../apps/mobile/e2e');
+  const files = ['flows', 'helpers'].flatMap(dir => readdirSync(join(e2e, dir)).filter(name => name.endsWith('.yaml')).map(name => join(e2e, dir, name)));
+  type Step = { tapOn?: unknown; runFlow?: { when?: { visible?: unknown }; commands?: Step[] } };
+  const unguarded: string[] = [];
+  let guarded = 0;
+  const walk = (steps: Step[], file: string, inGuard: boolean) => {
+    for (const step of steps) {
+      const tap = typeof step.tapOn === 'string' ? step.tapOn : (step.tapOn as { text?: unknown } | undefined)?.text;
+      if (tap === '^Open$') {
+        if (inGuard) guarded++;
+        else unguarded.push(file);
+      }
+      const guard = step.runFlow?.when?.visible === '^Open$';
+      if (step.runFlow?.commands) walk(step.runFlow.commands, file, inGuard || guard);
+    }
+  };
+  for (const file of files) {
+    for (const doc of loadAll(readFileSync(file, 'utf8')) as Step[][]) if (Array.isArray(doc)) walk(doc, file, false);
+  }
+  expect(unguarded).toEqual([]);
+  expect(guarded).toBeGreaterThan(0);
 });
 
 test.each([false, true].flatMap(available => ['0', '1'].map(enabled => ({ available, enabled }))))(

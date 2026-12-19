@@ -28,9 +28,11 @@ tags: [auth, changed-journey]
 # The documented review deep link remains available, but rejects ordinary
 # accounts before their password is submitted to the API.
 - openLink: "fitsy://auth/reviewer"
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible: "App Review access"
     timeout: 10000

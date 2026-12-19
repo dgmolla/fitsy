@@ -263,9 +263,11 @@ env:
 - assertVisible: ${String(output.assistedCalories)}
 # Exercise the standalone daily target editor using the goal/profile prepared above.
 - openLink: com.fitsy.mobile://macro-setup?fromOnboarding=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: macro-setup-save
@@ -281,9 +283,11 @@ env:
     id: macro-setup-save
 - assertVisible: "Where we get.*the numbers.*"
 - openLink: com.fitsy.mobile://macro-setup?fromOnboarding=1
-- tapOn:
-    text: "^Open$"
-    optional: true
+- runFlow:
+    when:
+      visible: "^Open$"
+    commands:
+      - tapOn: "^Open$"
 - extendedWaitUntil:
     visible:
       id: macro-setup-skip
