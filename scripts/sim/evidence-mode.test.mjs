@@ -19,15 +19,15 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args.length !== 6 || args[0] !== 'simctl' || args[1] !== 'io' || args[2] !== 'owned-device' ||
     args[3] !== 'recordVideo' || !/^--codec=(h264|hevc)$/.test(args[4])) process.exit(117);
-fs.writeFileSync(args[5], 'recording');
 process.on('SIGINT', () => { fs.appendFileSync(args[5], '-finalized'); process.exit(0); });
+fs.writeFileSync(args[5], 'recording');
 setInterval(() => {}, 1000);
 `);
   chmodSync(recorder, 0o755);
   try {
     const recorded = await runSelectedRecordedFlow({ recordVideo: true }, {
       recorderCommand: recorder, udid: 'owned-device', video, recorderLog: join(dir, 'recorder.log'),
-      maestroCommand: process.execPath, maestroArgs: ['-e', 'process.exit(0)'],
+      maestroCommand: process.execPath, maestroArgs: ['-e', `const fs = require('node:fs'); while (!fs.existsSync(${JSON.stringify(video)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);`],
       cwd: dir, env: process.env, dir, timeline: join(dir, 'timeline.jsonl'), flow: '', diagnostic: () => {},
     });
     assert.equal(recorded.result.code, 0);
