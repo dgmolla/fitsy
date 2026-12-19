@@ -64,7 +64,7 @@ test('menu startup retries only observations and authenticates once before readi
     },
   });
   expect(commands.filter(step => step.retry)).toHaveLength(1);
-  expect(commands.filter(step => step.runFlow)).toEqual([{
+  expect(commands.filter(step => step.runFlow && !(step.runFlow as { when?: unknown }).when)).toEqual([{
     runFlow: { file: '../helpers/discovery-signin.yaml', env: { DESTINATION: 'menu-search' } },
   }]);
   const [, signIn] = loadAll(readFileSync(resolve(__dirname, '../../apps/mobile/e2e/helpers/discovery-signin.yaml'), 'utf8')) as [unknown, Record<string, unknown>[]];
@@ -198,11 +198,12 @@ test('every Open dialog tap is guarded by a visibility check, so an absent dialo
   const walk = (steps: Step[], file: string, inGuard: boolean) => {
     for (const step of steps) {
       const tap = typeof step.tapOn === 'string' ? step.tapOn : (step.tapOn as { text?: unknown } | undefined)?.text;
-      if (tap === '^Open$') {
+      if (typeof tap === 'string' && /^\^?Open\$?$/.test(tap)) {
         if (inGuard) guarded++;
         else unguarded.push(file);
       }
-      const guard = step.runFlow?.when?.visible === '^Open$';
+      const visible = step.runFlow?.when?.visible;
+      const guard = typeof visible === 'string' && /^\^?Open\$?$/.test(visible);
       if (step.runFlow?.commands) walk(step.runFlow.commands, file, inGuard || guard);
     }
   };
