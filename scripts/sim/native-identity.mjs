@@ -12,8 +12,9 @@ const stable = value => JSON.stringify(value, (_, item) => item && !Array.isArra
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 export const identityHash = value => sha(stable(value));
 export const sealReceipt = ({ receiptHash, ...receipt }) => ({ ...receipt, receiptHash: identityHash(receipt) });
-const nativeFile = path => /^(apps\/mobile\/ios\/|patches\/)/.test(path) ||
-  /^apps\/mobile\/(?:(?:expo|react-native)\.config\.[cm]?[jt]s|plugins\/)/.test(path);
+// Markdown never reaches the native compile, so a README under a native folder keeps the key.
+const nativeFile = path => !/\.md$/i.test(path) && (/^(apps\/mobile\/ios\/|patches\/)/.test(path) ||
+  /^apps\/mobile\/(?:(?:expo|react-native)\.config\.[cm]?[jt]s|plugins\/)/.test(path));
 // execFileSync's own message is only "Command failed: <cmd>"; the child's exit code, signal and
 // output tails are what diagnose a runner-only failure (#1135), so carry them in the error.
 export const command = (cmd, args, cwd, env) => {
@@ -197,18 +198,20 @@ export function nativeBuildDecision({ receipt, native, profile, recipe = null, a
 // Generated iOS files can reflect the most recently prepared profile while an
 // older profile's intact app remains reusable. Accept that difference only
 // when another sealed, intact receipt attests the exact current generated tree.
-export function reusableNativeReceipt(receipts, native, profile, recipe, appIntact) {
+// importedTree: the caller's generated tree was produced by this checkout's own prebuild and is unchanged since (its marker still
+// matches), so it stands in for a fresh tree for an imported artifact only.
+export function reusableNativeReceipt(receipts, native, profile, recipe, appIntact, { importedTree = false } = {}) {
   const valid = receipt => !nativeBuildDecision({ receipt, native: receipt.nativeIdentity,
     profile: receipt.profileIdentity, recipe: receipt.recipeIdentity, appIntact: appIntact(receipt) }).rebuild;
   const currentTreeAttested = receipts.some(receipt => receipt?.nativeIdentity?.hash === native.hash && valid(receipt));
   for (const receipt of receipts) {
     if (!receipt?.nativeIdentity?.inputs) continue;
     let decision = nativeBuildDecision({ receipt, native, profile, recipe, appIntact: appIntact(receipt) });
-    // A fresh managed worktree has no generated iOS project. Only a verified
-    // cache import may supply that original generated tree; a present, edited
-    // tree still needs an intact attestation or a real rebuild.
+    // A fresh checkout's generated iOS project differs from the artifact's only by checkout path, so an import may stand in for it
+    // when the caller attests that tree (importedTree) or no tree is present. A present, edited tree still needs an intact
+    // attestation or a real rebuild.
     const importedIntoFreshTree = receipt.sharedNativeArtifact &&
-      Object.keys(native.inputs.generatedFiles || {}).length === 0;
+      (importedTree || Object.keys(native.inputs.generatedFiles || {}).length === 0);
     if (decision.rebuild && (currentTreeAttested || importedIntoFreshTree) &&
         nativeSourceIdentityHash(receipt.nativeIdentity) === nativeSourceIdentityHash(native)) {
       const inputs = { ...native.inputs, generatedFiles: receipt.nativeIdentity.inputs.generatedFiles };

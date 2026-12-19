@@ -16,7 +16,7 @@ const runCase = (body: string) => JSON.parse(execFileSync(process.execPath, ['--
    const root=process.env.FITSY_FIXTURE_ROOT;
    const fixture=()=>JSON.parse(readFileSync(root+'/fixture.json'));
    const execute=(cmd,args)=>{
-     if(cmd==='git') return 'apps/mobile/app.config.ts\\0apps/mobile/eas.json\\0apps/mobile/lib/screen.tsx\\0apps/mobile/lib/screen.test.tsx\\0apps/mobile/ios/Native.swift\\0apps/mobile/android/Native.kt\\0';
+     if(cmd==='git') return 'apps/mobile/app.config.ts\\0apps/mobile/eas.json\\0apps/mobile/lib/screen.tsx\\0apps/mobile/lib/screen.test.tsx\\0apps/mobile/ios/Native.swift\\0apps/mobile/android/Native.kt\\0apps/mobile/plugins/widget/README.md\\0apps/mobile/plugins/widget/Widget.swift\\0';
      if(args.includes('introspect')) return JSON.stringify(fixture().expo);
      if(args.includes('resolve')) return JSON.stringify(fixture().expoGraph);
      if(args.includes('react-native-config')) return JSON.stringify(fixture().rnGraph);
@@ -223,6 +223,26 @@ test('editing an Expo plugin native sound resource requires a rebuild with its p
     process.stdout.write(JSON.stringify(nativeBuildDecision({receipt,native:nativeIdentity(root,{},execute),profile,appIntact:true})));`);
   expect(result.rebuild).toBe(true);
   expect(result.reasons.join(' ')).toContain('apps/mobile/assets/alert.wav');
+});
+
+test('a docs-only README under a native plugin folder keeps the native key, while a plugin source edit still rebuilds', () => {
+  mkdirSync(join(fixtureRoot, 'apps/mobile/plugins/widget'), { recursive: true });
+  writeFileSync(join(fixtureRoot, 'apps/mobile/plugins/widget/README.md'), 'first docs');
+  writeFileSync(join(fixtureRoot, 'apps/mobile/plugins/widget/Widget.swift'), 'first native');
+  const result = runCase(`
+    const native=nativeIdentity(root,{},execute);
+    const profile=profileIdentity({configuration:'Debug',storeMode:'test-store',buildMode:'owned-metro-test-store'}, {os:'iOS 26.0'}, {}, execute);
+    const receipt=sealReceipt({nativeIdentity:native,profileIdentity:profile});
+    writeFileSync(root+'/apps/mobile/plugins/widget/README.md','second docs');
+    const afterDocs=nativeIdentity(root,{},execute);
+    writeFileSync(root+'/apps/mobile/plugins/widget/Widget.swift','second native');
+    const afterNative=nativeIdentity(root,{},execute);
+    process.stdout.write(JSON.stringify({sameKey:afterDocs.hash===native.hash,
+      docsRebuild:nativeBuildDecision({receipt,native:afterDocs,profile,appIntact:true}).rebuild,
+      nativeReasons:nativeBuildDecision({receipt,native:afterNative,profile,appIntact:true}).reasons}));`);
+  expect(result.sameKey).toBe(true);
+  expect(result.docsRebuild).toBe(false);
+  expect(result.nativeReasons.join(' ')).toContain('apps/mobile/plugins/widget/Widget.swift');
 });
 
 test('a source edit during preparation or compilation cannot be certified by the completed receipt', () => {

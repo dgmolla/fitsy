@@ -178,7 +178,8 @@ export function importedArtifactIntact(receipt, buildDir) {
     return identityHash(local) === identityHash(original);
   } catch { return false; }
 }
-export function importNativeArtifact(cache, buildDir, native, profile, recipe, receipts = [], intact = () => false, beforeCopy = () => {}) {
+export function importNativeArtifact(cache, buildDir, native, profile, recipe, receipts = [], intact = () => false, beforeCopy = () => {},
+  importedTree = false) {
   const key = nativeArtifactKey(native, profile, recipe);
   if (!cache || !key || !existsSync(cache) || !regularDirectory(cache) || !existsSync(join(cache, key))) return null;
   const parent = join(cache, key);
@@ -189,7 +190,7 @@ export function importNativeArtifact(cache, buildDir, native, profile, recipe, r
     const imported = sealReceipt({ ...found.receipt, sharedNativeArtifact: { key, artifact,
       originalReceiptHash: found.manifest.originalReceiptHash, directory: `shared-native/${key}/${artifact}` } });
     const selected = reusableNativeReceipt([...receipts, imported], native, profile, recipe,
-      receipt => receipt === imported || intact(receipt));
+      receipt => receipt === imported || intact(receipt), { importedTree });
     if (selected !== imported) continue;
     const localParent = join(buildDir, 'shared-native', key), destination = join(localParent, artifact);
     const verify = (directory, mutableStage) => Boolean(readEntry(directory, key, artifact, mutableStage));

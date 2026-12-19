@@ -39,6 +39,7 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   write(join(root, '.gitignore'), 'node_modules/\n.evidence/\napps/mobile/ios/\n');
   write(join(root, 'apps/mobile/app/screen.js'), 'source-one');
   write(join(root, 'apps/mobile/native-config.json'), JSON.stringify({ name: 'Fitsy', slug: 'fitsy', ios: { bundleIdentifier: 'com.fitsy.mobile' } }));
+  write(join(root, 'apps/mobile/package.json'), JSON.stringify({ name: 'fitsy-mobile', scripts: { start: 'expo start' } }));
   write(join(root, 'package-lock.json'), JSON.stringify({ packages: { 'node_modules/expo': { version: '54.0.0', integrity: 'sha512-expo' },
     'node_modules/react-native': { version: '0.81.5' }, 'node_modules/js-only': { version: '1.0.0' } } }));
   git('init', '-q'); git('config', 'user.name', 'Native cache fixture'); git('config', 'user.email', 'fixture@example.test');
@@ -50,11 +51,20 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   executable('xcodebuild', `if(process.argv.includes('-version')) console.log('Xcode fixture 15.4'); else process.exit(91);`);
   executable('xcode-select', "console.log('/Applications/Xcode-fixture.app/Contents/Developer');");
   executable('pod', "if(process.argv.includes('--version')) console.log('1.16.2'); else process.exit(92);");
+  // Prebuild writes the generated project with its checkout path inside project.pbxproj, as Expo does, so each checkout's tree differs.
+  executable('npx', `const fs=require('fs'); const args=process.argv.slice(2);
+    if(args[0]==='expo'&&args.includes('prebuild')){
+      fs.mkdirSync('ios/Fitsy.xcodeproj',{recursive:true});
+      fs.writeFileSync('ios/Generated.swift','native compile source');
+      fs.writeFileSync('ios/Fitsy.xcodeproj/project.pbxproj','checkout '+process.cwd());
+    } else process.exit(93);`);
   for (const directory of [root, other]) {
     // Only the external Expo/Xcode boundaries are substitutes. The actual Git,
     // native identity, artifact storage and public build caller execute below.
+    // Introspection reads the generated project it finds, as `expo config --type introspect` does, so it changes after prebuild.
     write(join(directory, 'node_modules/expo/bin/cli'), `const fs=require('fs');
-      if(process.argv.includes('config')) console.log(fs.readFileSync('native-config.json','utf8'));
+      if(process.argv.includes('config')) console.log(JSON.stringify({...JSON.parse(fs.readFileSync('native-config.json','utf8')),
+        ios:{...JSON.parse(fs.readFileSync('native-config.json','utf8')).ios, projectGenerated: fs.existsSync('ios')}}));
       else { if(process.env.FITSY_METRO_FIXTURE_LOADED) fs.writeFileSync(process.env.FITSY_METRO_FIXTURE_LOADED,
         JSON.stringify({pid:process.pid,source:fs.readFileSync('app/screen.js','utf8')}));
         console.log('fixture Metro started'); setInterval(()=>{},1000); }`);
@@ -64,8 +74,9 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   const env = { ...cleanEnv, ...publicEnv, PATH: `${bin}:${process.env.PATH}`, NODE_ENV: 'development' };
   const execute = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8' }).trim();
   const profile = profileIdentity(buildProfile(true, env), { os }, env, execute), recipe = recipeIdentity();
-  // The original builder attested a generated project absent in a fresh worktree.
+  // The publishing checkout has its generated project, which the fresh checkout must generate again with its own path.
   write(join(root, 'apps/mobile/ios/Generated.swift'), 'native compile source');
+  write(join(root, 'apps/mobile/ios/Fitsy.xcodeproj/project.pbxproj'), `checkout ${join(root, 'apps/mobile')}`);
   const native = nativeIdentity(root, env, execute), buildDir = join(root, '.evidence/product-build');
   const app = join(buildDir, 'Build/Products/Debug-iphonesimulator/Fitsy.app');
   write(join(app, 'main.jsbundle'), 'original embedded bundle');
@@ -78,10 +89,20 @@ function fixture(t, { otherCheckout = 'second' } = {}) {
   const receiptFile = join(buildDir, 'receipt.json');
   write(receiptFile, JSON.stringify(receipt, null, 2) + '\n');
   const cache = sharedNativeCacheDirectory(root, env), localBuild = join(other, '.evidence/product-build');
-  const currentNative = () => nativeIdentity(other, env, execute);
+  // The fresh checkout's identity once it has generated its project, as a build's lookup takes it.
+  const currentNative = () => {
+    if (!existsSync(join(other, 'apps/mobile/ios/Fitsy.xcodeproj/project.pbxproj'))) {
+      write(join(other, 'apps/mobile/ios/Generated.swift'), 'native compile source');
+      write(join(other, 'apps/mobile/ios/Fitsy.xcodeproj/project.pbxproj'), `checkout ${join(other, 'apps/mobile')}`);
+    }
+    return nativeIdentity(other, env, execute);
+  };
+  // A build from a fresh checkout imports with the tree it generated and attested, which is what importedTree states.
+  const importFromFresh = (cache, buildDir) => importNativeArtifact(cache, buildDir, currentNative(), profile, recipe, [], () => false,
+    () => {}, true);
   const invoke = (extra = {}, flags = []) => spawnSync(process.execPath, [cli, 'build', udid, '--test-store', ...flags],
     { cwd: other, encoding: 'utf8', timeout: 15_000, env: { ...env, FITSY_PRODUCT_ROOT: other, ...extra } });
-  return { temp, root, other, bin, env, native, profile, recipe, receipt, receiptFile, cache, localBuild, currentNative, invoke };
+  return { temp, root, other, bin, env, native, profile, recipe, receipt, receiptFile, cache, localBuild, currentNative, importFromFresh, invoke };
 }
 
 test('public build imports across real worktrees after JS-only edits, preserving original provenance', t => {
@@ -113,6 +134,21 @@ test('public build imports across real worktrees after JS-only edits, preserving
   assert.match(repeat.stdout, /verified compatible native artifact/);
 });
 
+// A fresh checkout attests the generated tree it made for an import; editing that tree afterwards must not keep the import.
+test('a generated tree edited after a cache import is no longer attested and needs a real build', t => {
+  const f = fixture(t);
+  f.invoke();
+  publishNativeArtifact(f.cache, f.receiptFile);
+  const child = f.invoke();
+  assert.equal(child.status, 0, child.stderr);
+  assert.match(child.stdout, /verified shared native artifact/);
+  write(join(f.other, 'apps/mobile/ios/Generated.swift'), 'edited after import');
+  const edited = f.invoke();
+  assert.equal(edited.status, 1);
+  assert.match(edited.stdout, /"action":"rebuild"/);
+  assert.match(edited.stdout, /generatedFiles\.apps\/mobile\/ios\/Generated\.swift/);
+});
+
 // Worktrees under "Application Support" failed minutes into xcodebuild, where EXConstants' build phase split the path.
 test('a compile from a checkout path with a space stops before claiming the simulator, while shared imports still work there', t => {
   const f = fixture(t, { otherCheckout: 'Application Support/second' });
@@ -139,8 +175,9 @@ test('native, generated configuration, recipe, SDK, toolchain, architecture and 
     ...['sdk', 'sdkBuild', 'xcode', 'developerDirectory', 'cocoapods', 'node', 'architecture', 'configuration', 'metroPort', 'os']
       .map(key => [key, native, reseal(f.profile, { [key]: 'changed' }), f.recipe]),
     ['recipe', native, f.profile, reseal(f.recipe, { compileNative: 'changed' })],
-  ]) assert.equal(importNativeArtifact(f.cache, f.localBuild, n, p, r), null, label);
+  ]) assert.equal(importNativeArtifact(f.cache, f.localBuild, n, p, r, [], () => false, () => {}, true), null, label);
   write(join(f.other, 'apps/mobile/ios/Generated.swift'), 'manual native edit');
+  // No marker attests this edited tree, so the import stays refused without importedTree.
   assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
   const drift = f.invoke();
   assert.equal(drift.status, 1);
@@ -184,7 +221,7 @@ test('unreadable optional cache storage falls back to the guarded real-build pat
 test('cache import admission fails before copying when capacity is unavailable', t => {
   const f = fixture(t); publishNativeArtifact(f.cache, f.receiptFile);
   assert.throws(() => importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe, [], () => false,
-    () => { throw new Error('Native cache import needs disk capacity'); }), /disk capacity/);
+    () => { throw new Error('Native cache import needs disk capacity'); }, true), /disk capacity/);
   assert.equal(existsSync(f.localBuild), false);
 });
 
@@ -204,7 +241,7 @@ for (const target of ['Fitsy.app/Fitsy', 'original-receipt.json', 'manifest.json
     const f = fixture(t), published = publishNativeArtifact(f.cache, f.receiptFile);
     const directory = join(f.cache, published.key, published.artifact), file = join(directory, target);
     chmodSync(file, 0o600); writeFileSync(file, 'tampered');
-    assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
+    assert.equal(f.importFromFresh(f.cache, f.localBuild), null);
     assert.throws(() => publishNativeArtifact(f.cache, f.receiptFile), /corrupt/);
     assert.equal(readFileSync(file, 'utf8'), 'tampered');
   });
@@ -214,16 +251,16 @@ test('executable flags and read-only permissions are verified alongside app byte
   const f = fixture(t), published = publishNativeArtifact(f.cache, f.receiptFile);
   const executable = join(f.cache, published.key, published.artifact, 'Fitsy.app/Fitsy');
   chmodSync(executable, 0o400);
-  assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
+  assert.equal(f.importFromFresh(f.cache, f.localBuild), null);
   chmodSync(executable, 0o500);
-  assert.ok(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe));
+  assert.ok(f.importFromFresh(f.cache, f.localBuild));
   chmodSync(executable, 0o700);
-  assert.equal(importNativeArtifact(f.cache, join(f.temp, 'third-build'), f.currentNative(), f.profile, f.recipe), null);
+  assert.equal(f.importFromFresh(f.cache, join(f.temp, 'third-build')), null);
 });
 
 test('imported app tampering and original receipt replacement cannot pass local reuse', t => {
   const f = fixture(t); publishNativeArtifact(f.cache, f.receiptFile);
-  const imported = importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe);
+  const imported = f.importFromFresh(f.cache, f.localBuild);
   assert.equal(importedArtifactIntact(imported, f.localBuild), true);
   assert.equal(importedArtifactIntact(sealReceipt({ ...imported, jsHash: 'relabeled current source' }), f.localBuild), false);
   const localReceipt = join(f.localBuild, 'receipt.json');
@@ -232,18 +269,18 @@ test('imported app tampering and original receipt replacement cannot pass local 
   const original = join(dirname(imported.app), 'original-receipt.json');
   chmodSync(original, 0o600); writeFileSync(original, '{}');
   assert.equal(importedArtifactIntact(imported, f.localBuild), false);
-  assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
+  assert.equal(f.importFromFresh(f.cache, f.localBuild), null);
 });
 
 test('linked cache roots and metadata cannot redirect cache reads or writes', t => {
   const f = fixture(t), published = publishNativeArtifact(f.cache, f.receiptFile), link = join(f.temp, 'linked-cache');
   symlinkSync(f.cache, link);
-  assert.equal(importNativeArtifact(link, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
+  assert.equal(f.importFromFresh(link, f.localBuild), null);
   assert.throws(() => publishNativeArtifact(link, f.receiptFile), /regular directory/);
   const directory = join(f.cache, published.key, published.artifact);
   chmodSync(directory, 0o700); rmSync(join(directory, 'original-receipt.json'));
   symlinkSync(f.receiptFile, join(directory, 'original-receipt.json'));
-  assert.equal(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe), null);
+  assert.equal(f.importFromFresh(f.cache, f.localBuild), null);
 });
 
 test('simultaneous publishers install one complete artifact without changing original receipts', async t => {
@@ -260,7 +297,7 @@ test('simultaneous publishers install one complete artifact without changing ori
   for (const result of results) assert.equal(result.status, 'fulfilled', result.reason?.message);
   const key = nativeArtifactKey(f.native, f.profile, f.recipe);
   assert.equal(readdirSync(join(f.cache, key)).length, 1);
-  assert.ok(importNativeArtifact(f.cache, f.localBuild, f.currentNative(), f.profile, f.recipe));
+  assert.ok(f.importFromFresh(f.cache, f.localBuild));
 });
 
 test('Metro starts only inside a simulator session, reuses only healthy owned matching inputs and restarts for changed source without relabeling the binary', t => {

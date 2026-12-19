@@ -2,7 +2,8 @@
 
 The simulator CLI uses a verified compatible `.app` by default.
 Run `node --env-file=apps/mobile/.env.development.local scripts/sim/product-flow.mjs build <UDID> [--test-store]` before product flows.
-`build` prints `action: reuse` and performs no prebuild, Pod install or Xcode compile when the receipt is compatible.
+`build` prints `action: reuse` and performs no Pod install or Xcode compile when the receipt is compatible.
+With the shared cache enabled and no generated iOS project, it runs prebuild first, so the lookup uses the identity the cache was keyed on.
 It checks local receipts first, then the optional shared immutable cache before requesting a native build.
 `run` installs that verified artifact and starts a fresh owned Metro process for a Debug Test Store binary.
 Every command uses an explicit booted simulator UDID and the existing simulator ownership claim.
@@ -33,8 +34,10 @@ Cache access is an optimization; compatible local receipts and real native build
 Release artifacts retain their existing embedded JavaScript checks and do not enter this Metro cache.
 
 The compatibility key covers resolved native configuration, native and codegen/config-plugin package versions and lockfile integrity, local native/plugin resources, build recipe, profile, Metro route/port, Xcode, selected developer directory, CocoaPods, Node, simulator SDK/version/build, OS, architecture and native build environment.
-Runtime JavaScript, JavaScript-only dependency edits and simulator UDIDs do not change that key.
-A fresh managed worktree may reuse the original generated iOS tree attested by the artifact; an existing changed generated tree still requires an intact matching attestation or a real rebuild.
+Runtime JavaScript, JavaScript-only dependency edits, markdown files under native folders and simulator UDIDs do not change that key.
+A fresh checkout generates its iOS project before the shared lookup and records that tree's hash in `.evidence/product-build/imported-generated-tree.json`.
+An artifact imported against that recorded tree may stand in for its own generated tree, which differs from the publisher's only by checkout path and generated build state.
+A later edit to the recorded tree changes its hash, so it needs a real build; an existing changed generated tree without that record still requires an intact matching attestation or a real rebuild.
 
 Each append-only artifact stores an independently copied `.app`, the exact original sealed receipt bytes, and a manifest binding their SHA-256 hashes and executable flags.
 Imports copy all three into `.evidence/product-build/shared-native/` and write a separate sealed activation receipt; they never rewrite the original receipt's source or build time.
@@ -51,7 +54,8 @@ The scripts workspace includes the same suite through its Node test bridge, so t
 
 A native compile needs a checkout path without whitespace.
 The EXConstants and EXUpdates pods run their Xcode build phases as `bash -l -c "$PODS_TARGET_SRCROOT/..."`, which splits such a path, and React Native's pod helper runs an unquoted `find`.
-`build` therefore stops before claiming the simulator or preparing the native project when it would compile from such a checkout.
+`build` therefore stops before claiming the simulator or compiling when it would compile from such a checkout.
+It still generates the iOS project for the shared lookup and imports a shared artifact there.
 Reusing a local receipt or importing a shared artifact still works there.
 To compile, commit the change and run `git worktree add --detach ~/fitsy-build-tmp/<name> HEAD`.
 In that checkout, run `bash scripts/worktree-setup.sh`, copy the `.env*` files the build command loads, and run the same `build` command.
