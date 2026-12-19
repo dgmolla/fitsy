@@ -35,7 +35,7 @@ type Step = {
   extendedWaitUntil?: { visible: { id: string; enabled?: boolean }; timeout: number };
   assertVisible?: { id: string };
   assertNotVisible?: string | { id: string };
-  runFlow?: { file?: string; env?: { DESTINATION?: string }; when?: { visible: { id: string } }; commands?: Step[] };
+  runFlow?: { file?: string; env?: { DESTINATION?: string }; when?: { visible: { id: string } | string }; commands?: Step[] };
 };
 const [, commands] = loadAll(readFileSync(resolve(__dirname, '../e2e/flows/onboarding-returning-preview.yaml'), 'utf8')) as [unknown, Step[]];
 const [, signinCommands] = loadAll(readFileSync(resolve(__dirname, '../e2e/helpers/discovery-signin.yaml'), 'utf8')) as [unknown, Step[]];
@@ -120,7 +120,9 @@ test.each([
         await pendingGoalTap();
         pendingGoalTap = undefined;
       }
-      if (step.runFlow?.when && screen.queryByTestId(step.runFlow.when.visible.id)) await replay(step.runFlow.commands!);
+      // Text guards (the system Open dialog) are not app screens, so only testID guards replay.
+      const guardedId = typeof step.runFlow?.when?.visible === 'object' ? step.runFlow.when.visible.id : undefined;
+      if (guardedId && screen.queryByTestId(guardedId)) await replay(step.runFlow!.commands!);
       const link = step.openLink;
       if (link) await act(async () => { router.push(link.replace('com.fitsy.mobile://', '/') as never); });
       if (typeof step.tapOn === 'object' && step.tapOn.id) {
