@@ -572,7 +572,7 @@ function intact(r, buildDirectory = buildDir) {
   catch { return false; }
 }
 // The shared cache is keyed on the identity after prebuild, and a fresh checkout's identity before prebuild differs (`expo config
-// --type introspect` reads the project it finds), so with the cache enabled a missing generated tree is generated first. The tree
+// --type introspect` reads the project it finds), so a build with the cache enabled generates a missing tree first. The tree
 // stays for the compile path; `importedTree` says whether this checkout's marker still attests that tree, or this call just generated it.
 const freshTreeMarker = () => join(buildDir, 'imported-generated-tree.json');
 const generatedTreeHash = native => identityHash(native.inputs.generatedFiles || {});
