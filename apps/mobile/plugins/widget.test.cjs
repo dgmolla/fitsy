@@ -39,14 +39,15 @@ test('dish cards contain the name, restaurant/distance/price line and exact nutr
   const view = readFileSync(join(__dirname, 'widget/FitsyMealWidget.swift'), 'utf8');
   assert.match(view, /Text\(dish\.name\)/);
   assert.match(view, /Text\(dish\.restaurantName\)/);
-  assert.match(view, /dish\.subtitleSuffix/);
+  assert.match(view, /dish\.distanceText/);
+  assert.match(view, /dish\.priceText/);
   for (const nutrient of ['proteinG', 'carbsG', 'fatG', 'calories']) {
     assert.match(view, new RegExp(`macro\\(dish\\.${nutrient},`));
   }
   assert.match(view, /let value = WidgetDish\.number\(amount\)/);
   assert.doesNotMatch(view, /dish\.range\(|Text\("FITSY"\)|"shuffle"|Estimated nutrition|, estimated|snapshot\.offline|"~"/);
   assert.match(view, /Image\(decorative: photo, scale: 1\)\.resizable\(\)\.scaledToFill\(\)/);
-  assert.match(view, /LinearGradient\(colors: \[\.black\.opacity/);
+  assert.match(view, /LinearGradient\(stops: \[\.init\(color: \.black\.opacity/);
 });
 
 test('Expo plugin embeds and compiles a WidgetKit target and the app bridge, idempotently', () => {

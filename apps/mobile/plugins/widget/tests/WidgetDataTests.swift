@@ -65,23 +65,24 @@ struct WidgetDataTests {
         try expect(selected.dish?.link.absoluteString == "fitsy:///restaurant/restaurant-first?selectedItemId=first-dish", "open the selected dish")
         try expect(selected.dish?.distanceMi == 0.4 && selected.dish?.price == 14 && selected.dish?.priceLevel == "$$",
                    "decode distance, dish price and restaurant price level from the API response")
-        try expect(selected.dish?.subtitleSuffix == "0.4 mi · $14", "dish price wins over the restaurant price level")
+        try expect(selected.dish?.distanceText == "0.4 mi" && selected.dish?.priceText == "$14", "dish price wins over the restaurant price level")
         var priceLevelOnly = selected.dish!
         priceLevelOnly.price = nil
-        try expect(priceLevelOnly.subtitleSuffix == "0.4 mi · $$", "fall back to the restaurant price level when the dish has no price")
+        try expect(priceLevelOnly.priceText == "$$", "fall back to the restaurant price level when the dish has no price")
         var distanceOnly = selected.dish!
         distanceOnly.price = nil; distanceOnly.priceLevel = nil
-        try expect(distanceOnly.subtitleSuffix == "0.4 mi", "omit the price segment without leaving a dangling separator")
+        try expect(distanceOnly.distanceText == "0.4 mi" && distanceOnly.priceText == nil, "omit the price segment when neither the dish nor the restaurant has one")
         var priceOnly = selected.dish!
         priceOnly.distanceMi = nil
-        try expect(priceOnly.subtitleSuffix == "$14", "omit the distance segment without leaving a dangling separator")
+        try expect(priceOnly.distanceText == nil && priceOnly.priceText == "$14", "omit the distance segment when the API has no distance")
         var neither = selected.dish!
         neither.distanceMi = nil; neither.price = nil; neither.priceLevel = nil
-        try expect(neither.subtitleSuffix == nil, "no segments at all means no suffix, not a bare separator")
+        try expect(neither.distanceText == nil && neither.priceText == nil, "no distance or price leaves only the restaurant name")
         let legacyNoDistanceOrPrice = payload.replacingOccurrences(of: "\"distanceMiles\":0.4,\"priceLevel\":\"$$\",", with: "")
             .replacingOccurrences(of: ",\"price\":14", with: "")
         let legacyDish = try WidgetData.select(Data(legacyNoDistanceOrPrice.utf8), configuration: config, now: now).dish
-        try expect(legacyDish?.distanceMi == nil && legacyDish?.price == nil && legacyDish?.priceLevel == nil && legacyDish?.subtitleSuffix == nil,
+        try expect(legacyDish?.distanceMi == nil && legacyDish?.price == nil && legacyDish?.priceLevel == nil &&
+                   legacyDish?.distanceText == nil && legacyDish?.priceText == nil,
                    "a response that omits the new fields entirely still decodes cleanly")
         for confidence in ["HIGH", "MEDIUM", "LOW", "UNKNOWN"] {
             let data = Data(payload.replacingOccurrences(of: "HIGH", with: confidence).utf8)

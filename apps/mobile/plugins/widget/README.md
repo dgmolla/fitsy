@@ -7,10 +7,13 @@ It uses the existing Expo config-plugin and Xcode dependencies without adding a 
 `expo prebuild --platform ios --no-install` regenerates the project; generated `ios/` files are not source files to edit.
 Small and medium widgets require iOS 17 or later.
 The app remains compatible with its existing minimum iOS version.
-Both sizes use the first result's restaurant photo as a full-bleed background with a fixed dark gradient and explicit white text in light and dark appearance.
-Only the dish name and four nutrition values sit over the photo, ordered protein, carbs, fat and calories with `P`, `C`, `F` and `kcal` labels.
+Both sizes use the first result's restaurant photo as a full-bleed background with explicit white text in light and dark appearance.
+A fixed gradient leaves the top of the photo clear and darkens it to at least 55% black from the middle down, where the smaller text sits, so white text keeps 4.5:1 contrast even on a white photo.
+The dish name sits higher, over the lighter part of the gradient, and carries a soft shadow.
+Over the photo sit the dish name, one line with the restaurant name, distance and price, and four nutrition values ordered protein, carbs, fat and calories with `P`, `C`, `F` and `kcal` labels.
+The restaurant name truncates first, and the price is the line's white semibold segment: the dish price, or else the restaurant's price level.
 Each value is the exact single API number, matching the app detail screen, including fractional values and zero.
-There are no ranges, confidence padding, approximation prefixes, branding, shuffle icon, restaurant name or nutrition disclaimer.
+There are no ranges, confidence padding, approximation prefixes, branding, shuffle icon or nutrition disclaimer.
 The small size uses two macro rows; medium uses one.
 A missing or failed photo uses a solid dark card, including setup, empty and access guidance states.
 
@@ -23,7 +26,7 @@ flowchart LR
   E --> F[Existing subscription gate and RevenueCat re-check]
   F --> G[First result and optional photoUrl]
   G --> H[App Group snapshot and bounded photo cache]
-  H --> I[Photo with dark gradient or solid dark card]
+  H --> I[Photo with bottom fade or solid dark card]
   I --> J[Dish deep link or existing paywall routing]
 ```
 
@@ -45,7 +48,7 @@ Configuration and cache are bound to account, API origin, targets and area.
 Target or area changes invalidate the previous cached dish; logout and known access denial remove it.
 HTTP 401/403 and malformed access responses cannot display cached paid data.
 Offline, rate-limit and server outages may retain the last dish for the same context until the capability expires, preserving its original update time in the cache.
-The dish card has no offline footer, so its visible content stays limited to the name and four values.
+The dish card has no offline footer, so its visible content stays limited to the name, the restaurant line and four values.
 The timeline includes an expiry entry to remove the dish even if another refresh is delayed.
 Requests time out after 20 seconds and refuse redirects.
 The optional restaurant `photoUrl` travels with the dish in the existing App Group `snapshot.json`; old snapshots without this field remain readable.
@@ -54,7 +57,7 @@ ImageIO downsamples photos to at most 1024 pixels per side and stores one compre
 The matching disk photo is reused without a network request, including offline; a changed URL never borrows another restaurant's photo.
 Account, target, area and access invalidation clear the photo alongside the dish, and the provider checks for configuration changes after both requests before writing either file.
 Nutrition is displayed directly from `bestMatch.calories`, `proteinG`, `carbsG` and `fatG`, without rounding or recalculating bounds from `confidence`.
-The API confidence and restaurant name remain in the cached data for compatibility but do not appear on the dish card.
+The API confidence remains in the cached data for compatibility but does not appear on the dish card.
 
 The `fitsy:///widget` screen provides illustrated Home Screen setup and routes locked widget taps through the existing account-aware paywall flow.
 The widget does not add an onboarding requirement.
@@ -102,8 +105,8 @@ Hold the simulator with `node scripts/sim/session.mjs UDID -- sleep 3600` in the
 3. An offline widget retains the same dish and values without a visible footer, preserving the original update time in the cache; changing targets or area does not reuse the old context.
 4. Signing out removes all dish data; signing into another account cannot inherit it.
 5. A foreground target/area/subscription change requests a reload, and credential expiry replaces the dish with sign-in guidance.
-6. In light and dark appearance, both sizes show the restaurant photo edge to edge, dark fade, readable dish text and `P`, `C`, `F` and `kcal` numbers, including a long dish name and a bright photo.
-   Check fractional and zero API values and confirm that branding, shuffle icon, restaurant name, estimated copy, ranges and approximation prefixes are absent.
+6. In light and dark appearance, both sizes show the restaurant photo edge to edge with its top clear, readable dish text, restaurant line, price and `P`, `C`, `F` and `kcal` numbers, including a long dish name and a bright photo.
+   Check fractional and zero API values and confirm that branding, shuffle icon, estimated copy, ranges and approximation prefixes are absent.
 7. No image URL, a failed download and an offline cache miss each show a solid dark card; an offline cache hit keeps the matching photo.
 
 Capture the actual Home Screen widget before applying the native change and after installing the local candidate binary, with matching data, widget size and appearance.

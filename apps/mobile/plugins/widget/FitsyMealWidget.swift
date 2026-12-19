@@ -61,15 +61,22 @@ struct MealWidgetView: View {
                 Spacer(minLength: 0)
                 Text(dish.name).font(.system(size: small ? 16 : 20, weight: .semibold, design: .serif))
                     .lineLimit(2).minimumScaleFactor(0.85)
-                // The restaurant name truncates first so distance/price stay visible.
-                HStack(spacing: 0) {
+                    // The name sits where the fade is still light, so a soft shadow keeps it readable on bright photos.
+                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                // The restaurant name truncates first so distance and price stay visible.
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(dish.restaurantName).lineLimit(1).truncationMode(.tail).layoutPriority(0)
-                    if let suffix = dish.subtitleSuffix {
-                        Text(" · " + suffix).lineLimit(1).fixedSize().layoutPriority(1)
+                    Group {
+                        if let distance = dish.distanceText { Text(" · " + distance) }
+                        if let price = dish.priceText {
+                            Text(" · ")
+                            Text(price).font(.system(size: small ? 11 : 12, weight: .semibold)).foregroundStyle(.white)
+                        }
                     }
+                    .lineLimit(1).fixedSize().layoutPriority(1)
                 }
                 .font(.system(size: 10)).foregroundStyle(secondary)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: small ? 2 : 4), spacing: 4) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: small ? 2 : 4), spacing: 2) {
                     macro(dish.proteinG, "P", "Protein", "g")
                     macro(dish.carbsG, "C", "Carbs", "g")
                     macro(dish.fatG, "F", "Fat", "g")
@@ -92,8 +99,12 @@ struct MealWidgetView: View {
                     if let photo = entry.photo {
                         Image(decorative: photo, scale: 1).resizable().scaledToFill()
                             .frame(width: geometry.size.width, height: geometry.size.height).clipped()
-                        // Even a white photo stays dark enough for the smallest text.
-                        LinearGradient(colors: [.black.opacity(0.62), .black.opacity(0.76), .black.opacity(0.94)],
+                        // The top of the photo stays clear. Below the middle, where the small text sits,
+                        // at least 55% black keeps white text at 4.5:1 contrast even on a white photo.
+                        LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
+                                               .init(color: .black.opacity(0.15), location: 0.3),
+                                               .init(color: .black.opacity(0.55), location: 0.55),
+                                               .init(color: .black.opacity(0.75), location: 1)],
                                        startPoint: .top, endPoint: .bottom)
                     }
                 }
@@ -108,7 +119,7 @@ struct MealWidgetView: View {
             Text(number).fontWeight(.semibold)
             if unit == "kcal" { Text(label).foregroundStyle(secondary) }
         }
-        .font(.system(size: small ? 13 : 15))
+        .font(.system(size: small ? 11 : 12))
         .lineLimit(1).minimumScaleFactor(0.75)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
