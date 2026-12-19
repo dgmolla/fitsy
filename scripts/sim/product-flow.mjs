@@ -585,12 +585,12 @@ function importedTreeAttested(native) {
 function cacheEnabled() {
   try { return Boolean(sharedNativeCacheDirectory(root)); } catch { return false; }
 }
-function buildDecision(udid, profile) {
+function buildDecision(udid, profile, { generate = false } = {}) {
   const active = existingReceipt();
   const identity = simulatorIdentity(udid);
   const env = { ...process.env, NODE_ENV: profile.configuration === 'Debug' ? 'development' : 'production' };
   let native = nativeIdentity(root, env), generated = false;
-  if (cacheEnabled()) {
+  if (generate && cacheEnabled()) {
     let generatedEnv = env;
     const baseline = establishPreparationBaseline({ root, early: native,
       generate: () => { generatedEnv = generateNativeProject(profile.storeMode === 'test-store'); },
@@ -699,7 +699,7 @@ export function cocoaPodsLocale(env) {
 async function build(udid, testStore, forceReason = null, refreshEmbedded = false) {
   const config = environment();
   const profile = buildProfile(testStore, process.env), buildRecipe = recipeIdentity();
-  const { r: previous, active, identity, native, compatibility, decision, importedTree } = buildDecision(udid, profile);
+  const { r: previous, active, identity, native, compatibility, decision, importedTree } = buildDecision(udid, profile, { generate: true });
   const sourceJsHash = inputHash(root, 'js');
   const matchingEmbedded = profile.buildMode === 'embedded-release' ? reusableNativeReceipt(
     [active, ...retainedReceipts()].filter(r => r?.buildMode === 'embedded-release' &&
