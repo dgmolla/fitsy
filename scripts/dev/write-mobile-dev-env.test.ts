@@ -7,14 +7,14 @@ const script = resolve(__dirname, 'write-mobile-dev-env.sh');
 const DEV_URL = 'https://kegycybiruksmrzvniha.supabase.co';
 const PROD_URL = 'https://zaxkmjqozvmbifiwbxps.supabase.co';
 
-function run(env: Record<string, string | undefined>) {
+function run(env: Record<string, string | undefined>, gitignore = '.env.development.local\n') {
   const dir = mkdtempSync(join(tmpdir(), 'write-mobile-dev-env-'));
   try {
     mkdirSync(join(dir, 'scripts/dev'), { recursive: true });
     mkdirSync(join(dir, 'apps/mobile'), { recursive: true });
     copyFileSync(script, join(dir, 'scripts/dev/write-mobile-dev-env.sh'));
     writeFileSync(join(dir, 'apps/mobile/package.json'), '{}');
-    writeFileSync(join(dir, '.gitignore'), '.env.development.local\n');
+    writeFileSync(join(dir, '.gitignore'), gitignore);
     spawnSync('git', ['init', '-q'], { cwd: dir });
     const merged = { ...process.env, ...env };
     for (const key of Object.keys(merged)) if (merged[key] === undefined) delete merged[key];
@@ -38,6 +38,13 @@ describe('write-mobile-dev-env', () => {
     const { result, written } = run({ EXPO_PUBLIC_SUPABASE_URL: PROD_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY: 'anon-fixture' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('refusing the production Supabase URL');
+    expect(written).toBeUndefined();
+  });
+
+  test('refuses to write when the target is not git-ignored', () => {
+    const { result, written } = run({ EXPO_PUBLIC_SUPABASE_URL: DEV_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY: 'anon-fixture' }, '');
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('not git-ignored');
     expect(written).toBeUndefined();
   });
 

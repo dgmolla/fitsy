@@ -12,6 +12,7 @@ The retired `FITSY_ALLOW_PROD=1` override has no effect.
 | `provision-audit-role.ts` | activate migrated DEV app, pipeline or audit roles and privately save credentials | after the role migration, with `--apply [--role=...]` |
 | `audit-readonly.ts` | verify saved DEV audit access and optional zero-row write denials | after audit provisioning |
 | `write-local-env.sh` | pull dev creds into `apps/api/.env.local`, `.env.dev`, `apps/mobile/.env.development.local` | after provisioning; whenever creds rotate |
+| `write-mobile-dev-env.sh` | write `apps/mobile/.env.development.local` from the injected dev Supabase URL, anon key and RevenueCat test key; refuses production and a non-ignored target | when the mobile dev env must be rewritten from injected values |
 | `../../prisma/seed.ts` (`npx prisma db seed`) | deterministic fixture: 3 users, 50 restaurants, 400 items | on a fresh DB; safe to re-run |
 | `snapshot.ts` | copy ~500 real LA restaurants (no user data) from prod read-only into dev | monthly, or when search needs fresher data |
 | `reset.ts` | reset user data to seed state (admin mode with a service key; sql-only mode otherwise preserves seed auth users) | nightly (CI, sql-only); before E2E |
