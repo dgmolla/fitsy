@@ -30,7 +30,8 @@ const list = await get(`/apps/${ascAppId}/appStoreVersions?filter[platform]=IOS&
 for (const v of list.data) console.log(v.attributes.versionString, v.attributes.appStoreState, v.id);
 if (!version) process.exit(0);
 
-const v = list.data.find((x) => x.attributes.versionString === version);
+const found = await get(`/apps/${ascAppId}/appStoreVersions?filter[platform]=IOS&filter[versionString]=${encodeURIComponent(version)}&limit=10`);
+const v = found.data.find((x) => x.attributes.versionString === version);
 if (!v) { console.error(`version ${version} not found`); process.exit(1); }
 const locs = await get(`/appStoreVersions/${v.id}/appStoreVersionLocalizations`);
 for (const loc of locs.data) {
