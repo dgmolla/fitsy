@@ -13,11 +13,11 @@ afterEach(() => {
 });
 
 test.each([
-  ['testflight', 'https://fitsy.org', false, 'testflight', false],
-  ['production', 'https://fitsy.org', false, 'production', false],
+  ['testflight', 'https://fitsy-api.vercel.app', false, 'testflight', false],
+  ['production', 'https://fitsy-api.vercel.app', false, 'production', false],
   ['testflight', 'https://dev.fitsy.org', false, 'testflight', true],
-  ['testflight', 'https://fitsy.org', true, 'development', true],
-  ['e2e', 'https://fitsy.org', false, 'development', true],
+  ['testflight', 'https://fitsy-api.vercel.app', true, 'development', true],
+  ['e2e', 'https://fitsy-api.vercel.app', false, 'development', true],
   [null, 'invalid', false, 'unknown', true],
 ] as const)('separates channel=%s backend=%s debug=%s from staff eligibility', (ota, api, debug, distribution, internal) => {
   Object.assign(Updates, { channel: ota }); runtime.__DEV__ = debug;
