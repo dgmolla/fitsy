@@ -37,7 +37,7 @@ An already-running second device receives account metadata on its next auth refr
 Neither LA cohort nor internal/test metadata grants application access or entitlement.
 
 The existing `kind` on `subscription_check` and `client_error` retains #605's monitoring meaning.
-Launch SQL must use `distribution_channel` instead of excluding `kind=development`, which also labels TestFlight monitoring traffic.
+Launch SQL must use `distribution_channel` to separate TestFlight from other release traffic; both are `kind=production` on the production API origin, and `kind=development` marks only debug, preview and non-production-backend builds.
 The existing weekly scoreboard remains an all-event operational measure and is not the qualified LA launch metric.
 
 ### Default launch SQL filters

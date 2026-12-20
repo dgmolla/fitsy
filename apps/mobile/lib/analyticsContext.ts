@@ -9,9 +9,12 @@ export function analyticsDistribution(): 'development' | 'testflight' | 'product
   return 'unknown';
 }
 
+/** Origin scripts/sync-eas-env.py requires for release builds. */
+export const PRODUCTION_API_ORIGIN = 'https://fitsy-api.vercel.app';
+
 export function isAnalyticsTestRuntime(): boolean {
   if (analyticsDistribution() === 'development') return true;
-  try { return new URL(process.env.EXPO_PUBLIC_API_URL ?? '').origin !== 'https://fitsy.org'; }
+  try { return new URL(process.env.EXPO_PUBLIC_API_URL ?? '').origin !== PRODUCTION_API_ORIGIN; }
   catch { return true; }
 }
 

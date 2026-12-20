@@ -50,7 +50,7 @@ Mobile `subscription_check` events report every completed status/sync attempt, i
 Outcomes distinguish `known`, `unknown`, `server_error`, `client_error`, and `network_error`.
 Only source, outcome, HTTP status, duration, and production/development kind survive the privacy filter.
 Existing JS `client_error` events now carry the same environment kind so developer crashes cannot page production.
-Both emitters require the production API origin and production EAS Update channel, without a debug bundle or local Metro host, before labeling an event production.
+Both emitters require the production API origin (`https://fitsy-api.vercel.app`, the one `scripts/sync-eas-env.py` requires for release builds), a `production` or `testflight` EAS Update channel, and no debug bundle or local Metro host, before labeling an event production.
 Release simulator bundles using dev or PR preview backends remain development telemetry.
 This adds no native SDK, entitlement decision, billing grant, or navigation change.
 Existing Maestro journeys remain applicable because user interactions are unchanged.
