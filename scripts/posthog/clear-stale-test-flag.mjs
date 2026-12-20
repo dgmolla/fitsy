@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Unsets the $internal_or_test_user person property that release builds wrongly set, sparing staff and test
 // accounts. Safe to rerun: each run decides again from current events.
-// Commands: inspect (read only, lists each flagged person's decision), apply (unsets the persons inspect would
-// clear, then re-reads the flags until PostHog shows them cleared).
+// Commands: inspect (changes nothing: lists each flagged person's decision and checks the key may write), apply
+// (unsets the persons inspect would clear, then re-reads the flags until PostHog shows them cleared).
 // Reads POSTHOG_PERSONAL_API_KEY from the environment and prints only counts, person ids and decisions, never the
 // key, emails or other person properties. Never touches feature flags or events.
 // One self-contained file: the secrets wrapper runs a private copy of it, where a sibling import would not resolve.
@@ -139,9 +139,24 @@ async function plan() {
   return decisions.filter(({ action }) => action === 'clear').map(({ personId }) => personId);
 }
 
+// PostHog checks the key's scope (403) before it looks the person up (404), so an unset aimed at a person that
+// cannot exist shows whether apply may write without changing anyone.
+const NO_PERSON = '00000000-0000-0000-0000-000000000000';
+async function writeAccess() {
+  const response = await fetch(`${HOST}/api/projects/${PROJECT_ID}/persons/${NO_PERSON}/delete_property/`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ $unset: FLAG }),
+  });
+  if (response.status === 404) return 'yes';
+  if (response.status === 403) return 'no, the key lacks person:write';
+  return `unknown, HTTP ${response.status}`;
+}
+
 async function inspect() {
   const project = await api('GET', '/');
   say(`persons on events mode: ${project.modifiers?.personsOnEventsMode ?? 'project default'}`);
+  say(`key may unset person properties: ${await writeAccess()}`);
   await plan();
 }
 
