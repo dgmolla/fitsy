@@ -18,13 +18,13 @@ Read [the iOS release runbook](../../../docs/engineering/devops/ios-release-runb
 2. Check the build number.
    Compare `buildNumber` in `apps/mobile/app.config.ts` with the newest EAS and App Store Connect builds.
    Never submit a number that already exists in App Store Connect.
-   If main is stale, set the next unused number in a local-only commit and regenerate the fingerprint from it.
+   If main is stale, merge the next unused number to main through a normal PR before step 4, because the workflow builds only `main`.
 3. Confirm a native build is needed.
    Run `node scripts/deploy/native-compatibility.mjs --channel=testflight --production-env`; a compatible binary means OTA instead (step 6).
-4. Tag the build source and dispatch the build.
-   From the exact build commit (the green commit, plus the local build-number commit if step 2 made one), run `node scripts/deploy/push-build-source.mjs`.
-   It tags HEAD as `build/<version>-<buildNumber>`, pushes the tag and refuses unless the remote tag resolves to HEAD; do not build if it fails.
-   Dispatch `eas-build.yml` on that pushed tag (`ref` is a branch or tag, never a commit id) through Infinitary's GitHub write, which watches the run; a `vX.Y.Z` tag also triggers it.
+4. Dispatch the build on main.
+   The `production-native` environment allows only the `main` branch, so a run on a `build/...` or `vX.Y.Z` tag is refused before any step starts.
+   Dispatch `eas-build.yml` with `ref: main` through Infinitary's GitHub write, which watches the run, only while main's HEAD is the green commit from step 1.
+   Main's commit is already on GitHub, so `node scripts/deploy/push-build-source.mjs` is needed only for a build started outside the workflow.
    The workflow builds with the `testflight` profile, submits to TestFlight, then runs `scripts/deploy/testflight-post-submit`.
    Locally, preflight with `node scripts/deploy/testflight-post-submit --preflight`.
 5. Post-submit.
