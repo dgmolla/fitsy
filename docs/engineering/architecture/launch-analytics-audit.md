@@ -105,7 +105,7 @@ All 545 rows report `posthog-react-native` `4.41.0`, app version `1.0.0`, and a 
 
 People and sessions can overlap rows; do not sum those columns into project totals.
 The [existing release receipt](../devops/ios-ota-baseline.md#verified-testflight-build-8) establishes build 8's TestFlight availability, not the installation source of these events.
-[Monitoring classification](../../../apps/mobile/lib/monitoringEnvironment.ts#L5) labels any non-`production` OTA channel, including `testflight`, as `development`; therefore excluding that value would also exclude some TestFlight usage.
+Before the production-origin fix, [monitoring classification](../../../apps/mobile/lib/monitoringEnvironment.ts) labeled any non-`production` OTA channel, including `testflight`, as `development`; it now accepts both release channels.
 The other 531 events have no `kind`, and ordinary engagement events have no common environment marker.
 Read-only [project customization](https://us.posthog.com/project/361712/settings/project-customization#internal-user-filtering) showed `User not in Internal / Test users`, with filtering disabled by default for new insights and revenue analytics.
 The [existing dynamic cohort `233968`](https://us.posthog.com/project/361712/cohorts/233968) uses the person property `$internal_or_test_user equals true`; its displayed membership was zero.
