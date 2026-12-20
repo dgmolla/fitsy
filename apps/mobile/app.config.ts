@@ -91,7 +91,7 @@ const config: ExpoConfig = {
   name: "Fitsy",
   slug: "fitsy",
   scheme: reversedGoogleScheme ? ["fitsy", reversedGoogleScheme] : "fitsy",
-  version: "1.0.2",
+  version: "1.0.3",
   orientation: "portrait",
   platforms: ["ios", "android"],
   icon: "./assets/icon.png",
@@ -102,7 +102,7 @@ const config: ExpoConfig = {
   ios: {
     // Must match App Store Connect (and the RevenueCat App Store app) exactly.
     bundleIdentifier: "com.fitsy.mobile",
-    buildNumber: "16",
+    buildNumber: "17",
     supportsTablet: false,
     splash: {
       backgroundColor: "#FDFBF7",
