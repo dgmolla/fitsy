@@ -12,10 +12,10 @@ import { argv, env, exit } from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-// Release builds before the production-origin fix sent $internal_or_test_user=true for every account, and the
-// app only ever sends that person property as true, so those persons stay excluded until it is unset here.
-// The crew cannot read account metadata in production, so the app's own classifier is the witness: a fixed
-// release build sends the event-level flag as false only for a signed-in account without staff metadata and
+// Release builds before the production-origin fix sent $internal_or_test_user=true for every account, and the app
+// only ever sends that person property as true, so those persons stay excluded until it is unset here. The
+// production read-only database role cannot read account metadata, so the app's own classifier is the witness: a
+// fixed release build sends the event-level flag as false only for a signed-in account without staff metadata and
 // without the review email. A person is cleared only when its newest signed-in release event says false and it
 // never used a development build, whose flag is a deliberate one-way test classification.
 
