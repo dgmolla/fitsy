@@ -21,7 +21,6 @@ import { pathToFileURL } from 'node:url';
 
 export const FLAG = '$internal_or_test_user';
 export const RELEASE_CHANNELS = ['testflight', 'production'];
-export const WINDOW_DAYS = 120;
 // A result that reaches its limit may be cut short, so a run refuses to decide from it.
 export const ROW_LIMIT = 50000;
 
@@ -29,12 +28,12 @@ export const FLAGGED_PERSONS_QUERY = `SELECT id FROM persons WHERE properties.${
 
 // One row per person, distinct id, channel and event-level flag, so the newest group gives the newest event.
 // Identity events ($identify, $set) are sent with the account id, which marks the signed-in distinct ids.
+// No time window: a development build used at any time keeps the flag.
 export const FLAGGED_EVENTS_QUERY = `SELECT person_id, distinct_id, properties.distribution_channel AS channel,
   toString(properties.${FLAG}) AS flag, count() AS events,
   countIf(event IN ('$identify', '$set')) AS identity_events, max(timestamp) AS last_at
 FROM events
-WHERE timestamp >= now() - INTERVAL ${WINDOW_DAYS} DAY
-  AND person_id IN (SELECT id FROM persons WHERE properties.${FLAG} = true)
+WHERE person_id IN (SELECT id FROM persons WHERE properties.${FLAG} = true)
 GROUP BY person_id, distinct_id, channel, flag
 LIMIT ${ROW_LIMIT}`;
 
@@ -49,7 +48,7 @@ export const REASONS = {
   clear: 'clear: the updated app, signed in, says this account is not a test user',
   development: 'keep: used a development build',
   stillFlagged: 'keep: the app still flags this account (staff, or a phone without the update yet)',
-  noEvidence: `keep: no signed-in release event in ${WINDOW_DAYS} days`,
+  noEvidence: 'keep: no signed-in release event',
 };
 
 function eventFlag(value) {

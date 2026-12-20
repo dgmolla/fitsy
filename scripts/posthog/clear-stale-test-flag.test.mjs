@@ -25,7 +25,7 @@ const rows = [
   // A developer who also used a development build; the release app says false.
   [DEVELOPER, '9d4a8c3b-5e0f-4b12-8d34-6f8a0b2c4e5d', 'development', 'true', 64, 9, '2026-12-10T22:05:19Z'],
   [DEVELOPER, '9d4a8c3b-5e0f-4b12-8d34-6f8a0b2c4e5d', 'testflight', 'false', 7, 1, '2026-12-21T12:00:00Z'],
-  // Never signed in on a release build in the window.
+  // Never signed in on a release build.
   [ANONYMOUS_ONLY, '01940a7c-11d2-7b3e-8c4f-5a6b7c8d9e11', 'testflight', 'false', 4, 0, '2026-12-21T10:00:00Z'],
 ];
 
