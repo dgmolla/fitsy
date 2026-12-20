@@ -83,6 +83,8 @@ Verify both embedded startup and applicable update behavior; an OTA in the same 
 ## Build/upload boundary for a later authorized task
 
 The existing [.github/workflows/eas-build.yml](../../../.github/workflows/eas-build.yml) reacts to `v*.*.*` tags or manual dispatch and performs both a store EAS build with the `testflight` profile and an upload under `production-native`.
+That environment allows only `main`, so a tag run is refused before any step, and a run on `main` stops at its preflight until the repository has `ASC_API_KEY_P8` and `TESTFLIGHT_GH_TOKEN` secrets.
+Until then, the [release skill](../../../.claude/skills/fitsy-release/SKILL.md) lists the workflow's steps to run from the tagged checkout.
 Creating a version tag can trigger that work; do not tag or dispatch during preparation.
 Inspect the actual workflow and installed EAS CLI contract before using them in a later authorized task.
 For an authorized upload, select and record the exact frozen build rather than assuming an unrelated latest build is the candidate.
