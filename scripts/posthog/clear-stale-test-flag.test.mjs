@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, REASONS } from './stale-test-flag.mjs';
+import { decide, REASONS } from './clear-stale-test-flag.mjs';
 
 // Intent: persons wrongly flagged as test users by release builds are unset, and staff keep the flag.
 // Rows follow FLAGGED_EVENTS_QUERY: person, distinct id, channel, event flag, events, identity events, newest.
