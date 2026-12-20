@@ -4,17 +4,23 @@
 // post, once a Slack integration exists), subscribe-email (daily email to the PostHog account's address).
 // Reads POSTHOG_PERSONAL_API_KEY from the environment and prints only names and ids, never the key.
 // Never touches feature flags.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { argv, env, exit } from 'node:process';
-import { DASHBOARD_NAME, INSIGHT_PREFIX, INSIGHTS, trendsQuery } from './launch-dashboard-spec.mjs';
+import { DASHBOARD_NAME, INSIGHTS, trendsQuery } from './launch-dashboard-spec.mjs';
 
 const HOST = env.POSTHOG_HOST ?? 'https://us.posthog.com';
 const PROJECT_ID = env.POSTHOG_PROJECT_ID ?? '361712';
 const KEY = env.POSTHOG_PERSONAL_API_KEY;
 // Lines also append to a git-ignored report file, so a run whose stdout is not shown can still be read back.
 const REPORT_FILE = env.POSTHOG_REPORT_FILE ?? '.evidence/posthog-launch-dashboard.txt';
+let reportReady = false;
 function say(line) {
   console.log(line);
+  if (!reportReady) {
+    mkdirSync(dirname(REPORT_FILE), { recursive: true });
+    reportReady = true;
+  }
   appendFileSync(REPORT_FILE, `${line}\n`);
 }
 
@@ -78,7 +84,7 @@ async function apply() {
   if (!dashboard) {
     dashboard = await api('POST', '/dashboards/', {
       name: DASHBOARD_NAME,
-      description: 'Fitsy launch numbers, posted to Slack each morning.',
+      description: 'Fitsy launch numbers, delivered each morning.',
       pinned: true,
     });
     say(`created dashboard "${DASHBOARD_NAME}", id ${dashboard.id}`);
@@ -118,6 +124,7 @@ async function subscribe(integrationId, targetValue, startDate) {
     return;
   }
   const created = await api('POST', '/subscriptions/', {
+    dashboard_export_insights: await launchInsightIds(),
     dashboard: dashboard.id,
     title: `${DASHBOARD_NAME} each morning`,
     target_type: 'slack',
@@ -133,7 +140,8 @@ async function subscribe(integrationId, targetValue, startDate) {
 // PostHog requires the insights a dashboard subscription exports; these are the launch tiles.
 async function launchInsightIds() {
   const insights = await listAll('/insights/?saved=true');
-  const ids = insights.filter((i) => i.name.startsWith(INSIGHT_PREFIX)).map((i) => i.id);
+  const names = new Set(INSIGHTS.map((spec) => spec.name));
+  const ids = insights.filter((i) => names.has(i.name)).map((i) => i.id);
   if (ids.length !== INSIGHTS.length) throw new Error(`expected ${INSIGHTS.length} launch insights, found ${ids.length}; run apply first`);
   return ids;
 }
