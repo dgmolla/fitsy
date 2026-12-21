@@ -1,8 +1,7 @@
 name: Local AI reviewer
 
-# Runs the owner's installed reviewer (~/fitsy-refactor/ai-review on the Mac) on the Mac's own registered runner.
-# The job's GITHUB_TOKEN is its GitHub access, so no stored sign-in can expire under it; the reviewer itself publishes
-# the required "AI review" commit status and its marked comment.
+# The job's GITHUB_TOKEN is the installed reviewer's GitHub access, so no stored sign-in can expire under it; the
+# reviewer itself publishes the required "AI review" commit status and its marked comment.
 # pull_request_target keeps this file on main, so a pull request cannot change how its own review is run.
 # Nothing here checks out pull request code: the installed reviewer reads the diff in its own clone as data.
 on:
@@ -14,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
   pull-requests: write
   statuses: write
 

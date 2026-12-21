@@ -528,8 +528,9 @@ Anything without a mechanism is deleted rather than documented.
 Structural, not discretionary (T12).
 
 - The local runner uses a dedicated macOS user (see L5 Runners); everything below applies when a lens runs in Actions.
-- `review.yml` and any agent workflow: `permissions: contents: read, pull-requests: write, checks: write` and nothing else; never `id-token: write`; never `pull_request_target` with a checkout of the PR head.
+- `review.yml` and any agent workflow: `permissions: contents: read, pull-requests: write`, plus `checks: write` or `statuses: write` for the job that publishes its result, and nothing else; never `id-token: write`; never `pull_request_target` with a checkout of the PR head.
 - Trigger only on PRs from branches in this repo by collaborators; forks and bots do not trigger agent jobs.
+- `local-ai-review.yml` runs on the owner's self-hosted runner, so keep the repository setting that requires approval before any outside contributor's fork pull request workflow runs; a fork can edit any `pull_request` workflow to target that runner.
 - The agent step's env contains `ANTHROPIC_API_KEY` and `GITHUB_TOKEN` only. Supabase, Vercel, EAS, RevenueCat, Slack, PostHog tokens live in the deploy workflows, which run no model.
 - `--allowedTools` per lens: read, `git diff`, `git log`, `scripts/verify/*`, `gh pr comment`. No network tools, no write outside `.evidence/`.
 - Event text (title, body, comments) is passed to the model inside a delimited untrusted block; the lens prompts say so.
