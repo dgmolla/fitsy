@@ -14,6 +14,8 @@ import { openRestaurantOrPaywall } from './DiscoveryCards';
 import { DiscoveryMapCard } from './DiscoveryMapCard';
 import { EmptyStateBadge } from './EmptyStateBadge';
 import { ShuffleButton } from './ShuffleButton';
+import { PriceFilterButton } from './PriceFilter';
+import { priceLimitLabel, setPriceLimit } from '@/lib/priceLimit';
 import { s } from './DiscoveryMap.styles';
 import { useFloatingNavClearance } from '@/lib/floatingNav';
 
@@ -220,6 +222,7 @@ export default function DiscoveryMap({ discovery: d, onShowList, previewHeader, 
           accessibilityRole="button" accessibilityLabel="Edit macros">
           <Ionicons name="options-outline" size={16} color={EDITORIAL.green} /><Text style={s.locationText}>Macros</Text>
         </Pressable>
+        {!d.isOnboardingPreview && <PriceFilterButton testID="map-price" />}
         {!d.isOnboardingPreview && <ShuffleButton style={s.shuffle} disabled={!d.canShuffle} onPress={d.handleShuffle} />}
       </View>
       {pendingArea && <Pressable style={s.areaSearch} testID="map-search-area" accessibilityRole="button"
@@ -250,6 +253,14 @@ export default function DiscoveryMap({ discovery: d, onShowList, previewHeader, 
               {d.isOnboardingPreview ? <Pressable style={s.action} onPress={d.handleJoinWaitlist} testID="discovery-join-waitlist" accessibilityRole="button">
                 <Text style={s.link}>Keep me posted</Text>
               </Pressable> : <Text style={s.body} testID="discovery-waitlist-note">We'll let you know</Text>}
+            </View>
+          </View> : d.priceUnder !== null && d.canSearch ? <View style={s.emptyRow}>
+            <View style={s.emptyCopy}>
+              <Text style={s.heading}>{`Nothing ${priceLimitLabel(d.priceUnder).toLowerCase()} here`}</Text>
+              <Text style={s.body}>{`No meal with a listed price ${priceLimitLabel(d.priceUnder).toLowerCase()} matches this search.`}</Text>
+              <Pressable style={s.action} onPress={() => setPriceLimit(null)} testID="discovery-empty-remove-price" accessibilityRole="button"><Text style={s.link}>Remove price limit</Text></Pressable>
+              <Pressable style={s.action} onPress={() => d.setFilterVisible(true)} testID="discovery-empty-edit" accessibilityRole="button"><Text style={s.link}>Adjust meal targets</Text></Pressable>
+              {d.hasQuery && <Pressable style={s.action} onPress={d.handleClearQuery} testID="discovery-empty-clear" accessibilityRole="button"><Text style={s.link}>Clear search</Text></Pressable>}
             </View>
           </View> : <View style={s.emptyRow}>
             {macrosMismatch && <EmptyStateBadge kind="macros" />}

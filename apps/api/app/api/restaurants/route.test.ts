@@ -23,6 +23,7 @@ jest.mock("@/lib/restaurantService", () => {
 import { GET } from "./route";
 import { NextRequest, NextResponse } from "next/server";
 import { encodeCursor } from "@/lib/restaurantService";
+import { restaurantCursorContext } from "@/lib/restaurantCursorContext";
 
 const VALID_PAYLOAD = { sub: "user-1", email: "alice@example.com" };
 const ENTITLED = { payload: VALID_PAYLOAD, entitled: true };
@@ -333,5 +334,44 @@ describe("GET /api/restaurants — free-text query", () => {
     const body = await res.json();
     expect(body.error).toMatch(/q /i);
     expect(mockFindNearbyRestaurants).not.toHaveBeenCalled();
+  });
+});
+
+// Intent (the dish price limit ask): GET /api/restaurants takes priceUnder in
+// dollars, above 0 and at most 500, and rejects anything else.
+describe("GET /api/restaurants — priceUnder", () => {
+  const search = (query: Record<string, string>) =>
+    GET(makeRequest({ lat: "34.0", lng: "-118.0", ...query }, "Bearer valid.token"));
+
+  beforeEach(() => {
+    mockOptionalSubscription.mockResolvedValue(ENTITLED);
+    mockFindNearbyRestaurants.mockResolvedValue({ data: [], total: 0, nextCursor: null });
+  });
+
+  it.each([["15", 15], ["12.5", 12.5], ["500", 500], ["0.01", 0.01]])("searches with priceUnder=%s", async (raw, dollars) => {
+    expect((await search({ priceUnder: raw })).status).toBe(200);
+    expect(mockFindNearbyRestaurants.mock.calls[0]?.[0]).toMatchObject({ priceUnder: dollars });
+  });
+
+  it("searches without a limit when the parameter is absent", async () => {
+    await search({});
+    expect(mockFindNearbyRestaurants.mock.calls[0]?.[0]).not.toHaveProperty("priceUnder");
+  });
+
+  it.each(["", "0", "-5", "500.01", "cheap", "$15", "Infinity", "NaN"])("rejects priceUnder=%p with a 400", async (raw) => {
+    const res = await search({ priceUnder: raw });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "priceUnder must be above 0 and at most 500" });
+    expect(mockFindNearbyRestaurants).not.toHaveBeenCalled();
+  });
+
+  it("rejects a page cursor issued under another price limit", async () => {
+    const first = { goalMatched: "1", calories: "600", priceUnder: "15" };
+    const context = restaurantCursorContext({ lat: 34, lng: -118, radiusMiles: 3, targets: { calories: 600 }, goalMatched: true, priceUnder: 15 });
+    const cursor = encodeCursor({ id: "r1", orderKey: 1, context: context! });
+
+    expect((await search({ ...first, cursor })).status).toBe(200);
+    expect((await search({ ...first, priceUnder: "20", cursor })).status).toBe(400);
+    expect((await search({ goalMatched: "1", calories: "600", cursor })).status).toBe(400);
   });
 });

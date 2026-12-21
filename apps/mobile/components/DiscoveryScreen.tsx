@@ -22,6 +22,7 @@ import { HeroCard, PreviewTourButton, RestaurantSection } from './DiscoveryCards
 import { useMapSearchFlag } from '@/lib/useMapSearchFlag';
 import { useFloatingNavClearance } from '@/lib/floatingNav';
 import { DiscoveryViewToggle } from './DiscoveryViewToggle';
+import { priceLimitLabel, setPriceLimit } from '@/lib/priceLimit';
 const SHEET_SLIDE_MS = 280;
 // Load the native map only on eligible iOS entries.
 const DiscoveryMap = React.lazy(async () => require('./DiscoveryMap') as typeof import('./DiscoveryMap'));
@@ -58,8 +59,9 @@ export function DiscoveryScreen({ onboardingPreview = false, onPreviewBack }: { 
     locationLabel, results, heroResult, listResults, nextCursor, loading, loadingMore, refreshing, error, locked, outOfArea, nearbyDishCount,
     filterVisible, setFilterVisible, locationPickerVisible, setLocationPickerVisible, tourReady, tourVisible, startTour,
     tourEditRef, tourSearchRef, tourHeroRef, tourLocationRef, tourMoreRef, tourSteps, finishTour, tourStepShown, cancelTourTyping, handleClearQuery, handleApplyFilters,
-    handleJoinWaitlist, handleOpenLocationPicker, handlePickLocation, handleUseCurrentLocation, unlockPreview,
+    priceUnder, handleJoinWaitlist, handleOpenLocationPicker, handlePickLocation, handleUseCurrentLocation, unlockPreview,
     unlocking, resyncNow, onLockedTap, unlockTitle, unlockSubtitle, unlockLabel, handleRefresh, handleEndReached, canShuffle, handleShuffle } = discovery;
+  const underLimit = priceUnder === null ? undefined : priceLimitLabel(priceUnder).toLowerCase();
   // Coverage confirmed (meals exist nearby) yet nothing passed the filters: the targets are the lever (#1004).
   const macrosMismatch = !hasQuery && (nearbyDishCount ?? 0) > 0;
   const listRef = useRef<FlatList<(typeof results)[number]>>(null);
@@ -130,13 +132,15 @@ export function DiscoveryScreen({ onboardingPreview = false, onPreviewBack }: { 
       )}
       {canSearch && !outOfArea && !loading && !error && results.length === 0 && (
         <View style={s.inlineEmpty}>
-          {macrosMismatch ? <EmptyStateBadge kind="macros" size={64} /> : <Ionicons name="search-outline" size={32} color={EDITORIAL.creamDeep} />}
-          <Text style={s.inlineEmptyText}>{hasQuery ? 'No matches for this search' : macrosMismatch ? 'Nothing fits your targets here' : 'No meals with nutrition nearby'}</Text>
+          {macrosMismatch && !underLimit ? <EmptyStateBadge kind="macros" size={64} /> : <Ionicons name="search-outline" size={32} color={EDITORIAL.creamDeep} />}
+          <Text style={s.inlineEmptyText}>{underLimit ? `Nothing ${underLimit} here` : hasQuery ? 'No matches for this search' : macrosMismatch ? 'Nothing fits your targets here' : 'No meals with nutrition nearby'}</Text>
           <Text style={s.inlineEmptyHint}>
-            {hasQuery ? 'Try another dish or restaurant, or search in a different area. Your meal targets stay saved.'
-              : macrosMismatch ? 'There are meals nearby, but none match your current meal targets. Loosen them to see more.'
-                : 'Try another area to find meals with nutrition information.'}
+            {underLimit ? `No meal with a listed price ${underLimit} matches this search.`
+              : hasQuery ? 'Try another dish or restaurant, or search in a different area. Your meal targets stay saved.'
+                : macrosMismatch ? 'There are meals nearby, but none match your current meal targets. Loosen them to see more.'
+                  : 'Try another area to find meals with nutrition information.'}
           </Text>
+          {underLimit && <Pressable testID="discovery-empty-remove-price" accessibilityRole="button" style={s.waitlistBtn} onPress={() => setPriceLimit(null)}><Text style={s.waitlistBtnText}>Remove price limit</Text></Pressable>}
           <Pressable testID="discovery-empty-edit" accessibilityRole="button" style={s.waitlistBtn} onPress={() => setFilterVisible(true)}><Text style={s.waitlistBtnText}>Adjust meal targets</Text></Pressable>
           {hasQuery && <Pressable testID="discovery-empty-clear" accessibilityRole="button" style={s.waitlistBtn} onPress={handleClearQuery}><Text style={s.waitlistBtnText}>Clear search</Text></Pressable>}
         </View>

@@ -14,6 +14,8 @@ export interface FetchRestaurantsParams {
   dietary?: string;
   maxPriceLevel?: string;
   minRating?: number;
+  /** Dollars. Only dishes priced below this can be a restaurant's best match. */
+  priceUnder?: number;
   /**
    * Free-text query. Sent as `q`; the API matches it against restaurant name,
    * cuisineTags, and menu item names/descriptions. Filters results without
@@ -54,6 +56,7 @@ export async function fetchRestaurantsPage(
   if (params.dietary !== undefined) qs.set('dietary', params.dietary);
   if (params.maxPriceLevel !== undefined) qs.set('maxPriceLevel', params.maxPriceLevel);
   if (params.minRating !== undefined) qs.set('minRating', String(params.minRating));
+  if (params.priceUnder !== undefined) qs.set('priceUnder', String(params.priceUnder));
   if (params.query !== undefined && params.query.trim() !== '') qs.set('q', params.query.trim());
   if (params.cursor !== undefined) qs.set('cursor', params.cursor);
   if (params.shuffle) qs.set('shuffle', '1');

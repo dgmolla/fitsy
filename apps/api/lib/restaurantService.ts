@@ -182,6 +182,7 @@ export async function findNearbyRestaurants(
     dietary,
     maxPriceLevel,
     minRating,
+    priceUnder,
     query,
     limit,
     cursor,
@@ -214,6 +215,11 @@ export async function findNearbyRestaurants(
   if (minRating !== undefined) {
     filterFrags.push(Prisma.sql`AND r.rating >= ${minRating}`);
   }
+  // A dish filter, not a restaurant one: it narrows the candidates for the best
+  // match, and the lateral join then drops restaurants left without any.
+  const priceFilter = priceUnder !== undefined
+    ? Prisma.sql`AND m.price > 0 AND m.price < ${priceUnder}::double precision`
+    : Prisma.empty;
   const textQuery = restaurantQuerySql(query);
   // Query intent is decided once over the area, before macro targets or filters.
   const queryContext = textQuery.active ? Prisma.sql`SELECT EXISTS (
@@ -304,6 +310,7 @@ export async function findNearbyRestaurants(
         AND m.calories IS NOT NULL AND m."proteinG" IS NOT NULL
         AND m."carbsG" IS NOT NULL AND m."fatG" IS NOT NULL
         ${menuQueryFilter}
+        ${priceFilter}
         ${shuffle ? Prisma.sql`AND ${macroQualificationSql(targets)}` : Prisma.empty}
       ORDER BY "scoreSum" ASC, m.id ASC
       LIMIT 1

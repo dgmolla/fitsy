@@ -6,6 +6,7 @@ import { EDITORIAL } from '@/lib/brand';
 import { BlurFallback } from '@/lib/BlurFallback';
 import { DiscoveryViewToggle } from './DiscoveryViewToggle';
 import { ShuffleButton } from './ShuffleButton';
+import { PriceFilterButton } from './PriceFilter';
 import { s } from './DiscoveryScreen.styles';
 import { s as map } from './DiscoveryMap.styles';
 
@@ -97,7 +98,7 @@ export function DiscoveryToolbar({
       <SearchBar value={query} onChangeText={onQueryChange} onClear={onClear} containerRef={searchRef} inputRef={searchInputRef} frosted />
       <View style={map.topRow}>
         {/* The map toolbar anchors its location pill at the left and right-aligns
-            Macros and Shuffle; the Map control takes the pill's slot here so the
+            Macros, Price and Shuffle; the Map control takes the pill's slot here so the
             two rows line up (#927). */}
         {onViewToggle && <DiscoveryViewToggle map={false} onPress={onViewToggle} style={chrome.toggleAnchor} />}
         {/* Location lives on the map when it's available (#829) - the map stays
@@ -115,6 +116,7 @@ export function DiscoveryToolbar({
           accessibilityRole="button" accessibilityLabel="Edit macros">
           <Ionicons name="options-outline" size={16} color={EDITORIAL.green} /><Text style={map.locationText}>Macros</Text>
         </Pressable>
+        <PriceFilterButton testID="discovery-price" />
         <ShuffleButton style={map.shuffle} disabled={!canShuffle} onPress={onShuffle} testID="discovery-shuffle-button" />
       </View>
     </View>

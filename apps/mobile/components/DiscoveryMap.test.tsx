@@ -423,7 +423,8 @@ it('tapping the map search entry focuses the list search field, and the list con
   const tree = screen.toJSON() as Json | Json[];
   const toolbar = (Array.isArray(tree) ? tree : [tree]).map(node => find(node, 'discovery-toolbar')).find(Boolean)!;
   const row = toolbar.children!.filter((child): child is Json => typeof child !== 'string')[1];
-  expect(row.children!.map(child => (child as Json).props.testID)).toEqual(['discovery-view-toggle', 'discovery-goals', 'discovery-shuffle-button']);
+  // Price sits between Macros and Shuffle (the dish price limit ask).
+  expect(row.children!.map(child => (child as Json).props.testID)).toEqual(['discovery-view-toggle', 'discovery-goals', 'discovery-price', 'discovery-shuffle-button']);
   expect(StyleSheet.flatten((row.children![0] as Json).props.style)).toMatchObject({ marginRight: 'auto' });
   // Only the search entry focuses; the Map control must not touch the keyboard.
   focus.mockClear();

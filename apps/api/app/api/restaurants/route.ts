@@ -112,6 +112,15 @@ async function handleGET(
     );
   }
 
+  const priceUnderRaw = searchParams.get("priceUnder");
+  const priceUnder = priceUnderRaw !== null ? Number(priceUnderRaw) : undefined;
+  if (priceUnder !== undefined && (!isFinite(priceUnder) || priceUnder <= 0 || priceUnder > 500)) {
+    return NextResponse.json(
+      { error: "priceUnder must be above 0 and at most 500" } as never,
+      { status: 400 },
+    );
+  }
+
   // Free-text query. Trim and treat empty/whitespace as absent; cap length to
   // bound the ILIKE pattern. Reject overlong input rather than silently
   // truncating so the client surfaces a clear error.
@@ -176,6 +185,7 @@ async function handleGET(
     ...(dietaryRaw !== null ? { dietary: dietaryRaw } : {}),
     ...(maxPriceLevelRaw !== null ? { maxPriceLevel: maxPriceLevelRaw } : {}),
     ...(minRating !== undefined ? { minRating } : {}),
+    ...(priceUnder !== undefined ? { priceUnder } : {}),
     ...(query !== "" ? { query } : {}),
     limit,
     ...(decodedCursor !== undefined ? { cursor: decodedCursor } : {}),

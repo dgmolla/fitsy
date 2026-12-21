@@ -15,8 +15,9 @@ type ShufflePage = { shuffle: true; seed: string; excludeRestaurantIds: string[]
 interface DiscoveryInputs {
   inputs: MacroValues; query: string; location: UseLocationResult;
   canSearch: boolean; targetsLoaded: boolean; previewReady: boolean; isOnboardingPreview: boolean;
+  priceUnder?: number | null;
 }
-export function useDiscoveryResults({ inputs, query, location, canSearch, targetsLoaded, previewReady, isOnboardingPreview }: DiscoveryInputs) {
+export function useDiscoveryResults({ inputs, query, location, canSearch, targetsLoaded, previewReady, isOnboardingPreview, priceUnder = null }: DiscoveryInputs) {
   const [results, setResults] = useState<RestaurantResult[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,7 +31,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
   const [lockedTeaser, setLockedTeaser] = useState<GuidedPreviewResponse['meta']['lockedTeaser']>(null);
   // Invalidate on the rendered context, before the debounce starts another request.
   // Otherwise an older response can repaint results for text the user already replaced.
-  const contextKey = JSON.stringify([inputs.protein, inputs.carbs, inputs.fat, inputs.calories, location.lat, location.lng, query.trim(), isOnboardingPreview]);
+  const contextKey = JSON.stringify([inputs.protein, inputs.carbs, inputs.fat, inputs.calories, location.lat, location.lng, query.trim(), isOnboardingPreview, priceUnder]);
   const currentContext = useRef(contextKey);
   currentContext.current = contextKey;
   const [completedContext, setCompletedContext] = useState<string>();
@@ -93,7 +94,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
       setLoadingMore(false);
       endReachedFiredRef.current = false;
       if (!shuffle) setNextCursor(null);
-      const params = { ...buildDiscoveryParams(current, lat, lng, q), ...shuffle };
+      const params = { ...buildDiscoveryParams(current, lat, lng, q, priceUnder), ...shuffle };
       const targetFlags = discoveryTargetFlags(current);
       // A stalled native transport must not hold the search or tour indefinitely.
       const timeout = setTimeout(() => {
@@ -127,6 +128,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
             cuisine_filter: 'all',
             query_length: q.trim().length,
             result_count: 0,
+            price_under: priceUnder,
             location_source: locationSource,
             success: false,
           });
@@ -167,7 +169,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
         setFetchSeq((n) => n + 1);
         pagesLoadedRef.current = 1;
         if (cursor === null) endReachedFiredRef.current = true;
-        recordFirstDiscoveryPage(data.length, cursor, isLocked, targetFlags, q, locationSource);
+        recordFirstDiscoveryPage(data.length, cursor, isLocked, targetFlags, q, locationSource, priceUnder);
       } catch (err) {
         if (!isCurrent()) return;
         if (!shuffle) { setResults([]); setNextCursor(null); }
@@ -177,6 +179,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
           cuisine_filter: 'all',
           query_length: q.trim().length,
           result_count: 0,
+          price_under: priceUnder,
           location_source: locationSource,
           success: false,
         });
@@ -195,7 +198,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
         }
       }
     },
-    [isOnboardingPreview, rememberShown],
+    [isOnboardingPreview, rememberShown, priceUnder],
   );
   const handleRefresh = useCallback(async () => {
     if (!canSearch) return;
@@ -240,7 +243,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
     const pageContext = currentContext.current;
     const cursorBeingFetched = nextCursor;
     const pageIndex = pagesLoadedRef.current;
-    const params = { ...buildDiscoveryParams(inputs, location.lat, location.lng, query), ...activeShuffle.current };
+    const params = { ...buildDiscoveryParams(inputs, location.lat, location.lng, query, priceUnder), ...activeShuffle.current };
     params.cursor = cursorBeingFetched;
     try {
       const { data, nextCursor: cursor, locked: isLocked, networkError, restartRequired } = await fetchRestaurantsPage(params, { signal: controller.signal });
@@ -305,6 +308,7 @@ export function useDiscoveryResults({ inputs, query, location, canSearch, target
     completedContext,
     doFetch,
     rememberShown,
+    priceUnder,
   ]);
   useEffect(() => {
     // Same context as the page on screen (e.g. returning to the Search tab): keep it, no refetch, no loading flash.
