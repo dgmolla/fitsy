@@ -34,7 +34,7 @@ Any historical data cleanup remains separately owned and authorized.
 ### Clearing the flag that release builds set by mistake
 
 Release builds before the production-origin fix (#1175) marked every account `$internal_or_test_user=true`, and the one-way rule above keeps that flag on the person.
-`scripts/posthog/clear-stale-test-flag.mjs` unsets it, run through the secrets wrapper with a personal key that has `query:read` and `person:write`.
+`scripts/posthog/clear-stale-test-flag.mjs` unsets it, run through `scripts/secrets/posthog.sh clear-stale-test-flag <inspect|apply>` with a personal key that has `query:read` and `person:write`.
 `inspect` only reads and lists each flagged person's decision; `apply` unsets the persons `inspect` would clear and re-reads until PostHog shows them cleared.
 A person is cleared only when its newest signed-in release event, sent by a build with the fix, says `$internal_or_test_user=false`, and it has no development-build events.
 That event-level value is the app's own classifier, so accounts with staff metadata or the review email keep the flag without the script reading account data.
