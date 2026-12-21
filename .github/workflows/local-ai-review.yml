@@ -35,8 +35,9 @@ jobs:
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 180
     steps:
-      # run.sh shares the installed LaunchAgent's lock, so one reviewer runs at a time, and it writes the reviewer's
-      # output only to its local log because this public repository's job logs are public.
+      # run.sh holds a lock the kernel drops when the review ends, so one reviewer runs at a time and a cancelled job
+      # cannot block later runs; it writes the reviewer's output only to its local log because this public
+      # repository's job logs are public.
       - run: zsh "$HOME/fitsy-refactor/ai-review/run.sh"
         env:
           GH_TOKEN: ${{ github.token }}

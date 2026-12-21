@@ -32,5 +32,7 @@ Hold the native-build lock as described in [AGENTS.md](../../../AGENTS.md#simula
 ## Deprecated: old local loop
 
 `scripts/delivery/loop/driver.py` and LaunchAgent `org.fitsy.loop-driver` are deprecated.
-The LaunchAgent was confirmed unloaded on November 2, 2026; keep it unloaded.
+Unloading it on November 2, 2026 left its plist in `~/Library/LaunchAgents`, so the next login started it again.
+Its plist now sits in `~/Library/LaunchAgents/disabled/`, where launchd never loads it, and `~/fitsy-refactor/loop/STOP` stays in place so an accidental start dispatches nothing.
+Keep both; `launchctl print "gui/$(id -u)/org.fitsy.loop-driver"` reports `Could not find service` while it stays retired.
 Old loop files remain intact for reference; do not delete them or restart the old loop.

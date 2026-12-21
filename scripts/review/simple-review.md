@@ -10,6 +10,10 @@ The workflow uses the plain `pull_request` trigger, because GitHub blocks `pull_
 A same-repository pull request's job token keeps the workflow's write permissions, and a fork's stays read-only.
 The pull request's own copy of the workflow starts the run, but the reviewer and its review rules are not in the pull request: the reviewer is installed on the Mac and loads `REVIEW.md` and the lenses from the base branch.
 The workflow never checks out pull request code.
+The workflow is the only thing that starts the installed reviewer.
+The `com.dawit.fitsy-ai-review` and `com.fitsy.review-poller` LaunchAgents read the expired GitHub CLI sign-in, so they are retired and their plists kept in `~/Library/LaunchAgents/disabled/`, where launchd never loads them.
+The installed `run.sh` takes a `zsystem flock` lock on `run.lock` and keeps it across `exec` into the reviewer, so one review runs at a time.
+The kernel drops that lock when the review ends, even by `SIGKILL`, so a cancelled or timed-out job cannot leave a lock that stops later reviews.
 Removing the retired repository poller does not change that status or GitHub merge requirements.
 
 The runner imports only Node built-ins.

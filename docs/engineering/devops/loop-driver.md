@@ -1,5 +1,8 @@
 # Keep the existing loop driver alive
 
+This driver and its LaunchAgent are deprecated and retired; see [shipping flow](shipping-flow.md#deprecated-old-local-loop).
+Do not install, load or restart them; the steps below remain for reference only.
+
 The existing host owner installs and operates this change through [loop recovery](../../../scripts/delivery/loop/SKILL.md).
 The repository's [driver](../../../scripts/delivery/loop/driver.py) uses [lifecycle.py](../../../scripts/delivery/loop/lifecycle.py) to idle for 180 seconds when no runnable tasks or workers remain, then scan `loop/tasks` again.
 It continues scanning when the planner is disabled, returns no task or reports failure; the planner's existing retry interval still applies.
