@@ -3,6 +3,9 @@
 `scripts/review/simple-review.mjs` is the supported review runner.
 The `Simple review` workflow runs its dependency-free behavior tests for same-repository pull requests.
 The owner's installed local reviewer supplies the `AI review` commit status using the owner's Claude Code subscription.
+The `Local AI reviewer` workflow runs that installed reviewer on the owner's Mac through its registered self-hosted runner, on same-repository pull request events and every ten minutes.
+Its GitHub access is the job's own `GITHUB_TOKEN`, so no stored GitHub CLI sign-in has to stay valid.
+The workflow uses `pull_request_target`, so the copy on `main` decides how every pull request is reviewed, and it never checks out pull request code.
 Removing the retired repository poller does not change that status or GitHub merge requirements.
 
 The runner imports only Node built-ins.
