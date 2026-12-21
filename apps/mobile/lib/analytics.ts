@@ -130,6 +130,8 @@ export interface SearchPerformedProps {
   /** Length of the free-text query (0 when none). PII-safe — raw text omitted. */
   query_length: number;
   result_count: number;
+  /** Active dish price limit in dollars, or null for any price. */
+  price_under?: number | null;
   location_source: LocationSourceTag;
   success: boolean;
 }

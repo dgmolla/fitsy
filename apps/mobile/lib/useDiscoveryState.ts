@@ -10,6 +10,7 @@ import { previewTourReady } from './previewTourReady';
 import { usePreviewSearchDemo } from './usePreviewSearchDemo';
 import { useDiscoveryResults } from './useDiscoveryResults';
 import { useDiscoveryLocation } from './useDiscoveryLocation';
+import { usePriceLimit } from './priceLimit';
 import { useEntitlementMismatch } from './useEntitlementMismatch';
 import { usePurchases } from './usePurchases';
 import { saveWidgetLocation } from './widgetSync';
@@ -66,7 +67,10 @@ export function useDiscoveryState({ onboardingPreview = false }: { onboardingPre
   const hasQuery = query.trim() !== '';
   const canSearch = (hasInputs || hasQuery || isOnboardingPreview) && previewReady;
   const [targetsLoaded, setTargetsLoaded] = useState(false);
-  const discovery = useDiscoveryResults({ inputs, query, location, canSearch, targetsLoaded, previewReady, isOnboardingPreview });
+  const priceLimit = usePriceLimit();
+  // The onboarding preview has no Price control, so a limit set in Search must not narrow it.
+  const priceUnder = isOnboardingPreview ? null : priceLimit;
+  const discovery = useDiscoveryResults({ inputs, query, location, canSearch, targetsLoaded, previewReady, isOnboardingPreview, priceUnder });
   const { results, nextCursor, loading, loadingMore, refreshing, error, locked, fetchSeq, outOfArea, nearbyDishCount, lockedTeaser, doFetch, handleRefresh, handleEndReached, canShuffle, handleShuffle } = discovery;
   const tourEnabled = isOnboardingPreview && locked === true && !filterVisible && !locationPickerVisible;
   const tourReady = previewTourReady({ preview: isOnboardingPreview, locked, loading, error, outOfArea, fetchSeq });
@@ -212,7 +216,7 @@ export function useDiscoveryState({ onboardingPreview = false }: { onboardingPre
       { key: 'more', title: results.length === 0 ? 'Keep exploring.' : 'Explore full menus.', body: results.length === 0 ? 'Try another dish or area. Your targets stay saved. Unlock full menus with Pro when you find a meal.' : 'Explore full menus with Pro. Try your first craving now.', target: tourMoreRef, placement: 'above' as const },
     ]; }, [tried, results, demo.typing, loading, error, emptyTour]);
 
-  return { navigation, isOnboardingPreview, tried, inputs, filterMode, query, setQuery: demo.editQuery, canSearch, hasQuery, location,
+  return { navigation, isOnboardingPreview, tried, priceUnder, inputs, filterMode, query, setQuery: demo.editQuery, canSearch, hasQuery, location,
     locationLabel, results, heroResult, listResults, nextCursor, loading, loadingMore, refreshing, error, locked, outOfArea, nearbyDishCount, lockedTeaser,
     filterVisible, setFilterVisible, locationPickerVisible, setLocationPickerVisible, tourReady, tourVisible: tour.visible, startTour: tour.start,
     tourEditRef, tourSearchRef, tourHeroRef, tourLocationRef, tourMoreRef, tourSteps, finishTour, tourStepShown: demo.showStep, cancelTourTyping: demo.cancel, handleClearQuery, handleApplyFilters,

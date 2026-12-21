@@ -201,7 +201,7 @@ between any two edges is measurable as a PostHog funnel step.
 
 | Event | When | Properties | Question it answers |
 |-------|------|------------|---------------------|
-| `search_performed` | `/api/restaurants` first-page request resolves (success or error) | `has_protein_target`, `has_carbs_target`, `has_fat_target`, `has_calories_target`, `cuisine_filter`, `result_count`, `location_source`, `success` | Search volume, target/cuisine combos, success rate |
+| `search_performed` | `/api/restaurants` first-page request resolves (success or error) | `has_protein_target`, `has_carbs_target`, `has_fat_target`, `has_calories_target`, `cuisine_filter`, `result_count`, `price_under` (active dish price limit, or null), `location_source`, `success` | Search volume, target/cuisine combos, success rate |
 | `search_page_loaded` | Each page (initial + paginated) lands | `page_index`, `result_count`, `cursor: string \| null` | Pagination depth distribution |
 | `search_pagination_end_reached` | `nextCursor` flips to null | `total_results`, `pages_loaded` | How often do users exhaust the result set? |
 | `search_empty_results` | Search succeeded but returned 0 rows | `cuisine_filter`, `has_protein_target`, `has_carbs_target`, `has_fat_target`, `has_calories_target` | Filter-too-aggressive rate (distinct from network failures) |

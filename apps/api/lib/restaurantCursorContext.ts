@@ -14,6 +14,7 @@ export interface RestaurantSearchContext {
   dietary?: string | undefined;
   maxPriceLevel?: string | undefined;
   minRating?: number | undefined;
+  priceUnder?: number | undefined;
   shuffle?: SearchShuffle;
 }
 
@@ -27,5 +28,7 @@ export function restaurantCursorContext(params: RestaurantSearchContext): string
     targets, query: params.query?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '',
     cuisineType: params.cuisineType ?? null, chainOnly: params.chainOnly ?? null, dietary: params.dietary ?? null,
     maxPriceLevel: params.maxPriceLevel ?? null, minRating: params.minRating ?? null,
+    // Omitted when unset so cursors issued without a limit keep their context.
+    ...(params.priceUnder !== undefined ? { priceUnder: params.priceUnder } : {}),
   })).digest('hex');
 }

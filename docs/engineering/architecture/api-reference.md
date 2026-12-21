@@ -153,6 +153,7 @@ See `docs/engineering/architecture/auth.md` for full flow and request/response s
 | `dietary` | string | No | — | Dietary tag filter |
 | `maxPriceLevel` | string | No | — | Must be one of the valid price levels |
 | `minRating` | float | No | — | 0–5 |
+| `priceUnder` | float | No | — | Dollars, above 0 and at most 500. Only dishes priced above $0 and strictly below this can be a best match; restaurants with none are omitted |
 | `q` | string | No | — | Free-text menu search (capped length) |
 | `limit` | int | No | 20 | 1–50 |
 | `cursor` | string | No | - | Opaque pagination cursor from previous page |
@@ -224,6 +225,7 @@ Unentitled responses set `bestMatch` to null and `meta.locked` to true.
 | 400 | `{ "error": "limit must be between 1 and 50" }` | limit out of range |
 | 400 | `{ "error": "minRating must be between 0 and 5" }` | minRating out of range |
 | 400 | `{ "error": "maxPriceLevel must be one of: …" }` | Invalid price level |
+| 400 | `{ "error": "priceUnder must be above 0 and at most 500" }` | priceUnder not a number or out of range |
 | 400 | `{ "error": "Invalid cursor" }` | Malformed cursor token |
 | 400 | `{ "error": "Invalid macro target" }` | Blank, non-finite, out-of-range, or conflicting macro target |
 | 500 | `{ "error": "Internal server error" }` | Unhandled exception |

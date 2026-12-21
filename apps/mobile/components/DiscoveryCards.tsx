@@ -12,6 +12,7 @@ import { RestaurantPhoto } from './RestaurantPhoto';
 import { PreviewDishName } from './PreviewDishName';
 import { ConfidenceBadge } from './ConfidenceBadge';
 import { s, hero, dc } from './DiscoveryScreen.styles';
+import { formatDishPrice } from '@/lib/priceLimit';
 
 const DIETARY_BADGE_LABELS: Record<string, string> = {
   has_vegan: 'VEGAN',
@@ -99,7 +100,8 @@ export function mealAccessibilitySummary(result: RestaurantResult, locked: boole
   if (locked || !bm) return '';
   const published = bm.nutritionBasis === 'published';
   const values = !paywallPreview || published ? `, ${published ? '' : 'approximately '}${bm.calories} kcal` : '';
-  return `, best match: ${bm.name}, ${published ? 'Published' : 'Estimated'} nutrition, ${bm.confidence.toLowerCase()} confidence${values}`;
+  const price = paywallPreview ? undefined : formatDishPrice(bm.price);
+  return `, best match: ${bm.name}, ${published ? 'Published' : 'Estimated'} nutrition, ${bm.confidence.toLowerCase()} confidence${values}${price ? `, ${price}` : ''}`;
 }
 
 export function HeroMealContent({ result, locked, paywallPreview = false, hideDishName = false, nameStyle, dishStyle }: {
@@ -107,6 +109,7 @@ export function HeroMealContent({ result, locked, paywallPreview = false, hideDi
   nameStyle?: StyleProp<TextStyle>; dishStyle?: StyleProp<TextStyle>;
 }) {
   const bm = result.bestMatch;
+  const price = paywallPreview ? undefined : formatDishPrice(bm?.price);
   return <>
     <Text style={[hero.restName, paywallPreview && paywallCard.name, nameStyle]} numberOfLines={1} testID={paywallPreview ? 'paywall-restaurant-name' : undefined}>{result.name}</Text>
     {locked && <LockedDishTeaser variant="hero" />}
@@ -119,6 +122,7 @@ export function HeroMealContent({ result, locked, paywallPreview = false, hideDi
         <Text style={hero.dot}>·</Text>
         <Text style={hero.macroText}>F {bm.fatG}g</Text>
         <Text style={hero.dot}>·</Text>
+        {price && <><Text style={hero.calText}>{price}</Text><Text style={hero.dot}>·</Text></>}
         <Text style={hero.calText}>{bm.calories} kcal</Text>
       </View>
     )}
@@ -194,6 +198,7 @@ const meal = StyleSheet.create({
 
 function DishCard({ result, locked, hideDishName = false, onPress }: { result: RestaurantResult; locked: boolean; hideDishName?: boolean; onPress?: () => void }) {
   const bm = result.bestMatch;
+  const price = formatDishPrice(bm?.price);
   return (
     <TouchableOpacity
       activeOpacity={0.88}
@@ -217,7 +222,7 @@ function DishCard({ result, locked, hideDishName = false, onPress }: { result: R
       <View style={dc.info}>
         {locked && <LockedDishTeaser variant="card" />}
         {!locked && bm && (hideDishName ? <PreviewDishName restaurantId={result.id} /> : <Text style={dc.dishName} numberOfLines={2}>{bm.name}</Text>)}
-        {!locked && bm && <Text style={dc.cal}>{bm.calories} kcal · P {bm.proteinG}g · C {bm.carbsG}g · F {bm.fatG}g</Text>}
+        {!locked && bm && <Text style={dc.cal}>{price && <><Text style={dc.price}>{price}</Text> · </>}{bm.calories} kcal · P {bm.proteinG}g · C {bm.carbsG}g · F {bm.fatG}g</Text>}
       </View>
     </TouchableOpacity>
   );

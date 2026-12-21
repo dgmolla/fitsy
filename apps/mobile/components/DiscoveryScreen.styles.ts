@@ -217,6 +217,7 @@ export const dc = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
+  price: { fontWeight: '800', color: EDITORIAL.cream },
   cal: {
     fontFamily: FONTS.nunitoSansSemiBold,
     fontSize: 11, color: 'rgba(253,251,247,0.85)', marginTop: 3,

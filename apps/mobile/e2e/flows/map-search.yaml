@@ -90,6 +90,41 @@ env:
 - assertVisible:
     id: floating-tab-bar
 - takeScreenshot: map-v2-c-utensils
+# A dish price limit narrows the same search; every card left shows a price.
+- tapOn:
+    id: map-price
+- assertVisible: "Price per dish"
+- tapOn:
+    id: price-option-25
+- extendedWaitUntil:
+    visible:
+      id: map-price
+      text: 'Price limit: Under \$25'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: map-card-0
+      text: '.*kcal, \$[0-9]+\.[0-9][0-9].*'
+    timeout: 30000
+- takeScreenshot: map-price-limit
+- tapOn:
+    id: map-price
+- tapOn:
+    id: price-option-any
+- extendedWaitUntil:
+    visible:
+      id: map-price
+      text: 'Price limit'
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: map-pin-0
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: map-pin-0
+- assertVisible:
+    id: map-preview-open
 - tapOn:
     id: map-preview-open
 - extendedWaitUntil:
