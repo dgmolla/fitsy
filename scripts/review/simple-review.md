@@ -4,8 +4,12 @@
 The `Simple review` workflow runs its dependency-free behavior tests for same-repository pull requests.
 The owner's installed local reviewer supplies the `AI review` commit status using the owner's Claude Code subscription.
 The `Local AI reviewer` workflow runs that installed reviewer on the owner's Mac through its registered self-hosted runner, on same-repository pull request events and every ten minutes.
+The ten-minute schedule is only a fallback, because GitHub [delays or drops scheduled runs](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows) under load; the next push to a pull request is the dependable retry.
 Its GitHub access is the job's own `GITHUB_TOKEN`, so no stored GitHub CLI sign-in has to stay valid.
-The workflow uses `pull_request_target`, so the copy on `main` decides how every pull request is reviewed, and it never checks out pull request code.
+The workflow uses the plain `pull_request` trigger, because GitHub blocks `pull_request_target` in public repositories by default.
+A same-repository pull request's job token keeps the workflow's write permissions, and a fork's stays read-only.
+The pull request's own copy of the workflow starts the run, but the reviewer and its review rules are not in the pull request: the reviewer is installed on the Mac and loads `REVIEW.md` and the lenses from the base branch.
+The workflow never checks out pull request code.
 Removing the retired repository poller does not change that status or GitHub merge requirements.
 
 The runner imports only Node built-ins.
