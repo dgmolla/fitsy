@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refresh } from './refresh.mjs';
-import { readPosthog } from './sources.mjs';
+import { readAxiom, readPosthog } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const NOW = new Date('2026-12-21T15:00:00Z');
@@ -107,4 +107,22 @@ test('funnel levels count everyone who got at least that far, and a week nobody 
   assert.deepEqual(data.retention.real, [{ week: '2026-11-09', weeks: [3, 1, 1, 1, 0, 1] }, { week: '2026-11-30', weeks: [2, 0, 0] }]);
   assert.deepEqual(data.days.at(-1), { date: '2026-12-20', dau: 2, dauAll: 3, signups: 0, signupsAll: 0, searches: 0, searchesAll: 2, wau: 2, wauAll: 19 });
   assert.equal(data.days.length, 90);
+});
+
+// Intent: the Axiom panel reads the live API. It answered HTTP 400 to bin() over an expression and returned a second table
+// beside the result of a query that uses extend; both shapes are what the live API sent.
+test('axiom queries bin a named field and read the first table when a second one comes back', async () => {
+  const asked = [];
+  const table = (fields, columns) => ({ status: { isPartial: false }, tables: [{ fields: fields.map(name => ({ name })), columns }, { fields: [{ name: 'extra' }], columns: [[1]] }] });
+  const fetchImpl = async (url, { body }) => {
+    const { apl } = JSON.parse(body);
+    asked.push(apl);
+    assert.doesNotMatch(apl, /bin\(_time/);
+    if (apl.includes('by day=')) return Response.json(table(['day', 'requests', 'errors5xx', 'errors4xx', 'p95'], [['2026-12-20T00:00:00Z'], [40], [1], [3], [220]]));
+    if (apl.includes('by route')) return Response.json(table(['route', 'method', 'errors'], [['/api/search'], ['GET'], [1]]));
+    return Response.json(table(['requests', 'errors5xx', 'errors4xx', 'p95'], [[40], [1], [3], [220]]));
+  };
+  const { data } = await readAxiom({ token: KEY, fetchImpl, now: NOW });
+  assert.deepEqual(data.days.at(-1), { date: '2026-12-20', requests: 40, errors5xx: 1, errors4xx: 3, p95: 220, logErrors: 0 });
+  assert.deepEqual(data.ranges[28].routes, [{ route: '/api/search', method: 'GET', errors: 1 }]);
 });

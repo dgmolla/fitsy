@@ -116,6 +116,8 @@ export async function readPosthog({ key, projectId, host, fetchImpl, now }) {
 const API_REQUESTS = "['fitsy-pipeline'] | where type == 'api_request' and environment == 'production'";
 const COUNTS = 'requests=count(), errors5xx=countif(status >= 500), errors4xx=countif(status >= 400 and status < 500), p95=percentile(durationMs, 95)';
 
+const firstTable = body => ({ ...body, tables: Array.isArray(body.tables) ? body.tables.slice(0, 1) : body.tables });
+
 export async function readAxiom({ token, org, fetchImpl, now }) {
   const days = completeDays(now);
   // Los Angeles is 7 or 8 hours behind UTC; today's offset is applied to the whole window.
@@ -123,18 +125,21 @@ export async function readAxiom({ token, org, fetchImpl, now }) {
     .format(Date.parse(`${dayOf(now)}T00:00:00Z`)))) % 24;
   const midnight = day => new Date(Date.parse(`${day}T00:00:00Z`) + offset * 3_600_000).toISOString();
   const end = midnight(dayOf(now));
-  const query = async (apl, from) => axiomRows(await json(fetchImpl, 'https://api.axiom.co/v1/datasets/_apl?format=tabular', {
+  // A query with extend returns a second table beside the result; the result is the first.
+  const query = async (apl, from) => axiomRows(firstTable(await json(fetchImpl, 'https://api.axiom.co/v1/datasets/_apl?format=tabular', {
     headers: { authorization: `Bearer ${token}`, ...(org ? { 'x-axiom-org-id': org } : {}) },
     body: { apl, startTime: midnight(from), endTime: end },
-  }));
-  const bucket = `day=bin(_time - ${offset}h, 1d)`;
+  })));
+  // Axiom's bin() takes a field name, not an expression, so the shifted time is a column first.
+  const shifted = `extend local = _time - ${offset}h`;
+  const bucket = 'day=bin(local, 1d)';
   const dayKey = value => new Date(typeof value === 'number' ? value / 1e6 : value).toISOString().slice(0, 10);
 
-  const byDay = new Map((await query(`${API_REQUESTS} | summarize ${COUNTS} by ${bucket}`, days[0])).map(row => [dayKey(row.day), row]));
+  const byDay = new Map((await query(`${API_REQUESTS} | ${shifted} | summarize ${COUNTS} by ${bucket}`, days[0])).map(row => [dayKey(row.day), row]));
   // The Vercel log dataset is a separate integration, so its absence leaves the API numbers standing.
   let logs = null;
   try {
-    logs = new Map((await query(`['vercel'] | where level == 'error' | summarize errors=count() by ${bucket}`, days[0])).map(row => [dayKey(row.day), num(row.errors)]));
+    logs = new Map((await query(`['vercel'] | where level == 'error' | ${shifted} | summarize errors=count() by ${bucket}`, days[0])).map(row => [dayKey(row.day), num(row.errors)]));
   } catch { /* reported in the note below */ }
 
   const ranges = {};
