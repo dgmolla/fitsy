@@ -13,7 +13,8 @@ name: Local AI reviewer
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
-  # Retries an incomplete review and catches heads missed while the runner was offline.
+  # A fallback only: GitHub delays or drops scheduled runs, so the next push to a pull request is the dependable retry
+  # for an incomplete review or a head missed while the runner was offline.
   schedule:
     - cron: '7-59/10 * * * *'
 
