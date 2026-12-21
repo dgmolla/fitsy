@@ -8,6 +8,8 @@
 - `deploy/`: prod migrate / OTA / one-command rollback.
 - `dev/`: dev-environment provisioning + reset (refuses prod URLs).
 - `gen/`: scaffolds routes/screens in the guarded, tested shape (T1).
+- `metrics/`: read-only snapshot and page for the metrics dashboard
+  (`docs/engineering/devops/metrics-dashboard.md`).
 - `sim/`: simulator CLI for the L7 verifier.
 - `eval/`: offline model evaluations; `npm run eval:chain-match` compares frozen
   LA item/fact decisions with the real alias matcher (baseline is the default).
