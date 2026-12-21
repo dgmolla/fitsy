@@ -3,6 +3,8 @@ name: Local AI reviewer
 # The job's GITHUB_TOKEN is the installed reviewer's GitHub access, so no stored sign-in can expire under it; the
 # reviewer itself publishes the required "AI review" commit status and its marked comment.
 # pull_request_target keeps this file on main, so a pull request cannot change how its own review is run.
+# Forks and bots never start it (docs/engineering/devops/autonomous-shipping.md section 8); the scheduled run still
+# reviews a bot's same-repository pull request.
 # Nothing here checks out pull request code: the installed reviewer reads the diff in its own clone as data.
 on:
   pull_request_target:
@@ -24,7 +26,7 @@ jobs:
   # Never name this job "AI review": that required context accepts any source, so this job's own check would pass it.
   reviewer:
     name: Run installed reviewer
-    if: github.repository == 'dgmolla/fitsy' && (github.event_name == 'schedule' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'dgmolla/fitsy' && (github.event_name == 'schedule' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.sender.type != 'Bot'))
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 180
     steps:
