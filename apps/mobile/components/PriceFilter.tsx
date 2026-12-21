@@ -15,7 +15,8 @@ export function PriceFilterButton({ testID }: { testID: string }) {
   return <>
     <Pressable style={[map.goals, on && s.buttonOn]} testID={testID} onPress={() => setOpen(true)}
       accessibilityRole="button" accessibilityLabel={on ? `Price limit: ${label}` : 'Price limit'} accessibilityState={{ selected: on }}>
-      <Ionicons name="logo-usd" size={14} color={on ? EDITORIAL.cream : EDITORIAL.green} />
+      {/* "Under $N" carries its own sign; a second one truncates the map's location name. */}
+      {!on && <Ionicons name="logo-usd" size={14} color={EDITORIAL.green} />}
       <Text style={[map.locationText, on && s.textOn]}>{label}</Text>
     </Pressable>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
