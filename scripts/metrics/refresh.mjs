@@ -96,7 +96,8 @@ export async function refresh({ home = process.env.HOME, env = process.env, now 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // A failed cost run leaves the previous cost file, whose own refresh time the page shows.
   try {
-    await collect({ extraReaders: { Vercel: vercelPlanReader() } });
+    const { alerts } = await collect({ extraReaders: { Vercel: vercelPlanReader() } });
+    for (const alert of alerts) process.stdout.write(`ALERT ${alert}\n`);
   } catch {
     process.stdout.write('cost collector failed; using the previous cost snapshot\n');
   }

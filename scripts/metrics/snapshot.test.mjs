@@ -1,5 +1,5 @@
-// Intent: the metrics dashboard task asks to "never expose secrets in the artifact" and to mark unconnected feeds "instead of
-// showing fake numbers". Provider responses are the shapes the live APIs answered with; key values here are made up.
+// Intent: no key value reaches any output, and a source with no key shows no numbers. Provider responses are the shapes the
+// live APIs answered with; key values here are made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -92,8 +92,8 @@ test('a video title cannot close the inlined snapshot script', async () => {
   }, { title: '&lt;/script&gt;&lt;b&gt;noodles&lt;/b&gt;' });
 });
 
-// Source: the task asks for retention and key funnel events. Rows are the counts the project's funnel and cohort queries
-// returned for the 28 days before NOW.
+// Intent: the dashboard shows key funnel events and weekly retention. Rows are the counts the project's funnel and cohort
+// queries returned for the 28 days before NOW.
 test('funnel levels count everyone who got at least that far, and a week nobody returned stays in place as zero', async () => {
   const answer = sql => {
     if (sql.includes('windowFunnel')) return [[0, 1, 19], [0, 2, 3], [1, 1, 2]];

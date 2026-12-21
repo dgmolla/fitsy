@@ -1,5 +1,6 @@
 // Read-only readers for the metrics dashboard. Each returns a new object built field by field, so nothing a provider adds to a
-// response can reach the snapshot, which is published. Errors carry a status code only, never a response body or a key.
+// response can reach the snapshot, which is published. An error message can quote a response body (a failed JSON parse does), so
+// whoever catches one must keep only its status or kind.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { keyFromEnvFile } from '../cost/readers.mjs';
@@ -273,7 +274,7 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   if (posthogKey && posthogProject && POSTHOG_HOSTS.includes(posthogHost)) {
     readers.posthog = () => readPosthog({ key: posthogKey, projectId: posthogProject, host: posthogHost, fetchImpl, now });
   }
-  // AXIOM_TOKEN lets a protected run supply a kept query token in place of the key file.
+  // AXIOM_TOKEN supplies a query token without writing it to a key file.
   if (env.AXIOM_TOKEN) secrets.push(env.AXIOM_TOKEN);
   const axiomToken = env.AXIOM_TOKEN || secret('axiom.env', 'AXIOM_READ_TOKEN');
   const axiomOrg = env.AXIOM_TOKEN ? null : value('axiom.env', 'AXIOM_ORG');

@@ -262,7 +262,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
     ];
     return html`<div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
-      ? html`<strong>${value}</strong>` : html`<p class="muted">Not connected</p>`}</div>`)}</div>`;
+      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source].status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div>`;
   }
 
   function Dashboard({ data }) {

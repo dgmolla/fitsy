@@ -13,7 +13,8 @@ flowchart LR
 ```
 
 Keys stay on the Mac.
-The snapshot is built field by field from each response, and the script writes nothing if a key value it read appears in the output.
+The snapshot is built field by field from each response.
+The script also writes no snapshot or page if one of the dashboard's own provider keys appears in them; the cost collector's keys are not part of that check.
 
 ## Open it
 
@@ -33,7 +34,7 @@ Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 
 1. `node scripts/metrics/refresh.mjs`.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
-   It prints each source's status and no numbers or keys.
+   It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
 2. Publish the new snapshot to the same link.
    Copy `snapshot.json` to the session's scratch folder, read the artifact at the saved link, then publish `scripts/metrics/dashboard.html` to that `url` with `files: {"snapshot.json": <the copy>}`.
    For the first publish, omit `url` and save the returned link to `artifact-url`.
