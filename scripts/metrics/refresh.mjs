@@ -28,7 +28,7 @@ async function readSource(id, reader, now) {
     const { status = 'connected', note = null, data } = await reader();
     return { source: { label, status, readAt: now.toISOString(), note }, data };
   } catch (error) {
-    if (error.status === 401 || error.status === 403) {
+    if (needs && (error.status === 401 || error.status === 403)) {
       return { source: { ...missing, note: `The key was refused (HTTP ${error.status}). Needs ${needs}` }, data: null };
     }
     // Only the status or the failure kind leaves this machine: messages can quote a request or a response.

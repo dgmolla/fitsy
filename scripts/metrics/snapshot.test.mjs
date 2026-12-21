@@ -31,13 +31,13 @@ const feed = title => `<?xml version="1.0" encoding="UTF-8"?>
  </entry>
 </feed>`;
 
-async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()) } = {}) {
+async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)) } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'metrics-'));
   try {
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'revenuecat.env'), `REVENUECAT_METRICS_READ_KEY=${KEY}\nREVENUECAT_PROJECT_ID=proj1\n`);
-    const fetchImpl = async url => url.startsWith('https://api.revenuecat.com/') ? revenue() : new Response(feed(title));
+    const fetchImpl = async url => url.startsWith('https://api.revenuecat.com/') ? revenue() : youtube();
     const out = join(config, 'metrics');
     await run({ out, start: () => refresh({ home, env: {}, now: NOW, fetchImpl }) });
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -73,6 +73,15 @@ test('a refused key shows only the status, never the response that echoes the ke
     assert.match(snapshot.sources.revenuecat.note, /HTTP 401/);
     assert.equal(written(out).includes(KEY), false);
   }, { revenue: () => new Response(`bad key ${KEY}`, { status: 401 }) });
+});
+
+// Intent: a source that needs no key never claims a key was refused or asks for a need it does not have.
+test('a refused read of the keyless YouTube feed is a failed read, not a refused key', async () => {
+  await withHome(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.youtube.status, 'error');
+    assert.equal(snapshot.sources.youtube.note, 'Last read failed: HTTP 403');
+  }, { youtube: () => new Response('denied', { status: 403 }) });
 });
 
 test('nothing is written when a read key turns up in a published field', async () => {
