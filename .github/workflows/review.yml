@@ -25,5 +25,5 @@ jobs:
           node-version: 20
       - run: node --test scripts/review/simple-review.test.mjs
 
-# The AI review itself runs on the owner's Mac via the local Codex subscription
-# (launchd poller) and reports a commit status named "AI review". No API key is used here.
+# The AI review itself runs on the owner's Mac through local-ai-review.yml and the owner's
+# Claude Code subscription, and reports a commit status named "AI review". No API key is used here.
