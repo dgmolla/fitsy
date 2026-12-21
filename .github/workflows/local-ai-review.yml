@@ -2,12 +2,16 @@ name: Local AI reviewer
 
 # The job's GITHUB_TOKEN is the installed reviewer's GitHub access, so no stored sign-in can expire under it; the
 # reviewer itself publishes the required "AI review" commit status and its marked comment.
-# pull_request_target keeps this file on main, so a pull request cannot change how its own review is run.
+# GitHub blocks pull_request_target in public repositories by default, so plain pull_request starts it; a
+# same-repository pull request's token still gets the write permissions below, and a fork's stays read-only.
+# The pull request's own copy of this file runs, but the reviewer is not in it: the reviewer is installed on the Mac
+# and loads REVIEW.md and the lenses from the base branch. Anyone who can push could already post the "AI review"
+# status, which accepts any source, so running this file from the pull request grants no new power.
 # Forks and bots never start it (docs/engineering/devops/autonomous-shipping.md section 8); the scheduled run still
 # reviews a bot's same-repository pull request.
 # Nothing here checks out pull request code: the installed reviewer reads the diff in its own clone as data.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, labeled]
   # Retries an incomplete review and catches heads missed while the runner was offline.
   schedule:
