@@ -32,8 +32,10 @@ The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not inc
 
 Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 
-1. `node scripts/metrics/refresh.mjs`, run with the kept `axiom` secret as `AXIOM_TOKEN` (`infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom"}' -- node <worktree>/scripts/metrics/refresh.mjs`).
-   Without it the Backend panel reads Not connected.
+1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
+   `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates, no cost' --id fitsy-metrics-refresh -- node <that checkout>/scripts/metrics/refresh.mjs`.
+   Keep the checkout path and the id the same every day, so one Always allow covers every run.
+   Without the secret the Backend panel reads Not connected.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
    It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
 2. Publish the new snapshot to the same link.
