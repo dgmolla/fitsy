@@ -32,6 +32,9 @@ jobs:
   reviewer:
     name: Run installed reviewer
     if: github.repository == 'dgmolla/fitsy' && (github.event_name == 'schedule' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.sender.type != 'Bot'))
+    # The repository's one self-hosted runner takes one job at a time, so a pull request event that arrives during a
+    # review waits for it and then lists open pull requests itself. run.sh exits at once while another review holds its
+    # lock, so a second runner sharing this install would leave such a head unreviewed until the next push.
     runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 180
     steps:

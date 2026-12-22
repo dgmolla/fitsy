@@ -5,6 +5,9 @@ The `Simple review` workflow runs its dependency-free behavior tests for same-re
 The owner's installed local reviewer supplies the `AI review` commit status using the owner's Claude Code subscription.
 The `Local AI reviewer` workflow runs that installed reviewer on the owner's Mac through its registered self-hosted runner, on same-repository pull request events and every ten minutes.
 The ten-minute schedule is only a fallback, because GitHub [delays or drops scheduled runs](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows) under load; the next push to a pull request is the dependable retry.
+A same-repository pull request event that arrives during a review does not need the schedule: the repository's one self-hosted runner takes one job at a time, so that event's run waits for the review to end and then lists the open pull requests itself.
+An event a bot sends skips the reviewer job, so a bot's new head still waits for the schedule or a later push.
+The installed `run.sh` exits at once while another review holds its lock, so a second runner sharing that install, or a hand run of `run.sh` during a review, could leave a new head unreviewed until the next push.
 Its GitHub access is the job's own `GITHUB_TOKEN`, so no stored GitHub CLI sign-in has to stay valid.
 The workflow uses the plain `pull_request` trigger, because GitHub blocks `pull_request_target` in public repositories by default.
 A same-repository pull request's job token keeps the workflow's write permissions, and a fork's stays read-only.
