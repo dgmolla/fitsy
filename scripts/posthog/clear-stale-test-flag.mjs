@@ -5,7 +5,7 @@
 // clear, then re-reads the flags until PostHog shows them cleared).
 // Reads POSTHOG_PERSONAL_API_KEY from the environment and prints only counts, person ids and decisions, never the
 // key, emails or other person properties. Never touches feature flags or events.
-// One self-contained file: the secrets wrapper runs a private copy of it, where a sibling import would not resolve.
+// Run through scripts/secrets/posthog.sh, which injects the key and starts this file from the checkout.
 import { appendFileSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { argv, env, exit } from 'node:process';
@@ -166,7 +166,7 @@ async function apply() {
 
 async function main() {
   if (!KEY) {
-    console.error('POSTHOG_PERSONAL_API_KEY is not set; run this through the secrets wrapper.');
+    console.error('POSTHOG_PERSONAL_API_KEY is not set; run this through scripts/secrets/posthog.sh.');
     exit(2);
   }
   const [command] = argv.slice(2);

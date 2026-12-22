@@ -26,7 +26,7 @@ function say(line) {
 
 function requireKey() {
   if (!KEY) {
-    console.error('POSTHOG_PERSONAL_API_KEY is not set; run this through the secrets wrapper.');
+    console.error('POSTHOG_PERSONAL_API_KEY is not set; run this through scripts/secrets/posthog.sh.');
     exit(2);
   }
 }
