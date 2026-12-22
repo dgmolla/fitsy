@@ -1,0 +1,325 @@
+<title>Fitsy metrics</title>
+<meta name="claude:search" content="A dashboard of Fitsy's product, backend, social, subscription and cost numbers with 7, 28 and 90 day ranges. It reads a snapshot file published beside it.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* One column of ruled sections; numbers sit flat on the page, and only buttons look pressable. */
+:root {
+  color-scheme: light;
+  --bg: #fbfbfa; --fg: #191919; --fg-2: #5c5c5c; --fg-3: #767676; --line: #dedcd7; --fill: #efeeea;
+  --series-1: #257de0; --series-2: #f47230; --bad: #b3261e; --good: #0b7a2a; --warn: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #161616; --fg: #efefef; --fg-2: #b4b4b4; --fg-3: #949494; --line: #333331; --fill: #242423;
+    --series-1: #338ced; --series-2: #e76624; --bad: #ff8a80; --good: #5fd27c; --warn: #e5b567;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161616; --fg: #efefef; --fg-2: #b4b4b4; --fg-3: #949494; --line: #333331; --fill: #242423;
+  --series-1: #338ced; --series-2: #e76624; --bad: #ff8a80; --good: #5fd27c; --warn: #e5b567;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+main { max-width: 1000px; margin: 0 auto; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+h3 { font-size: 13px; margin: 0 0 6px; }
+p { margin: 0; }
+a { color: inherit; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
+.muted { color: var(--fg-2); font-size: 13px; }
+.stale { color: var(--warn); font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.ranges { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+button { font: inherit; color: inherit; background: transparent; border: 0; padding: 6px 12px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+label.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; border-block: 1px solid var(--line); padding-block: 14px; }
+.tile strong { display: block; font-size: 24px; font-weight: 650; line-height: 1.2; }
+section { border-bottom: 1px solid var(--line); padding-block: 20px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
+.grid > div { min-width: 0; }
+.off { display: flex; gap: 8px; align-items: baseline; padding-block: 3px; color: var(--fg-2); }
+.off b { color: var(--fg); font-weight: 600; white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--fg-3); flex: none; align-self: center; }
+.note { color: var(--fg-2); font-size: 12px; margin-top: 6px; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.facts strong { display: block; font-size: 20px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--fg-3); font-size: 11px; }
+.readout { min-height: 20px; font-size: 12px; color: var(--fg-2); }
+.key { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: right; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+th { color: var(--fg-2); font-weight: 500; }
+td.title, .wrap td:first-child { white-space: normal; text-align: left; }
+.basis { display: block; color: var(--fg-2); font-size: 12px; }
+.bar { height: 6px; background: var(--series-1); border-radius: 0 3px 3px 0; min-width: 0; }
+.barrow { margin-bottom: 7px; }
+.barrow div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.barrow span:first-child { overflow-wrap: anywhere; }
+details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
+@media (max-width: 760px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .off { flex-wrap: wrap; } .off > span:last-child { padding-left: 15px; }
+  th, td { padding-inline: 4px; }
+}
+</style>
+<main id="root"><p class="muted">Loading the snapshot…</p></main>
+<script id="inline-snapshot" type="application/json"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js"></script>
+<script>
+(() => {
+  const html = htm.bind(React.createElement);
+  const { useState } = React;
+  const STALE_HOURS = 26;
+
+  const count = value => value === null || value === undefined ? '—' : Math.round(value).toLocaleString('en-US');
+  const oneDecimal = value => value === null || value === undefined ? '—' : value.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const usd = value => value === null || value === undefined ? '—' : value.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const ms = value => value === null || value === undefined ? '—' : `${Math.round(value).toLocaleString('en-US')} ms`;
+  const percent = (part, whole) => whole ? `${(100 * part / whole).toFixed(part && part / whole < 0.001 ? 3 : 1)}%` : '—';
+  const shortDay = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
+
+  const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
+  const remember = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage blocked */ } };
+
+  // One y axis per chart; series share it. Gaps (null) break the line.
+  function Chart({ days, series, kind = 'line', format = count, label }) {
+    const [hover, setHover] = useState(null);
+    const width = 460, height = 130, left = 40, bottom = 18, top = 6;
+    const values = series.flatMap(line => days.map(line.value)).filter(value => value !== null && value !== undefined);
+    if (!values.length) return html`<p class="muted">No data in this range.</p>`;
+    const max = Math.max(1, ...values);
+    const step = (width - left) / days.length;
+    const x = index => left + step * (index + 0.5);
+    const y = value => top + (height - top - bottom) * (1 - value / max);
+    const path = line => days.map(line.value).map((value, index, all) => value === null ? '' : `${index && all[index - 1] !== null ? 'L' : 'M'}${x(index)},${y(value)}`).join('');
+    const at = event => {
+      const box = event.currentTarget.getBoundingClientRect();
+      const index = Math.floor(((event.clientX - box.left) / box.width * width - left) / step);
+      setHover(index >= 0 && index < days.length ? index : null);
+    };
+    const shown = hover === null || hover >= days.length ? days.length - 1 : hover;
+    return html`<div class="chart">
+      <div class="readout">${shortDay(days[shown].date)}${series.map((line, index) => html`<span key=${line.name}> · <span class="key" style=${{ background: `var(--series-${index + 1})` }}></span>${line.name} ${format(line.value(days[shown]))}</span>`)}</div>
+      <svg viewBox=${`0 0 ${width} ${height}`} role="img" aria-label=${label} onPointerMove=${at} onPointerDown=${at} onPointerLeave=${() => setHover(null)}>
+        ${[0, max].map(value => html`<g key=${value}><line x1=${left} x2=${width} y1=${y(value)} y2=${y(value)} stroke="var(--line)"/><text x=${left - 6} y=${y(value) + 4} text-anchor="end">${value >= 10000 ? `${Math.round(value / 1000)}k` : count(value)}</text></g>`)}
+        <text x=${left} y=${height - 4}>${shortDay(days[0].date)}</text>
+        <text x=${width} y=${height - 4} text-anchor="end">${shortDay(days[days.length - 1].date)}</text>
+        ${kind === 'bar'
+          ? days.map((day, index) => series[0].value(day) > 0 && html`<rect key=${day.date} x=${x(index) - step / 2 + 1} width=${Math.max(1, step - 2)} y=${y(series[0].value(day))} height=${y(0) - y(series[0].value(day))} fill="var(--series-1)"/>`)
+          : series.map((line, index) => html`<path key=${line.name} d=${path(line)} fill="none" stroke=${`var(--series-${index + 1})`} stroke-width="2" stroke-linejoin="round" stroke-dasharray=${index ? '5 3' : undefined}/>`)}
+        ${hover !== null && html`<line x1=${x(shown)} x2=${x(shown)} y1=${top} y2=${height - bottom} stroke="var(--fg-3)"/>`}
+      </svg>
+    </div>`;
+  }
+
+  const Panel = ({ title, note, children }) => html`<div><h3>${title}</h3>${children}${note && html`<p class="note">${note}</p>`}</div>`;
+  const Facts = ({ items }) => html`<div class="facts">${items.map(([name, value]) => html`<div key=${name}><span class="muted">${name}</span><strong>${value}</strong></div>`)}</div>`;
+  const Bars = ({ rows, empty }) => {
+    if (!rows.length) return html`<p class="muted">${empty}</p>`;
+    const max = Math.max(1, ...rows.map(row => row.value ?? 0));
+    return rows.map(row => html`<div class="barrow" key=${row.name}><div><span>${row.name}</span><span>${row.shown}</span></div><div class="bar" style=${{ width: `${100 * (row.value ?? 0) / max}%` }}></div></div>`);
+  };
+  const Table = ({ head, rows }) => html`<div class="scroll"><table><thead><tr>${head.map(cell => html`<th key=${cell}>${cell}</th>`)}</tr></thead><tbody>${rows.map((row, index) => html`<tr key=${index}>${row.map((cell, column) => html`<td key=${column}>${cell}</td>`)}</tr>`)}</tbody></table></div>`;
+
+  /** A source without data gets one line and no numbers. */
+  function Missing({ source }) {
+    const what = { not_connected: 'Not connected', error: 'Not read' }[source.status] ?? 'No data';
+    return html`<div class="off"><span class="dot"></span><b>${source.label}</b><span>${what} · ${source.note}</span></div>`;
+  }
+  const readNote = source => `${source.note ?? ''}${source.readAt ? ` · read ${new Date(source.readAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}`;
+
+  function Social({ data, range }) {
+    const videos = data.youtube?.videos ?? [];
+    const since = Date.parse(data.refreshedAt) - range * 86400000;
+    const recent = videos.filter(video => Date.parse(video.published) >= since);
+    const history = data.history.slice(-range).filter(row => row.youtubeViews !== null);
+    return html`<section><h2>Social</h2>
+      ${data.youtube ? html`<div class="grid" style=${{ marginBottom: 12 }}>
+        <${Panel} title="YouTube @fitsylyfe" note=${`Partly connected. ${readNote(data.sources.youtube)}`}>
+          <${Facts} items=${[[`Uploads, last ${range} days`, count(recent.length)], ['Their views', count(sum(recent, 'views'))], [`Views, latest ${videos.length} uploads`, count(sum(videos, 'views'))]]}/>
+          ${history.length > 1 ? html`<${Chart} days=${history} series=${[{ name: 'Views', value: row => row.youtubeViews }]} label="YouTube views on recent uploads by day"/>`
+            : html`<p class="note">The view trend starts after the second daily refresh.</p>`}
+        <//>
+        <${Panel} title="Top videos by views">
+          ${videos.length ? html`<div class="scroll"><table><thead><tr><th>Video</th><th>Posted</th><th>Views</th></tr></thead><tbody>${[...videos].sort((a, b) => b.views - a.views).slice(0, 5).map(video => html`<tr key=${video.url}><td class="title"><a href=${video.url} target="_blank" rel="noreferrer">${video.title}</a></td><td>${shortDay(video.published.slice(0, 10))}</td><td>${count(video.views)}</td></tr>`)}</tbody></table></div>`
+            : html`<p class="muted">The feed lists no uploads.</p>`}
+        <//>
+      </div>` : html`<${Missing} source=${data.sources.youtube}/>`}
+      ${['instagram', 'tiktok', 'x'].map(id => html`<${Missing} key=${id} source=${data.sources[id]}/>`)}
+    </section>`;
+  }
+
+  function Product({ data, range, all }) {
+    if (!data.posthog) return html`<section><h2>Product</h2><${Missing} source=${data.sources.posthog}/></section>`;
+    const scope = all ? 'all' : 'real';
+    const key = name => all ? `${name}All` : name;
+    const days = data.posthog.days.slice(-range);
+    const steps = data.posthog.funnelSteps;
+    const funnel = data.posthog.funnel[range][scope];
+    const cohorts = data.posthog.retention[scope].slice(-Math.ceil(range / 7) - 1);
+    const habit = data.posthog.returning[scope].slice(-Math.ceil(range / 7));
+    const columns = Math.max(0, ...cohorts.map(cohort => cohort.weeks.length));
+    return html`<section><h2>Product · PostHog</h2>
+      <div class="grid">
+        <${Panel} title="Daily and weekly active people">
+          <${Chart} days=${days} series=${[{ name: 'DAU', value: day => day[key('dau')] }, { name: 'WAU', value: day => day[key('wau')] }]} label="Active people by day"/>
+        <//>
+        <${Panel} title="Searches per day">
+          <${Chart} days=${days} kind="bar" series=${[{ name: 'Searches', value: day => day[key('searches')] }]} label="Searches by day"/>
+        <//>
+        <${Panel} title="Signups per day">
+          <${Chart} days=${days} kind="bar" series=${[{ name: 'Signups', value: day => day[key('signups')] }]} label="Signups by day"/>
+        <//>
+        <${Panel} title="Funnel, people reaching each step in order" note="Percentages are of the first step.">
+          <${Bars} rows=${steps.map((step, index) => ({ name: step, value: funnel[index], shown: `${count(funnel[index])} · ${percent(funnel[index], funnel[0])}` }))}/>
+        <//>
+        <${Panel} title="Weekly retention" note="Share of each first-seen week active again that many weeks later. The current week is still filling.">
+          ${cohorts.length ? html`<${Table} head=${['First week', 'People', ...Array.from({ length: Math.max(0, columns - 1) }, (_, index) => `+${index + 1}`)]}
+            rows=${cohorts.map(cohort => [shortDay(cohort.week), count(cohort.weeks[0]), ...Array.from({ length: columns - 1 }, (_, index) => index + 1 < cohort.weeks.length ? percent(cohort.weeks[index + 1], cohort.weeks[0]) : '')])}/>`
+            : html`<p class="muted">No people yet in this range.</p>`}
+        <//>
+        <${Panel} title="People active on 2 or more days in a week">
+          ${habit.length ? html`<${Table} head=${['Week of', '2+ days', 'Active']} rows=${[...habit].reverse().map(row => [shortDay(row.week), count(row.twice), count(row.active)])}/>`
+            : html`<p class="muted">No people yet in this range.</p>`}
+        <//>
+      </div>
+      <details><summary>Daily numbers</summary><${Table} head=${['Day', 'DAU', 'WAU', 'Signups', 'Searches']}
+        rows=${[...days].reverse().map(day => [shortDay(day.date), count(day[key('dau')]), count(day[key('wau')]), count(day[key('signups')]), count(day[key('searches')])])}/></details>
+      <p class="note">${all ? 'Every event, including test accounts and development builds.' : 'Real people only: TestFlight and App Store builds, test accounts left out.'} ${readNote(data.sources.posthog)}</p>
+    </section>`;
+  }
+
+  function Backend({ data, range }) {
+    if (!data.axiom) return html`<section><h2>Backend</h2><${Missing} source=${data.sources.axiom}/></section>`;
+    const days = data.axiom.days.slice(-range);
+    const total = data.axiom.ranges[range];
+    const hasLogs = days.some(day => day.logErrors !== null);
+    return html`<section><h2>Backend · Axiom</h2>
+      <${Facts} items=${[['Requests', count(total.requests)], ['Server errors (5xx)', count(total.errors5xx)], ['Rejected (4xx)', count(total.errors4xx)], ['p95 latency', ms(total.p95)]]}/>
+      <div class="grid" style=${{ marginTop: 16 }}>
+        <${Panel} title="Requests per day"><${Chart} days=${days} kind="bar" series=${[{ name: 'Requests', value: day => day.requests }]} label="API requests by day"/><//>
+        <${Panel} title="Server errors per day"><${Chart} days=${days} kind="bar" series=${[{ name: '5xx', value: day => day.errors5xx }]} label="API 5xx errors by day"/><//>
+        <${Panel} title="p95 latency per day"><${Chart} days=${days} format=${ms} series=${[{ name: 'p95', value: day => day.p95 }]} label="p95 latency by day"/><//>
+        <${Panel} title="Routes with the most 5xx">
+          <${Bars} empty="No server errors in this range." rows=${total.routes.map(row => ({ name: `${row.method} ${row.route}`, value: row.errors, shown: count(row.errors) }))}/>
+        <//>
+        ${hasLogs && html`<${Panel} title="Vercel error log lines per day"><${Chart} days=${days} kind="bar" series=${[{ name: 'Error lines', value: day => day.logErrors }]} label="Error log lines by day"/><//>`}
+      </div>
+      <p class="note">${readNote(data.sources.axiom)}</p>
+    </section>`;
+  }
+
+  function Health({ data, range }) {
+    const revenue = data.revenuecat, cost = data.cost, sentry = data.sentry, supabase = data.supabase;
+    const history = data.history.slice(-range);
+    const errors = sentry?.days.slice(-range) ?? [];
+    return html`<section><h2>Other health</h2>
+      <div class="grid">
+        ${revenue ? html`<${Panel} title="Subscriptions and revenue · RevenueCat" note=${readNote(data.sources.revenuecat)}>
+          <${Facts} items=${[['Active subscriptions', count(revenue.activeSubscriptions)], ['Active trials', count(revenue.activeTrials)], ['MRR', usd(revenue.mrr)], ['Revenue, 28 days', usd(revenue.revenue28d)], ['New customers, 28 days', count(revenue.newCustomers28d)]]}/>
+          ${history.length > 1 ? html`<${Chart} days=${history} series=${[{ name: 'Trials', value: row => row.activeTrials }, { name: 'Subscriptions', value: row => row.activeSubscriptions }]} label="Trials and subscriptions by day"/>`
+            : html`<p class="note">The trend starts after the second daily refresh.</p>`}
+        <//>` : html`<${Missing} source=${data.sources.revenuecat}/>`}
+        ${sentry ? html`<${Panel} title="App and API errors · Sentry" note=${readNote(data.sources.sentry)}>
+          <${Facts} items=${[[`Errors, last ${range} days`, count(sum(errors, 'errors'))]]}/>
+          <${Chart} days=${errors} kind="bar" series=${[{ name: 'Errors', value: day => day.errors }]} label="Sentry errors by day"/>
+        <//>` : html`<${Missing} source=${data.sources.sentry}/>`}
+        ${supabase ? html`<${Panel} title="Database · Supabase" note=${readNote(data.sources.supabase)}>
+          <${Facts} items=${[['Healthy projects', `${supabase.healthy} of ${supabase.projects}`], ['Recent API requests', count(supabase.apiRequests)]]}/>
+        <//>` : html`<${Missing} source=${data.sources.supabase}/>`}
+        ${cost ? html`<${Panel} title="Cost this month" note=${`${data.sources.cost.note} on ${new Date(cost.refreshedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Estimated and hand-entered rows keep their label.`}>
+          <${Facts} items=${[['Measured spend', usd(cost.spendUsd)], ['Projected', usd(cost.projectedUsd)], ['With estimates', usd(cost.projectedWithEstimatesUsd)]]}/>
+          <div class="wrap"><${Table} head=${['Service', 'Projected']} rows=${cost.services.map(service => [html`${service.name}<span class="basis">${service.basis}</span>`, usd(service.projectedUsd)])}/></div>
+        <//>` : html`<${Missing} source=${data.sources.cost}/>`}
+      </div>
+    </section>`;
+  }
+
+  function Tiles({ data, range, all }) {
+    const scope = name => all ? `${name}All` : name;
+    const product = data.posthog?.days.slice(-range);
+    const api = data.axiom?.ranges[range];
+    const who = all ? '' : 'Real ';
+    const tiles = [
+      [`${who}DAU, average`, product && oneDecimal(sum(product, scope('dau')) / product.length), 'posthog'],
+      [all ? 'Signups' : 'Real signups', product && count(sum(product, scope('signups'))), 'posthog'],
+      [all ? 'Searches' : 'Real searches', product && count(sum(product, scope('searches'))), 'posthog'],
+      ['API 5xx rate', api && percent(api.errors5xx, api.requests), 'axiom'],
+      ['p95 latency', api && ms(api.p95), 'axiom'],
+      ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
+    ];
+    return html`<div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
+      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source].status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div>`;
+  }
+
+  function Dashboard({ data }) {
+    const [range, setRange] = useState(() => [7, 28, 90].includes(stored('range')) ? stored('range') : 28);
+    const [all, setAll] = useState(() => stored('includeTest') === true);
+    const at = new Date(data.refreshedAt);
+    const stale = Date.now() - at.getTime() > STALE_HOURS * 3600000;
+    const through = data.posthog?.days.at(-1).date ?? data.axiom?.days.at(-1).date;
+    return html`<${React.Fragment}>
+      <header>
+        <div>
+          <h1>Fitsy metrics</h1>
+          <p class="muted">Refreshed ${at.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}${through ? ` · complete days through ${shortDay(through)}` : ''}</p>
+          ${stale && html`<p class="stale" role="status">Stale: no refresh for more than ${STALE_HOURS} hours.</p>`}
+        </div>
+        <div class="controls">
+          <div class="ranges" role="group" aria-label="Date range">${[7, 28, 90].map(days => html`<button key=${days} type="button" aria-pressed=${range === days} onClick=${() => { setRange(days); remember('range', days); }}>${days} days</button>`)}</div>
+          <label class="switch"><input type="checkbox" checked=${all} onChange=${event => { setAll(event.target.checked); remember('includeTest', event.target.checked); }}/> Include test users</label>
+        </div>
+      </header>
+      <${Tiles} data=${data} range=${range} all=${all}/>
+      <section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/><${Missing} source=${data.sources.installs}/></section>
+      <${Social} data=${data} range=${range}/>
+      <${Product} data=${data} range=${range} all=${all}/>
+      <${Backend} data=${data} range=${range}/>
+      <${Health} data=${data} range=${range}/>
+    <//>`;
+  }
+
+  function Picker({ onData }) {
+    const [problem, setProblem] = useState(null);
+    const open = async event => {
+      try {
+        const data = JSON.parse(await event.target.files[0].text());
+        if (data.version !== 1) throw new Error('not a snapshot');
+        onData(data);
+      } catch { setProblem('That file is not a metrics snapshot.'); }
+    };
+    return html`<h1>Fitsy metrics</h1><p class="muted">No snapshot was found beside this page.</p>
+      <p><label>Open snapshot file <input type="file" accept=".json,application/json" onChange=${open}/></label></p>
+      ${problem && html`<p class="stale">${problem}</p>`}`;
+  }
+
+  function App({ initial }) {
+    const [data, setData] = useState(initial);
+    return data ? html`<${Dashboard} data=${data}/>` : html`<${Picker} onData=${setData}/>`;
+  }
+
+  async function load() {
+    try {
+      const response = await fetch('snapshot.json', { cache: 'no-store' });
+      if (response.ok) return await response.json();
+    } catch { /* opened from a file, or nothing published beside the page */ }
+    const inline = document.getElementById('inline-snapshot').textContent.trim();
+    return inline ? JSON.parse(inline) : null;
+  }
+
+  load().catch(() => null).then(initial => ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} initial=${initial}/>`));
+})();
+</script>

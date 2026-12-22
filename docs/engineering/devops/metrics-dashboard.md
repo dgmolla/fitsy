@@ -1,0 +1,67 @@
+# Metrics dashboard
+
+> **Status:** living · **Last verified:** 2026-12-21
+
+**TL;DR:** A read-only script writes a snapshot of Fitsy's numbers, and a private claude.ai artifact draws it.
+
+```mermaid
+flowchart LR
+  K["~/.config/fitsy/*.env"] --> R["scripts/metrics/refresh.mjs"]
+  P["provider APIs, read only"] --> R
+  R --> S["~/.config/fitsy/metrics/snapshot.json"]
+  S --> A["private claude.ai artifact: dashboard.html + snapshot.json"]
+```
+
+Keys stay on the Mac.
+The snapshot is built field by field from each response.
+The script also writes no snapshot or page if one of the dashboard's own provider keys appears in them; the cost collector's keys are not part of that check.
+
+## Open it
+
+- Open the artifact link in any browser signed in to claude.ai, phone included.
+  The link is private and is kept in `~/.config/fitsy/metrics/artifact-url`, not in this repository.
+- Without claude.ai, open `~/.config/fitsy/metrics/fitsy-metrics.html`, which carries the latest snapshot inside it.
+  It loads React from cdnjs, so it needs a network connection.
+- If the page finds no snapshot, choose `snapshot.json` with its file button.
+
+The header shows when the snapshot was made and warns once it is more than 26 hours old.
+The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not included.
+"Include test users" changes the PostHog numbers only.
+
+## Refresh it
+
+Run this every morning at 7 AM Pacific, from an up-to-date `main`:
+
+1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
+   `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates, no cost' --id fitsy-metrics-refresh -- node <that checkout>/scripts/metrics/refresh.mjs`.
+   Keep the checkout path and the id the same every day, so one Always allow covers every run.
+   Without the secret the Backend panel reads Not connected.
+   It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
+   It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
+2. Publish the new snapshot to the same link.
+   Copy `snapshot.json` to the session's scratch folder, read the artifact at the saved link, then publish `scripts/metrics/dashboard.html` to that `url` with `files: {"snapshot.json": <the copy>}`.
+   For the first publish, omit `url` and save the returned link to `artifact-url`.
+
+Point-in-time numbers (MRR, trials, YouTube views, projected cost) have no history at the provider.
+Their trends grow from `history.jsonl`, one line for each day the script ran.
+
+## Sources
+
+| Source | Status | How it connects |
+|--------|--------|-----------------|
+| PostHog | connected | `posthog-query.env`: `POSTHOG_QUERY_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST` |
+| Axiom | needs a query token | `axiom.env`: `AXIOM_READ_TOKEN`, `AXIOM_ORG`; an `AXIOM_TOKEN` environment variable replaces both. The key file's token is refused for queries (HTTP 403) |
+| RevenueCat | connected | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` |
+| Sentry | connected | `sentry.env`: `SENTRY_READ_TOKEN`, `SENTRY_ORG` |
+| Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
+| Cost summary | connected | `cost-snapshot.json` from the cost collector |
+| YouTube @fitsylyfe | partial | The public channel feed, latest 15 uploads with views. Likes, comments and subscribers need a YouTube Data API key |
+| Meta ads | not connected | Needs a Meta Business system-user token with `ads_read` |
+| Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
+| TikTok @fitsy.lyfe | not connected | Needs a TikTok developer app with `user.info.stats` and `video.list` |
+| X @fitsy_lyfe | not connected | Needs an X developer app, which charges per read |
+| Installs, CPI, ROAS | not tracked | The app has no Meta SDK, and there is no App Store Connect API key |
+
+A key file for a source marked "not connected" does nothing until a reader for it is added to `scripts/metrics/sources.mjs`.
+
+Real users, the default, are events from TestFlight and App Store builds whose event and person are not marked `$internal_or_test_user`.
