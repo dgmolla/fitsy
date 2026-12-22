@@ -35,7 +35,6 @@ Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
    From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
    The wrapper is the fixed file the Always allow covers, so keep the checkout path and the id the same for every run.
-   Keep the checkout path and the id the same every day, so one Always allow covers every run.
    Without the secret the Backend panel reads Not connected.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
    It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
