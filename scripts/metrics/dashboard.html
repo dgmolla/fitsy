@@ -141,6 +141,42 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
   }
   const readNote = source => `${source.note ?? ''}${source.readAt ? ` · read ${new Date(source.readAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}`;
 
+  function MetaAds({ data, range }) {
+    const meta = data.meta;
+    const money = value => value === null || value === undefined ? '—' : value.toLocaleString('en-US', { style: 'currency', currency: meta?.currency ?? 'USD' });
+    const perClick = (spend, clicks) => clicks ? money(spend / clicks) : '—';
+    const lines = (items, first) => [...items].sort((a, b) => b.ranges[range].spend - a.ranges[range].spend).map(item => {
+      const { spend, impressions, linkClicks } = item.ranges[range];
+      return [...first(item), money(spend), count(impressions), count(linkClicks), percent(linkClicks, impressions), perClick(spend, linkClicks)];
+    });
+    const installs = html`<${Missing} source=${data.sources.installs}/>`;
+    if (!meta) return html`<section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/>${installs}</section>`;
+    const days = meta.days.slice(-range);
+    const spend = sum(days, 'spend'), impressions = sum(days, 'impressions'), clicks = sum(days, 'linkClicks');
+    const tail = ['Spend', 'Impressions', 'Link clicks', 'CTR', 'Cost per link click'];
+    return html`<section><h2>Meta ads</h2>
+      <${Facts} items=${[['Spend', money(spend)], ['Impressions', count(impressions)], ['Link clicks', count(clicks)], ['CTR', percent(clicks, impressions)], ['Cost per link click', perClick(spend, clicks)]]}/>
+      <div style=${{ marginTop: 16, maxWidth: 500 }}>
+        <${Panel} title="Spend per day"><${Chart} days=${days} kind="bar" format=${money} series=${[{ name: 'Spend', value: day => day.spend }]} label="Meta ad spend by day"/><//>
+      </div>
+      <div style=${{ marginTop: 20 }}>
+        <${Panel} title="Campaigns" note="Link clicks only, not every click. Budgets are as set in Ads Manager.">
+          ${meta.campaigns.length ? html`<div class="wrap"><${Table} head=${['Campaign', 'Status', 'Budget', ...tail]}
+            rows=${lines(meta.campaigns, item => [item.name, item.status, item.lifetimeBudget !== null ? `${money(item.lifetimeBudget)} lifetime` : item.dailyBudget !== null ? `${money(item.dailyBudget)} a day` : '—'])}/></div>`
+            : html`<p class="muted">No campaigns on this ad account.</p>`}
+        <//>
+      </div>
+      <div style=${{ marginTop: 20 }}>
+        <${Panel} title="Ads by spend">
+          ${meta.ads.length ? html`<div class="wrap"><${Table} head=${['Ad', 'Campaign', 'Status', ...tail]} rows=${lines(meta.ads, item => [item.name, item.campaign ?? '—', item.status])}/></div>`
+            : html`<p class="muted">No ads on this ad account.</p>`}
+        <//>
+      </div>
+      <p class="note">${readNote(data.sources.meta)} · complete days in ${meta.timeZone ?? 'the account time zone'}</p>
+      <div style=${{ marginTop: 12 }}>${installs}</div>
+    </section>`;
+  }
+
   function Social({ data, range }) {
     const videos = data.youtube?.videos ?? [];
     const since = Date.parse(data.refreshedAt) - range * 86400000;
@@ -284,7 +320,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         </div>
       </header>
       <${Tiles} data=${data} range=${range} all=${all}/>
-      <section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/><${Missing} source=${data.sources.installs}/></section>
+      <${MetaAds} data=${data} range=${range}/>
       <${Social} data=${data} range=${range}/>
       <${Product} data=${data} range=${range} all=${all}/>
       <${Backend} data=${data} range=${range}/>
