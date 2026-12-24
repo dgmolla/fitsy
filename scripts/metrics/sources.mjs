@@ -246,10 +246,131 @@ export async function readYoutube({ fetchImpl }) {
   return { status: 'partial', note: 'Views from the public feed; likes, comments and subscribers need a YouTube Data API key', data: { videos } };
 }
 
+// --- Meta ads ----------------------------------------------------------------
+
+const GRAPH = 'https://graph.facebook.com/v27.0';
+const META_PAGES = 40;
+// effective_status values the Marketing API documents, in the words the page shows. ARCHIVED and DELETED are left out.
+const META_STATUS = {
+  ACTIVE: 'Active', PREAPPROVED: 'Scheduled', PENDING_REVIEW: 'In review', IN_PROCESS: 'In review', DISAPPROVED: 'Rejected',
+  PAUSED: 'Paused', CAMPAIGN_PAUSED: 'Paused', ADSET_PAUSED: 'Paused', WITH_ISSUES: 'Has issues', PENDING_BILLING_INFO: 'Billing hold',
+  COMPLETED: 'Completed',
+};
+const META_HIDDEN = new Set(['ARCHIVED', 'DELETED']);
+
+/** Meta answers a refused or expired token with HTTP 400 and a code in the body, so the code decides what the page says. */
+function metaFailure(status, body) {
+  const code = body?.error?.code;
+  if (code === 190) return new ProviderError(401);
+  if (code === 10 || code === 200) return new ProviderError(403);
+  return new ProviderError(status);
+}
+
+/**
+ * Four reads of one ad account, as complete Los Angeles days (Meta reports in the account's own time zone, which is Los
+ * Angeles). Only sums leave this function: the page works out CTR and cost per link click, and no Meta ID is kept.
+ */
+export async function readMeta({ token, fetchImpl, now }) {
+  const days = completeDays(now);
+  const headers = { authorization: `Bearer ${token}` };
+  // Paging URLs come from Meta and may carry the token, so they are followed only on Meta's host and never stored.
+  let capped = false;
+  const get = async (path, params) => {
+    const rows = [];
+    let url = `${GRAPH}${path}?${new URLSearchParams(params)}`;
+    for (let page = 0; url && page < META_PAGES; page += 1) {
+      const response = await fetchImpl(url, { headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+      if (!response.ok) throw metaFailure(response.status, await response.json().catch(() => null));
+      const body = await response.json();
+      if (!Array.isArray(body.data)) throw new Error('Meta returned no data list');
+      rows.push(...body.data);
+      const next = body.paging?.next;
+      url = typeof next === 'string' && next.startsWith('https://graph.facebook.com/') ? next : null;
+      if (url && page === META_PAGES - 1) capped = true;
+    }
+    return rows;
+  };
+  const accountFields = { fields: 'account_id,name,currency,timezone_name' };
+  let accounts = await get('/me/assigned_ad_accounts', accountFields);
+  if (!accounts.length) accounts = await get('/me/adaccounts', accountFields);
+  const account = accounts[0];
+  if (!account?.account_id) throw new ProviderError(403);
+  const act = `/act_${encodeURIComponent(account.account_id)}`;
+
+  const [campaignRows, adRows, insightRows] = await Promise.all([
+    get(`${act}/campaigns`, { fields: 'name,effective_status,objective,lifetime_budget,daily_budget,start_time,stop_time', limit: '500' }),
+    get(`${act}/ads`, { fields: 'name,effective_status,campaign_id', limit: '500' }),
+    get(`${act}/insights`, {
+      level: 'ad', time_increment: '1', time_range: JSON.stringify({ since: days[0], until: days[days.length - 1] }),
+      fields: 'campaign_id,ad_id,spend,impressions,inline_link_clicks', limit: '500',
+    }),
+  ]);
+
+  const blank = () => ({ spend: 0, impressions: 0, linkClicks: 0 });
+  const add = (total, row) => {
+    total.spend += num(row.spend) ?? 0;
+    total.impressions += num(row.impressions) ?? 0;
+    total.linkClicks += num(row.inline_link_clicks) ?? 0;
+  };
+  const rangesOf = rows => Object.fromEntries(RANGES.map(range => {
+    const total = blank();
+    const since = days[days.length - range];
+    for (const row of rows) if (row.date_start >= since) add(total, row);
+    return [range, { spend: Math.round(total.spend * 100) / 100, impressions: total.impressions, linkClicks: total.linkClicks }];
+  }));
+  const byDay = new Map(days.map(date => [date, blank()]));
+  const byCampaign = new Map();
+  const byAd = new Map();
+  const group = (map, id, row) => { if (!map.has(id)) map.set(id, []); map.get(id).push(row); };
+  for (const row of insightRows) {
+    if (byDay.has(row.date_start)) add(byDay.get(row.date_start), row);
+    group(byCampaign, row.campaign_id, row);
+    group(byAd, row.ad_id, row);
+  }
+
+  const status = (raw, { start, stop } = {}) => {
+    if (META_HIDDEN.has(raw)) return null;
+    const label = META_STATUS[raw] ?? 'Other';
+    if (label === 'Active' && stop && Date.parse(stop) < now.getTime()) return 'Completed';
+    if (label === 'Active' && start && Date.parse(start) > now.getTime()) return 'Scheduled';
+    return label;
+  };
+  // Meta sends budgets as strings of minor currency units.
+  const dollars = value => (num(value) === null ? null : num(value) / 100);
+  const campaigns = [];
+  const campaignNames = new Map();
+  for (const row of campaignRows) {
+    const label = status(row.effective_status, { start: row.start_time, stop: row.stop_time });
+    if (!label) continue;
+    campaignNames.set(row.id, text(row.name));
+    campaigns.push({
+      name: text(row.name), status: label, lifetimeBudget: dollars(row.lifetime_budget), dailyBudget: dollars(row.daily_budget),
+      start: text(row.start_time, 30), stop: text(row.stop_time, 30), ranges: rangesOf(byCampaign.get(row.id) ?? []),
+    });
+  }
+  const ads = [];
+  for (const row of adRows) {
+    const label = status(row.effective_status);
+    if (!label) continue;
+    ads.push({ name: text(row.name), campaign: campaignNames.get(row.campaign_id) ?? null, status: label, ranges: rangesOf(byAd.get(row.id) ?? []) });
+  }
+
+  const partial = accounts.length > 1 || capped;
+  return {
+    status: partial ? 'partial' : 'connected',
+    note: capped ? 'Meta returned more pages than one refresh reads, so totals may be low' : partial ? 'This token sees more than one ad account; the first is shown' : 'Read-only ads_read token',
+    data: {
+      currency: text(account.currency, 8), timeZone: text(account.timezone_name, 60),
+      days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),
+      campaigns, ads,
+    },
+  };
+}
+
 // --- Which sources exist -----------------------------------------------------
 
 export const SOURCES = {
-  meta: { label: 'Meta ads', needs: 'a Meta Business system-user token with ads_read' },
+  meta: { label: 'Meta ads', needs: 'META_ADS_TOKEN, the kept meta-ads-read token (a never-expiring ads_read system-user token)' },
   instagram: { label: 'Instagram @fitsy.lyfe', needs: 'a Meta app token with Instagram insights scopes' },
   tiktok: { label: 'TikTok @fitsy.lyfe', needs: 'a TikTok developer app with user.info.stats and video.list' },
   youtube: { label: 'YouTube @fitsylyfe' },
@@ -292,6 +413,10 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   if (sentryToken && sentryOrg) readers.sentry = () => readSentry({ token: sentryToken, org: sentryOrg, fetchImpl });
   const supabaseToken = secret('supabase.env', 'SUPABASE_ACCESS_TOKEN');
   if (supabaseToken) readers.supabase = () => readSupabase({ token: supabaseToken, fetchImpl });
+  if (env.META_ADS_TOKEN) {
+    secrets.push(env.META_ADS_TOKEN);
+    readers.meta = () => readMeta({ token: env.META_ADS_TOKEN, fetchImpl, now });
+  }
   const costFile = resolve(dir, 'cost-snapshot.json');
   if (existsSync(costFile)) readers.cost = () => readCost({ file: costFile });
   return { readers, secrets };

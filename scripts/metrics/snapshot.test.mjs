@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refresh } from './refresh.mjs';
-import { readAxiom, readPosthog } from './sources.mjs';
+import { readAxiom, readMeta, readPosthog } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const NOW = new Date('2026-12-21T15:00:00Z');
@@ -31,15 +31,15 @@ const feed = title => `<?xml version="1.0" encoding="UTF-8"?>
  </entry>
 </feed>`;
 
-async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)) } = {}) {
+async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)), env = {}, meta = () => new Response('{}', { status: 500 }) } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'metrics-'));
   try {
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'revenuecat.env'), `REVENUECAT_METRICS_READ_KEY=${KEY}\nREVENUECAT_PROJECT_ID=proj1\n`);
-    const fetchImpl = async url => url.startsWith('https://api.revenuecat.com/') ? revenue() : youtube();
+    const fetchImpl = async (url, init) => url.startsWith('https://api.revenuecat.com/') ? revenue() : url.startsWith('https://graph.facebook.com/') ? meta(url, init) : youtube();
     const out = join(config, 'metrics');
-    await run({ out, start: () => refresh({ home, env: {}, now: NOW, fetchImpl }) });
+    await run({ out, start: () => refresh({ home, env, now: NOW, fetchImpl }) });
   } finally { rmSync(home, { recursive: true, force: true }); }
 }
 
@@ -134,4 +134,117 @@ test('axiom queries bin a named field and read the first table when a second one
   const { data } = await readAxiom({ token: KEY, fetchImpl, now: NOW });
   assert.deepEqual(data.days.at(-1), { date: '2026-12-20', requests: 40, errors5xx: 1, errors4xx: 3, p95: 220, logErrors: 0 });
   assert.deepEqual(data.ranges[28].routes, [{ route: '/api/search', method: 'GET', errors: 1 }]);
+});
+
+// Intent: the captain's Dec 23 words "we need it to work in dashboard". Responses have the live Marketing API's shape: numbers as
+// strings, insights split over two pages, insight days as date_start, a next link on Meta's host. IDs are made up.
+const GRAPH = 'https://graph.facebook.com/v27.0';
+const TOKEN = 'EAAfixturemetatoken1234567890';
+const page = (data, next) => Response.json(next ? { data, paging: { cursors: { before: 'a', after: 'b' }, next } } : { data });
+const insight = (date, ad, spend, impressions, clicks) => ({ campaign_id: 'c1', ad_id: ad, spend, impressions, inline_link_clicks: clicks, date_start: date, date_stop: date });
+
+function metaApi({ accounts = [{ account_id: '1001', name: 'Fitsy', currency: 'USD', timezone_name: 'America/Los_Angeles', id: 'act_1001' }], campaignName = 'Pho launch' } = {}) {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, init });
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/assigned_ad_accounts')) return page(accounts);
+    if (pathname.endsWith('/campaigns')) {
+      return page([
+        { id: 'c1', name: campaignName, effective_status: 'ACTIVE', lifetime_budget: '28000', start_time: '2026-12-10T08:00:00-0800', stop_time: '2027-01-10T08:00:00-0800' },
+        { id: 'c2', name: 'Old test', effective_status: 'ARCHIVED', daily_budget: '500' },
+        { id: 'c3', name: 'Paused test', effective_status: 'PAUSED', daily_budget: '1500' },
+      ]);
+    }
+    if (pathname.endsWith('/ads')) {
+      return page([
+        { id: 'a1', name: 'Noodles hook', effective_status: 'ACTIVE', campaign_id: 'c1' },
+        { id: 'a2', name: 'Bowl hook', effective_status: 'DISAPPROVED', campaign_id: 'c1' },
+        { id: 'a3', name: 'Mystery', effective_status: 'SOMETHING_NEW', campaign_id: 'c3' },
+        { id: 'a4', name: 'Gone', effective_status: 'DELETED', campaign_id: 'c1' },
+      ]);
+    }
+    assert.equal(searchParams.get('level'), 'ad');
+    assert.equal(searchParams.get('time_increment'), '1');
+    assert.deepEqual(JSON.parse(searchParams.get('time_range')), { since: '2026-09-22', until: '2026-12-20' });
+    if (!searchParams.has('after')) {
+      return page([insight('2026-12-20', 'a1', '12.50', '1800', '30'), insight('2026-12-19', 'a1', '10.25', '1500', '20'), insight('2026-12-20', 'a2', '4.00', '700', '4')], `${url}&after=b`);
+    }
+    return page([insight('2026-12-01', 'a1', '20.00', '4000', '40'), insight('2026-10-01', 'a2', '8.00', '1000', '2')]);
+  };
+  return { fetchImpl, seen };
+}
+
+test('meta ranges add up across both insight pages, with statuses and budgets in dollars and no IDs kept', async () => {
+  const { fetchImpl, seen } = metaApi();
+  const { data, status } = await readMeta({ token: TOKEN, fetchImpl, now: NOW });
+  assert.equal(status, 'connected');
+  assert.equal(data.currency, 'USD');
+  assert.equal(data.days.length, 90);
+  assert.deepEqual(data.days.at(-1), { date: '2026-12-20', spend: 16.5, impressions: 2500, linkClicks: 34 });
+  assert.deepEqual(data.days.at(-5), { date: '2026-12-16', spend: 0, impressions: 0, linkClicks: 0 });
+  assert.deepEqual(data.campaigns.map(({ name, status: s, lifetimeBudget, dailyBudget }) => [name, s, lifetimeBudget, dailyBudget]), [['Pho launch', 'Active', 280, null], ['Paused test', 'Paused', null, 15]]);
+  assert.deepEqual(data.campaigns[0].ranges, { 7: { spend: 26.75, impressions: 4000, linkClicks: 54 }, 28: { spend: 46.75, impressions: 8000, linkClicks: 94 }, 90: { spend: 54.75, impressions: 9000, linkClicks: 96 } });
+  assert.deepEqual(data.ads.map(ad => [ad.name, ad.campaign, ad.status]), [['Noodles hook', 'Pho launch', 'Active'], ['Bowl hook', 'Pho launch', 'Rejected'], ['Mystery', 'Paused test', 'Other']]);
+  assert.deepEqual(data.ads[1].ranges[7], { spend: 4, impressions: 700, linkClicks: 4 });
+  assert.deepEqual(data.ads[2].ranges[90], { spend: 0, impressions: 0, linkClicks: 0 });
+  assert.doesNotMatch(JSON.stringify(data), /act_1001|"c1"|"a1"|1001/);
+  assert.equal(seen.length, 5);
+  assert.ok(seen.every(({ init }) => init.headers.authorization === `Bearer ${TOKEN}`));
+  assert.ok(seen.every(({ url }) => url.startsWith(`${GRAPH}/`) && !url.includes(TOKEN)));
+});
+
+test('a token that sees two ad accounts reads the first and marks Meta partial', async () => {
+  const accounts = [{ account_id: '1001', currency: 'USD', timezone_name: 'America/Los_Angeles' }, { account_id: '1002', currency: 'EUR', timezone_name: 'Europe/Paris' }];
+  const { status, data } = await readMeta({ token: TOKEN, fetchImpl: metaApi({ accounts }).fetchImpl, now: NOW });
+  assert.equal(status, 'partial');
+  assert.equal(data.currency, 'USD');
+});
+
+test('a next link off Meta\'s host is never fetched with the token', async () => {
+  const hosts = [];
+  const fetchImpl = async url => {
+    hosts.push(new URL(url).host);
+    if (url.includes('assigned_ad_accounts')) return page([{ account_id: '1001', currency: 'USD', timezone_name: 'America/Los_Angeles' }], 'https://evil.example/steal');
+    return page([]);
+  };
+  await readMeta({ token: TOKEN, fetchImpl, now: NOW });
+  assert.equal(hosts.includes('evil.example'), false);
+});
+
+// Intent: an expired or refused Meta token reads as a refused key. Meta sends that as HTTP 400 with a code in the body.
+test('Meta HTTP 400 with code 190 reads as a refused key and no token reaches any output', async () => {
+  await withHome(async ({ out, start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.meta.status, 'not_connected');
+    assert.match(snapshot.sources.meta.note, /key was refused \(HTTP 401\)/);
+    assert.equal('meta' in snapshot, false);
+    assert.equal(written(out).includes(TOKEN), false);
+  }, { env: { META_ADS_TOKEN: TOKEN }, meta: () => Response.json({ error: { message: `Error validating access token ${TOKEN}`, type: 'OAuthException', code: 190 } }, { status: 400 }) });
+});
+
+test('Meta codes 10 and 200 read as HTTP 403 and any other 400 stays a failed read', async () => {
+  const answer = (code, httpStatus = 400) => readMeta({ token: TOKEN, now: NOW, fetchImpl: async () => Response.json({ error: { code } }, { status: httpStatus }) }).catch(error => error.status);
+  assert.equal(await answer(10), 403);
+  assert.equal(await answer(200), 403);
+  assert.equal(await answer(17), 400);
+});
+
+test('nothing is written when the Meta token turns up in a campaign name', async () => {
+  const { fetchImpl } = metaApi({ campaignName: `Leak ${TOKEN}` });
+  await withHome(async ({ out, start }) => {
+    await assert.rejects(start(), /key value reached the snapshot/);
+    assert.equal(existsSync(join(out, 'snapshot.json')), false);
+  }, { env: { META_ADS_TOKEN: TOKEN }, meta: fetchImpl });
+});
+
+// Intent: totals are never silently low. A read that stops at the page cap says so (reviewer finding on PR 1188).
+test('a read that hits the page cap marks Meta partial instead of connected', async () => {
+  const fetchImpl = async url => {
+    if (url.includes('assigned_ad_accounts')) return page([{ account_id: '1001', currency: 'USD', timezone_name: 'America/Los_Angeles' }]);
+    return page([], `${GRAPH}/endless?after=${Math.random()}`);
+  };
+  const { status, note } = await readMeta({ token: TOKEN, fetchImpl, now: NOW });
+  assert.equal(status, 'partial');
+  assert.match(note, /totals may be low/);
 });

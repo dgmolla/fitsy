@@ -1,6 +1,6 @@
 # Metrics dashboard
 
-> **Status:** living · **Last verified:** 2026-12-21
+> **Status:** living · **Last verified:** 2026-12-23
 
 **TL;DR:** A read-only script writes a snapshot of Fitsy's numbers, and a private claude.ai artifact draws it.
 
@@ -33,9 +33,11 @@ The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not inc
 Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 
 1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
-   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
+   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom","META_ADS_TOKEN":"meta-ads-read"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates and Meta for ad performance, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
    The wrapper is the fixed file the Always allow covers, so keep the checkout path and the id the same for every run.
-   Without the secret the Backend panel reads Not connected.
+   Without the `axiom` secret the Backend panel reads Not connected, and without `meta-ads-read` the Meta ads section does.
+   Always allowed is set only in Infinitary's own window on the Mac, never from the phone, which offers Only this time and Allow for this task.
+   Set `axiom` and `meta-ads-read` to Always allowed there, or each daily refresh asks again.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
    It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
 2. Publish the new snapshot to the same link.
@@ -56,7 +58,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
 | Cost summary | connected | `cost-snapshot.json` from the cost collector |
 | YouTube @fitsylyfe | partial | The public channel feed, latest 15 uploads with views. Likes, comments and subscribers need a YouTube Data API key |
-| Meta ads | not connected | Needs a Meta Business system-user token with `ads_read` |
+| Meta ads | connected once `meta-ads-read` is kept | The kept `meta-ads-read` secret, injected as `META_ADS_TOKEN`: a never-expiring `ads_read` system-user token for one ad account, with no ad account ID kept. Reads campaigns, ads and daily insights from the Marketing API, and shows spend, impressions, link clicks, CTR, cost per link click and status for 7, 28 and 90 complete Los Angeles days. Clicks are link clicks, and ad spend stays out of the cost summary. Meta's HTTP 400 with code 190 reads as a refused key. A token that sees more than one ad account reads the first and shows partial |
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
 | TikTok @fitsy.lyfe | not connected | Needs a TikTok developer app with `user.info.stats` and `video.list` |
 | X @fitsy_lyfe | not connected | Needs an X developer app, which charges per read |
