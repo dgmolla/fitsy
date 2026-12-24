@@ -274,6 +274,7 @@ export async function readMeta({ token, fetchImpl, now }) {
   const days = completeDays(now);
   const headers = { authorization: `Bearer ${token}` };
   // Paging URLs come from Meta and may carry the token, so they are followed only on Meta's host and never stored.
+  let capped = false;
   const get = async (path, params) => {
     const rows = [];
     let url = `${GRAPH}${path}?${new URLSearchParams(params)}`;
@@ -285,6 +286,7 @@ export async function readMeta({ token, fetchImpl, now }) {
       rows.push(...body.data);
       const next = body.paging?.next;
       url = typeof next === 'string' && next.startsWith('https://graph.facebook.com/') ? next : null;
+      if (url && page === META_PAGES - 1) capped = true;
     }
     return rows;
   };
@@ -353,10 +355,10 @@ export async function readMeta({ token, fetchImpl, now }) {
     ads.push({ name: text(row.name), campaign: campaignNames.get(row.campaign_id) ?? null, status: label, ranges: rangesOf(byAd.get(row.id) ?? []) });
   }
 
-  const partial = accounts.length > 1;
+  const partial = accounts.length > 1 || capped;
   return {
     status: partial ? 'partial' : 'connected',
-    note: partial ? 'This token sees more than one ad account; the first is shown' : 'Read-only ads_read token',
+    note: capped ? 'Meta returned more pages than one refresh reads, so totals may be low' : partial ? 'This token sees more than one ad account; the first is shown' : 'Read-only ads_read token',
     data: {
       currency: text(account.currency, 8), timeZone: text(account.timezone_name, 60),
       days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),

@@ -237,3 +237,14 @@ test('nothing is written when the Meta token turns up in a campaign name', async
     assert.equal(existsSync(join(out, 'snapshot.json')), false);
   }, { env: { META_ADS_TOKEN: TOKEN }, meta: fetchImpl });
 });
+
+// Intent: totals are never silently low. A read that stops at the page cap says so (reviewer finding on PR 1188).
+test('a read that hits the page cap marks Meta partial instead of connected', async () => {
+  const fetchImpl = async url => {
+    if (url.includes('assigned_ad_accounts')) return page([{ account_id: '1001', currency: 'USD', timezone_name: 'America/Los_Angeles' }]);
+    return page([], `${GRAPH}/endless?after=${Math.random()}`);
+  };
+  const { status, note } = await readMeta({ token: TOKEN, fetchImpl, now: NOW });
+  assert.equal(status, 'partial');
+  assert.match(note, /totals may be low/);
+});
