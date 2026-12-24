@@ -1,7 +1,7 @@
 // Read-only readers for the metrics dashboard. Each returns a new object built field by field, so nothing a provider adds to a
 // response can reach the snapshot, which is published. An error message can quote a response body (a failed JSON parse does), so
 // whoever catches one must keep only its status or kind.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { keyFromEnvFile } from '../cost/readers.mjs';
 import { axiomRows } from '../verify/production-providers.mjs';
@@ -367,10 +367,128 @@ export async function readMeta({ token, fetchImpl, now }) {
   };
 }
 
+// --- Meta ads, browser route ---------------------------------------------------
+
+export const META_EXPORT_FILE = 'meta-ads-export.csv';
+// Ads Manager's Delivery column, lower case, in the words the page shows. Archived and deleted rows are left out.
+const EXPORT_STATUS = {
+  active: 'Active', inactive: 'Paused', off: 'Paused', paused: 'Paused', scheduled: 'Scheduled', 'in review': 'In review', 'pending review': 'In review',
+  rejected: 'Rejected', 'not approved': 'Rejected', completed: 'Completed', 'with issues': 'Has issues', error: 'Has issues', 'billing issue': 'Billing hold',
+};
+const EXPORT_HIDDEN = new Set(['archived', 'deleted']);
+// Ads Manager exports carry no stable header spelling, so columns are matched by these names after trimming and lower-casing.
+const EXPORT_COLUMNS = {
+  day: ['day', 'date'], campaign: ['campaign name'], ad: ['ad name'], delivery: ['delivery', 'ad delivery', 'status'],
+  campaignDelivery: ['campaign delivery'], impressions: ['impressions'], linkClicks: ['link clicks'],
+};
+
+/** Rows of a CSV file as arrays of cells; quoted cells may hold commas, quotes and line breaks. */
+export function parseCsv(source) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const text = source.replace(/^\uFEFF/, '');
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quoted) {
+      if (char === '"' && text[index + 1] === '"') { cell += '"'; index += 1; } else if (char === '"') quoted = false; else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { row.push(cell); cell = ''; } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && text[index + 1] === '\n') index += 1;
+      row.push(cell); cell = '';
+      if (row.some(value => value !== '')) rows.push(row);
+      row = [];
+    } else cell += char;
+  }
+  row.push(cell);
+  if (row.some(value => value !== '')) rows.push(row);
+  return rows;
+}
+
+/**
+ * The browser route: Ads Manager's campaign and ad table by day, exported to a CSV by a browser signed in to the Fitsy profile.
+ * Same output shape as readMeta, so the page cannot tell the two apart. Budgets are not in the export and read as none.
+ */
+export function readMetaExport({ file, now }) {
+  const [header, ...lines] = parseCsv(readFileSync(file, 'utf8'));
+  const names = (header ?? []).map(cell => cell.trim().toLowerCase());
+  const at = key => names.findIndex(name => EXPORT_COLUMNS[key].includes(name));
+  const column = Object.fromEntries(Object.keys(EXPORT_COLUMNS).map(key => [key, at(key)]));
+  for (const key of ['day', 'campaign', 'ad', 'impressions', 'linkClicks']) if (column[key] < 0) throw new Error(`Meta export has no ${key} column`);
+  const spendAt = names.findIndex(name => name.startsWith('amount spent'));
+  if (spendAt < 0) throw new Error('Meta export has no spend column');
+  const currency = /\(([A-Za-z]{3})\)/.exec(header[spendAt])?.[1]?.toUpperCase() ?? 'USD';
+
+  const days = completeDays(now);
+  const first = days[0];
+  // The export's own day, not the refresh's, decides which days it can hold completely: a day still filling when the file was
+  // written is dropped, and a file older than the newest complete day shows that gap as stale instead of as zero spend.
+  const writtenDay = dayOf(statSync(file).mtime);
+  const last = days[days.length - 1] < addDays(writtenDay, -1) ? days[days.length - 1] : addDays(writtenDay, -1);
+  const parse = value => num(String(value ?? '').replace(/[,$\s]/g, '')) ?? 0;
+  const entries = [];
+  for (const line of lines) {
+    const day = (line[column.day] ?? '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < first || day > last) continue;
+    entries.push({
+      day, campaign: text(line[column.campaign]?.trim()) ?? '', ad: text(line[column.ad]?.trim()) ?? '',
+      delivery: (line[column.delivery] ?? '').trim().toLowerCase(), campaignDelivery: (line[column.campaignDelivery] ?? '').trim().toLowerCase(),
+      spend: parse(line[spendAt]), impressions: parse(line[column.impressions]), linkClicks: parse(line[column.linkClicks]),
+    });
+  }
+  if (!entries.length) throw new Error('Meta export has no complete days');
+
+  const blank = () => ({ spend: 0, impressions: 0, linkClicks: 0 });
+  const rangesOf = rows => Object.fromEntries(RANGES.map(range => {
+    const total = blank();
+    const since = days[days.length - range];
+    for (const row of rows) if (row.day >= since) { total.spend += row.spend; total.impressions += row.impressions; total.linkClicks += row.linkClicks; }
+    return [range, { spend: Math.round(total.spend * 100) / 100, impressions: total.impressions, linkClicks: total.linkClicks }];
+  }));
+  const byDay = new Map(days.map(date => [date, blank()]));
+  for (const row of entries) {
+    const total = byDay.get(row.day);
+    total.spend += row.spend; total.impressions += row.impressions; total.linkClicks += row.linkClicks;
+  }
+
+  // A row's delivery is its state on that day, so the newest row names the current state.
+  const newest = rows => rows.reduce((latest, row) => (row.day >= latest.day ? row : latest));
+  const label = raw => (EXPORT_HIDDEN.has(raw) ? null : EXPORT_STATUS[raw] ?? 'Other');
+  const groups = (key, make) => {
+    const map = new Map();
+    for (const row of entries) { const id = make(row); if (!map.has(id)) map.set(id, []); map.get(id).push(row); }
+    return [...map.values()].map(rows => ({ rows, key: key(rows[0]) }));
+  };
+  const ads = groups(row => row, row => `${row.campaign}\u0000${row.ad}`).flatMap(({ rows, key }) => {
+    const status = label(newest(rows).delivery);
+    return status ? [{ name: key.ad, campaign: key.campaign || null, status, ranges: rangesOf(rows) }] : [];
+  });
+  const campaigns = groups(row => row, row => row.campaign).flatMap(({ rows, key }) => {
+    const latest = newest(rows);
+    // Hidden ads must not hide their campaign: only rows that show an ad pick its status, and none left reads Other.
+    const shown = rows.filter(row => row.day === latest.day && label(row.delivery));
+    const raw = latest.campaignDelivery || (shown.some(row => label(row.delivery) === 'Active') ? 'active' : shown[0]?.delivery ?? '');
+    const status = label(raw);
+    return status ? [{ name: key.campaign, status, lifetimeBudget: null, dailyBudget: null, start: null, stop: null, ranges: rangesOf(rows) }] : [];
+  });
+
+  const stale = last < days[days.length - 1];
+  return {
+    status: 'partial',
+    note: stale ? `Ads Manager export only runs to ${last}; budgets are not in the export` : 'Read from an Ads Manager export; budgets are not in the export',
+    data: {
+      currency, timeZone: TIME_ZONE,
+      days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),
+      campaigns, ads,
+    },
+  };
+}
+
 // --- Which sources exist -----------------------------------------------------
 
 export const SOURCES = {
-  meta: { label: 'Meta ads', needs: 'META_ADS_TOKEN, the kept meta-ads-read token (a never-expiring ads_read system-user token)' },
+  meta: { label: 'Meta ads', needs: 'META_ADS_TOKEN (the kept meta-ads-read token) or an Ads Manager export at ~/.config/fitsy/meta-ads-export.csv' },
   instagram: { label: 'Instagram @fitsy.lyfe', needs: 'a Meta app token with Instagram insights scopes' },
   tiktok: { label: 'TikTok @fitsy.lyfe', needs: 'a TikTok developer app with user.info.stats and video.list' },
   youtube: { label: 'YouTube @fitsylyfe' },
@@ -416,6 +534,9 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   if (env.META_ADS_TOKEN) {
     secrets.push(env.META_ADS_TOKEN);
     readers.meta = () => readMeta({ token: env.META_ADS_TOKEN, fetchImpl, now });
+  } else if (existsSync(resolve(dir, META_EXPORT_FILE))) {
+    // The browser route: used only while there is no API token, so the token stays an upgrade.
+    readers.meta = () => readMetaExport({ file: resolve(dir, META_EXPORT_FILE), now });
   }
   const costFile = resolve(dir, 'cost-snapshot.json');
   if (existsSync(costFile)) readers.cost = () => readCost({ file: costFile });
