@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { MenuResponse } from "@fitsy/shared";
 import { macroScoreSumSql } from "./macroScoreSql";
-import { macroWinnerSqlOrder } from "@fitsy/shared";
+import { decodeMenuText, macroWinnerSqlOrder } from "@fitsy/shared";
 import type { MacroTargets } from "@fitsy/shared";
 
 export interface MenuPageOptions { targets?: MacroTargets; cursor?: string; limit?: number; selectedItemId?: string }
@@ -54,8 +54,9 @@ export async function getMenuPage(prisma: Pick<PrismaClient, "restaurant" | "$qu
     // Keep Postgres' float text: Prisma's JSON number transport can move a
     // value by one ULP and skip/repeat tied rows on the next page.
     nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ id: last.id, score: last.cursorScore, key })).toString("base64url") : null,
-    menuItems: page.map(item => ({ id: item.id, name: item.name,
-      ...(item.description !== null ? { description: item.description } : {}),
+    // Rows imported before the decoder knew numeric references still hold them, such as Carb&#243;n.
+    menuItems: page.map(item => ({ id: item.id, name: decodeMenuText(item.name),
+      ...(item.description !== null ? { description: decodeMenuText(item.description) } : {}),
       ...(item.category !== null ? { category: item.category } : {}),
       ...(item.price !== null ? { price: item.price } : {}),
       macros: item.calories !== null && item.proteinG !== null && item.carbsG !== null && item.fatG !== null
