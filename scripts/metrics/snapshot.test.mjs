@@ -2,7 +2,7 @@
 // live APIs answered with; key values here are made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refresh } from './refresh.mjs';
@@ -262,12 +262,13 @@ const EXPORT = `\uFEFFDay,Campaign name,Ad name,Delivery,"Amount spent (USD)",Im
 ,,,,50.75,9000,95
 `;
 
-async function withExport(run, content = EXPORT) {
+async function withExport(run, content = EXPORT, writtenAt = NOW) {
   const home = mkdtempSync(join(tmpdir(), 'metrics-export-'));
   try {
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'meta-ads-export.csv'), content);
+    utimesSync(join(config, 'meta-ads-export.csv'), writtenAt, writtenAt);
     const fetchImpl = async url => (url.startsWith('https://graph.facebook.com/') ? new Response('{}', { status: 500 }) : url.startsWith('https://api.revenuecat.com/') ? new Response('{}', { status: 500 }) : new Response(feed('t')));
     await run({ home, config, out: join(config, 'metrics'), start: (env = {}) => refresh({ home, env, now: NOW, fetchImpl }) });
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -313,4 +314,32 @@ test('an export that is missing a column or has no complete days is a failed rea
 
 test('CSV cells keep commas, quotes and line breaks and drop the byte order mark', () => {
   assert.deepEqual(parseCsv('\uFEFFa,"b, ""c""","d\ne"\r\n1,2,3\r\n'), [['a', 'b, "c"', 'd\ne'], ['1', '2', '3']]);
+});
+
+// Intent: the dashboard's "complete Los Angeles days" rule holds for the export too (reviewer findings on PR 1189).
+test('an export written the day before is cut at its own last complete day and says so', async () => {
+  await withExport(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.meta.days.at(-1).spend, 0);
+    assert.equal(snapshot.meta.days.at(-2).spend, 10.25);
+    assert.match(snapshot.sources.meta.note, /only runs to 2026-12-19/);
+  }, EXPORT, new Date('2026-12-20T20:00:00Z'));
+});
+
+test('an archived ad does not hide its paused campaign, whatever order the rows come in', async () => {
+  const head = 'Day,Campaign name,Ad name,Delivery,Amount spent (USD),Impressions,Link clicks\n';
+  for (const rows of ['2026-12-20,C,Y,Paused,1,10,1\n2026-12-20,C,X,Archived,1,10,1\n', '2026-12-20,C,X,Archived,1,10,1\n2026-12-20,C,Y,Paused,1,10,1\n']) {
+    await withExport(async ({ start }) => {
+      const { snapshot } = await start();
+      assert.deepEqual(snapshot.meta.campaigns.map(c => [c.name, c.status]), [['C', 'Paused']]);
+    }, head + rows);
+  }
+});
+
+test('an export with no Day column is refused rather than put on one date', async () => {
+  await withExport(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.meta.status, 'error');
+    assert.equal('meta' in snapshot, false);
+  }, 'Reporting starts,Campaign name,Ad name,Delivery,Amount spent (USD),Impressions,Link clicks\n2026-09-22,C,Y,Active,50,500,5\n');
 });

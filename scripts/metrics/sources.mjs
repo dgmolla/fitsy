@@ -378,7 +378,7 @@ const EXPORT_STATUS = {
 const EXPORT_HIDDEN = new Set(['archived', 'deleted']);
 // Ads Manager exports carry no stable header spelling, so columns are matched by these names after trimming and lower-casing.
 const EXPORT_COLUMNS = {
-  day: ['day', 'date', 'reporting starts'], campaign: ['campaign name'], ad: ['ad name'], delivery: ['delivery', 'ad delivery', 'status'],
+  day: ['day', 'date'], campaign: ['campaign name'], ad: ['ad name'], delivery: ['delivery', 'ad delivery', 'status'],
   campaignDelivery: ['campaign delivery'], impressions: ['impressions'], linkClicks: ['link clicks'],
 };
 
@@ -422,7 +422,10 @@ export function readMetaExport({ file, now }) {
 
   const days = completeDays(now);
   const first = days[0];
-  const last = days[days.length - 1];
+  // The export's own day, not the refresh's, decides which days it can hold completely: a day still filling when the file was
+  // written is dropped, and a file older than the newest complete day shows that gap as stale instead of as zero spend.
+  const writtenDay = dayOf(statSync(file).mtime);
+  const last = days[days.length - 1] < addDays(writtenDay, -1) ? days[days.length - 1] : addDays(writtenDay, -1);
   const parse = value => num(String(value ?? '').replace(/[,$\s]/g, '')) ?? 0;
   const entries = [];
   for (const line of lines) {
@@ -463,16 +466,17 @@ export function readMetaExport({ file, now }) {
   });
   const campaigns = groups(row => row, row => row.campaign).flatMap(({ rows, key }) => {
     const latest = newest(rows);
-    const raw = latest.campaignDelivery || (rows.some(row => row.day === latest.day && label(row.delivery) === 'Active') ? 'active' : latest.delivery);
+    // Hidden ads must not hide their campaign: only rows that show an ad pick its status, and none left reads Other.
+    const shown = rows.filter(row => row.day === latest.day && label(row.delivery));
+    const raw = latest.campaignDelivery || (shown.some(row => label(row.delivery) === 'Active') ? 'active' : shown[0]?.delivery ?? '');
     const status = label(raw);
     return status ? [{ name: key.campaign, status, lifetimeBudget: null, dailyBudget: null, start: null, stop: null, ranges: rangesOf(rows) }] : [];
   });
 
-  const fileAge = now.getTime() - statSync(file).mtimeMs;
-  const stale = fileAge > 36 * 3_600_000;
+  const stale = last < days[days.length - 1];
   return {
     status: 'partial',
-    note: stale ? 'Read from an Ads Manager export more than 36 hours old; budgets are not in the export' : 'Read from an Ads Manager export; budgets are not in the export',
+    note: stale ? `Ads Manager export only runs to ${last}; budgets are not in the export` : 'Read from an Ads Manager export; budgets are not in the export',
     data: {
       currency, timeZone: TIME_ZONE,
       days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),
