@@ -25,7 +25,7 @@ describe("reel dish candidates wrapper", () => {
     const url = `postgresql://postgres.${PROD_PROJECT_REF}:${DEV_PROJECT_REF}@aws-0-us-west-1.pooler.supabase.com:6543/postgres`;
     const result = run(url);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("refusing a database URL that is not the DEV project");
+    expect(result.stderr).toContain("DB_WRITE_REFUSED: DEV-only operation");
     expect(result.stdout + result.stderr).not.toContain(PROD_PROJECT_REF);
     expect(result.wrote).toBe(false);
   });
