@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refresh } from './refresh.mjs';
-import { readAxiom, readMeta, readPosthog } from './sources.mjs';
+import { parseCsv, readAxiom, readMeta, readPosthog } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const NOW = new Date('2026-12-21T15:00:00Z');
@@ -247,4 +247,70 @@ test('a read that hits the page cap marks Meta partial instead of connected', as
   const { status, note } = await readMeta({ token: TOKEN, fetchImpl, now: NOW });
   assert.equal(status, 'partial');
   assert.match(note, /totals may be low/);
+});
+
+// Intent: the captain's Dec 23 switch to the browser route, "read/export live Meta Ads Manager metrics ... with no Facebook password".
+// The file has the shape of an Ads Manager CSV export by day at ad level: a BOM, quoted names with commas, thousands separators,
+// a totals row with no day, and an archived ad. Names and numbers are made up.
+const EXPORT = `\uFEFFDay,Campaign name,Ad name,Delivery,"Amount spent (USD)",Impressions,Link clicks
+2026-12-20,Fitsy East Hollywood traffic,"A1, noodles",Active,"12.50","1,800",30
+2026-12-19,Fitsy East Hollywood traffic,"A1, noodles",Active,10.25,1500,20
+2026-12-20,Fitsy East Hollywood traffic,B1,Rejected,4.00,700,4
+2026-12-01,Fitsy East Hollywood traffic,B1,Rejected,20.00,4000,40
+2026-12-20,Fitsy East Hollywood traffic,Old,Archived,1.00,10,1
+2026-12-21,Fitsy East Hollywood traffic,B1,Active,9.99,999,9
+,,,,50.75,9000,95
+`;
+
+async function withExport(run, content = EXPORT) {
+  const home = mkdtempSync(join(tmpdir(), 'metrics-export-'));
+  try {
+    const config = join(home, '.config/fitsy');
+    mkdirSync(config, { recursive: true });
+    writeFileSync(join(config, 'meta-ads-export.csv'), content);
+    const fetchImpl = async url => (url.startsWith('https://graph.facebook.com/') ? new Response('{}', { status: 500 }) : url.startsWith('https://api.revenuecat.com/') ? new Response('{}', { status: 500 }) : new Response(feed('t')));
+    await run({ home, config, out: join(config, 'metrics'), start: (env = {}) => refresh({ home, env, now: NOW, fetchImpl }) });
+  } finally { rmSync(home, { recursive: true, force: true }); }
+}
+
+test('an Ads Manager export fills the Meta section with ranges, statuses and no budgets, and is marked partial', async () => {
+  await withExport(async ({ out, start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.meta.status, 'partial');
+    assert.match(snapshot.sources.meta.note, /Ads Manager export/);
+    const { meta } = snapshot;
+    assert.equal(meta.currency, 'USD');
+    assert.deepEqual(meta.days.at(-1), { date: '2026-12-20', spend: 17.5, impressions: 2510, linkClicks: 35 });
+    assert.deepEqual(meta.days.at(-2), { date: '2026-12-19', spend: 10.25, impressions: 1500, linkClicks: 20 });
+    assert.equal(meta.days.some(day => day.date === '2026-12-21'), false);
+    assert.deepEqual(meta.campaigns.map(({ name, status, lifetimeBudget }) => [name, status, lifetimeBudget]), [['Fitsy East Hollywood traffic', 'Active', null]]);
+    // The archived ad is left out of the table but its spend is real, so it stays in the campaign and day totals.
+    assert.deepEqual(meta.campaigns[0].ranges, { 7: { spend: 27.75, impressions: 4010, linkClicks: 55 }, 28: { spend: 47.75, impressions: 8010, linkClicks: 95 }, 90: { spend: 47.75, impressions: 8010, linkClicks: 95 } });
+    assert.deepEqual(meta.ads.map(ad => [ad.name, ad.status]), [['A1, noodles', 'Active'], ['B1', 'Rejected']]);
+    assert.deepEqual(meta.ads[0].ranges[7], { spend: 22.75, impressions: 3300, linkClicks: 50 });
+    assert.equal(JSON.parse(readFileSync(join(out, 'snapshot.json'), 'utf8')).meta.ads.length, 2);
+  });
+});
+
+test('the API token wins over an export file, so the token stays the later upgrade', async () => {
+  await withExport(async ({ start }) => {
+    const { snapshot } = await start({ META_ADS_TOKEN: TOKEN });
+    assert.equal(snapshot.sources.meta.status, 'error');
+  });
+});
+
+test('an export that is missing a column or has no complete days is a failed read that leaks nothing', async () => {
+  await withExport(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.meta.status, 'error');
+    assert.equal('meta' in snapshot, false);
+  }, 'Day,Campaign name\n2026-12-20,x\n');
+  await withExport(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.match(snapshot.sources.meta.note, /failed/);
+  }, 'Day,Campaign name,Ad name,Delivery,Amount spent (USD),Impressions,Link clicks\n2026-12-22,x,y,Active,1,1,1\n');
+});
+
+test('CSV cells keep commas, quotes and line breaks and drop the byte order mark', () => {
+  assert.deepEqual(parseCsv('\uFEFFa,"b, ""c""","d\ne"\r\n1,2,3\r\n'), [['a', 'b, "c"', 'd\ne'], ['1', '2', '3']]);
 });

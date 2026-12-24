@@ -40,6 +40,9 @@ Run this every morning at 7 AM Pacific, from an up-to-date `main`:
    Set `axiom` and `meta-ads-read` to Always allowed there, or each daily refresh asks again.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
    It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
+   Before the run, refresh the Meta export while there is no `meta-ads-read` token: ask Grok Bot (`ask_grok_bot`) to export Ads Manager in the signed-in Fitsy Chrome profile (Profile 2) to `~/.config/fitsy/meta-ads-export.csv`, then check the file's modified time.
+   The export is the ad-level table broken down by day for the last 90 days, with columns Day, Campaign name, Ad name, Delivery, Amount spent, Impressions and Link clicks, plus Campaign delivery when shown.
+   It needs no Facebook sign-in, password or passkey, and the reader marks the data older than 36 hours.
 2. Publish the new snapshot to the same link.
    Copy `snapshot.json` to the session's scratch folder, read the artifact at the saved link, then publish `scripts/metrics/dashboard.html` to that `url` with `files: {"snapshot.json": <the copy>}`.
    For the first publish, omit `url` and save the returned link to `artifact-url`.
@@ -58,7 +61,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
 | Cost summary | connected | `cost-snapshot.json` from the cost collector |
 | YouTube @fitsylyfe | partial | The public channel feed, latest 15 uploads with views. Likes, comments and subscribers need a YouTube Data API key |
-| Meta ads | connected once `meta-ads-read` is kept | The kept `meta-ads-read` secret, injected as `META_ADS_TOKEN`: a never-expiring `ads_read` system-user token for one ad account, with no ad account ID kept. Reads campaigns, ads and daily insights from the Marketing API, and shows spend, impressions, link clicks, CTR, cost per link click and status for 7, 28 and 90 complete Los Angeles days. Clicks are link clicks, and ad spend stays out of the cost summary. Meta's HTTP 400 with code 190 reads as a refused key. A token that sees more than one ad account reads the first and shows partial |
+| Meta ads | partial from a browser export, connected with the API token | Either route fills the same section: spend, impressions, link clicks, CTR, cost per link click and status for 7, 28 and 90 complete Los Angeles days. Clicks are link clicks, and ad spend stays out of the cost summary. **API route:** the kept `meta-ads-read` secret, injected as `META_ADS_TOKEN`, a never-expiring `ads_read` system-user token; Meta's HTTP 400 with code 190 reads as a refused key. **Browser route:** `~/.config/fitsy/meta-ads-export.csv`, an Ads Manager export described below; it shows partial because budgets are not in it. The token wins when both exist |
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
 | TikTok @fitsy.lyfe | not connected | Needs a TikTok developer app with `user.info.stats` and `video.list` |
 | X @fitsy_lyfe | not connected | Needs an X developer app, which charges per read |
