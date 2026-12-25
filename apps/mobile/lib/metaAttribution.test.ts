@@ -37,7 +37,17 @@ it.each(['granted', 'denied'])('never prompts when the answer is already %s', as
   expect(prompt).not.toHaveBeenCalled();
 });
 
-it('keeps the app running when Meta cannot give an anonymous ID', async () => {
+it('still collects device identifiers when Meta cannot give an anonymous ID', async () => {
   jest.spyOn(AppEventsLogger, 'getAnonymousID').mockRejectedValue(new Error('no sdk'));
-  await expect(syncAttributionIdentifiers()).resolves.toBeUndefined();
+  const calls: string[] = [];
+  jest.spyOn(Purchases, 'collectDeviceIdentifiers').mockImplementation(async () => { calls.push('collect'); });
+  jest.spyOn(Purchases, 'setFBAnonymousID').mockImplementation(async (id) => { calls.push(`anon:${id}`); });
+  await syncAttributionIdentifiers();
+  expect(calls).toEqual(['collect', 'anon:null']);
+});
+
+it('keeps sign-in moving when the tracking prompt throws', async () => {
+  jest.spyOn(Tracking, 'getTrackingPermissionsAsync').mockResolvedValue({ status: 'undetermined' } as never);
+  jest.spyOn(Tracking, 'requestTrackingPermissionsAsync').mockRejectedValue(new Error('prompt failed'));
+  expect(await requestTrackingOnce()).toBeNull();
 });

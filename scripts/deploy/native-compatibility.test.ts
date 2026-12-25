@@ -231,6 +231,17 @@ test('refuses an OTA when a live production EAS value differs from or lacks the 
   expect(missing.stderr).toContain('Production EAS value SENTRY_ORG differs from the verified binary');
 });
 
+test('applies only a well-formed Meta App ID and client token from the baseline fingerprint environment', () => {
+  const path = join(root, 'scripts/deploy/ios-production-binary-baseline.json');
+  const baseline = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({ ...baseline, fingerprint_env: { META_APP_ID: '1234567890123', META_CLIENT_TOKEN: 'a1b2c3d4e5f6a7b8' } }));
+  expect(check().status).toBe(0);
+  for (const bad of [{ META_APP_ID: 'abc' }, { META_APP_ID: '12 34 56' }, { META_CLIENT_TOKEN: 'short' }, { META_CLIENT_TOKEN: 'x;rm -rf /ab' }, { META_APP_ID: 123456 }]) {
+    writeFileSync(path, JSON.stringify({ ...baseline, fingerprint_env: bad }));
+    expect(check().status).toBe(1);
+  }
+});
+
 test('uses the real Deploy step to deny an incompatible binary', () => {
   const yaml = require('js-yaml') as { load: (input: string) => {
     jobs: { ota: { steps: { id?: string; run?: string }[] } } } };

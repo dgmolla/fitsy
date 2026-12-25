@@ -112,8 +112,7 @@ export default function PrivacyPage() {
             you&rsquo;ve shared one with us &mdash; so it is not anonymous.
             We filter out location, nutrition values, and other sensitive
             fields before they reach PostHog, and we turn off IP-based
-            location in PostHog. We do not use this data to
-            track you across other companies&rsquo; apps or websites. We do not
+            location in PostHog. We do not
             use this PostHog data for advertising. Fitsy reads your
             Advertising Identifier (IDFA) only if you allow tracking when it
             asks.

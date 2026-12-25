@@ -150,8 +150,9 @@ const config: ExpoConfig = {
           "Fitsy uses this to measure and improve its ads on Instagram.",
       },
     ],
-    // Dev clients without Meta's ids skip the plugin; lib/metaAttribution.ts
-    // then finds no native module and does nothing.
+    // The plugin only writes Info.plist keys. Autolinking links Meta's native
+    // module into every iOS binary, so a build made without these ids still
+    // starts Meta's SDK, with no App ID.
     ...(metaAppId && metaClientToken
       ? [
           [

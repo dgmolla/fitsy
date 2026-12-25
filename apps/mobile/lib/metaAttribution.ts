@@ -15,7 +15,7 @@ import { setAttributionIdentifiers } from './purchases';
 type TrackingStatus = 'granted' | 'denied' | 'undetermined';
 
 function loadMeta(): typeof import('react-native-fbsdk-next') | null {
-  // A binary built without the Meta plugin (dev clients) has no native module.
+  // Expo Go and web have no native module, so a failed load means "no Meta".
   try {
     return require('react-native-fbsdk-next');
   } catch {
@@ -36,7 +36,8 @@ export async function syncAttributionIdentifiers(): Promise<void> {
   if (Platform.OS !== 'ios') return;
   try {
     const meta = loadMeta();
-    const anonymousId = meta ? await meta.AppEventsLogger.getAnonymousID() : null;
+    // A failed Meta read still lets RevenueCat collect the device identifiers.
+    const anonymousId = meta ? await meta.AppEventsLogger.getAnonymousID().catch(() => null) : null;
     setAttributionIdentifiers(anonymousId);
   } catch {
     // eslint-disable-next-line no-console
@@ -60,7 +61,8 @@ export async function requestTrackingOnce(): Promise<TrackingStatus | null> {
   if (Platform.OS !== 'ios') return null;
   try {
     const tracking = loadTracking();
-    if (!tracking || (await readStatus()) !== 'undetermined') return await readStatus();
+    const current = await readStatus();
+    if (!tracking || current !== 'undetermined') return current;
     const { status } = await tracking.requestTrackingPermissionsAsync();
     const meta = loadMeta();
     if (meta) await meta.Settings.setAdvertiserTrackingEnabled(status === 'granted');

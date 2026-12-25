@@ -34,6 +34,11 @@ export async function nativeFingerprint(root) {
   const env = {};
   if (typeof sentry.organization === 'string') env.SENTRY_ORG = sentry.organization;
   if (typeof sentry.project === 'string') env.SENTRY_PROJECT = sentry.project;
+  // The Meta plugin is configured only when META_APP_ID and META_CLIENT_TOKEN are set, so they change the fingerprint too. Both are readable
+  // from any shipped Info.plist, so reporting them is no leak.
+  const meta = (app.plugins ?? []).find(plugin => Array.isArray(plugin) && plugin[0] === 'react-native-fbsdk-next')?.[1] ?? {};
+  if (typeof meta.appID === 'string') env.META_APP_ID = meta.appID;
+  if (typeof meta.clientToken === 'string') env.META_CLIENT_TOKEN = meta.clientToken;
   return { fingerprint: { hash: result.hash, package_version: version },
     app: { bundle_id: app.ios?.bundleIdentifier, version: app.version, build_number: app.ios?.buildNumber,
       runtime_version: app.ios?.runtimeVersion ?? app.runtimeVersion }, env };

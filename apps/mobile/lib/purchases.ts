@@ -119,8 +119,8 @@ export function configurePurchases(): boolean {
  */
 export function setAttributionIdentifiers(facebookAnonymousId: string | null): void {
   if (!configured) return;
-  void Purchases.collectDeviceIdentifiers();
-  void Purchases.setFBAnonymousID(facebookAnonymousId);
+  void Purchases.collectDeviceIdentifiers().catch(() => undefined);
+  void Purchases.setFBAnonymousID(facebookAnonymousId).catch(() => undefined);
 }
 
 /** Pure entitlement check - the single definition of "is Pro". */

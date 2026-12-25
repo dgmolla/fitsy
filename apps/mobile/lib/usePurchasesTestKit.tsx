@@ -45,6 +45,7 @@ function mockLazy<T extends object>(get: () => T): T {
 
 export const mockRc = {
   configurePurchases: jest.fn(() => true),
+  setAttributionIdentifiers: jest.fn(),
   identifyPurchasesUser: jest.fn(async () => freeInfo),
   ensurePurchasesUser: jest.fn(async () => true),
   fetchCustomerInfo: jest.fn(async () => freeInfo),

@@ -183,6 +183,8 @@ test('the baseline records an integrated source alongside the built commit (#972
 test('the baseline records the fingerprint environment only when the fingerprint reports one (#972)', () => {
   const withEnv = baselineFor(build, { ...fingerprint, env: { SENTRY_ORG: 'fitsy-ui', SENTRY_PROJECT: 'fitsy-mobile' } }, artifact, processed, new Date('2026-10-31T22:00:00Z'));
   assert.deepEqual(withEnv.fingerprint_env, { SENTRY_ORG: 'fitsy-ui', SENTRY_PROJECT: 'fitsy-mobile' });
+  const withMeta = baselineFor(build, { ...fingerprint, env: { META_APP_ID: '1234567890123', META_CLIENT_TOKEN: 'a1b2c3d4e5f6a7b8' } }, artifact, processed, new Date('2026-10-31T22:00:00Z'));
+  assert.deepEqual(withMeta.fingerprint_env, { META_APP_ID: '1234567890123', META_CLIENT_TOKEN: 'a1b2c3d4e5f6a7b8' });
   assert.equal('fingerprint_env' in baseline(), false);
   assert.equal('fingerprint_env' in baselineFor(build, { ...fingerprint, env: {} }, artifact, processed, new Date('2026-10-31T22:00:00Z')), false);
 });

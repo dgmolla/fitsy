@@ -47,9 +47,13 @@ export function checkCompatibility(root, { productionEnv = false, env = process.
   const fingerprintEnv = { ...gitEnv, EXPO_NO_DOTENV: '1',
     NODE_ENV: productionEnv ? 'production' : 'development',
     EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: productionEnv ? env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID : baseline.google_ios_client_id };
-  // Public slugs the verified binary's config needs (Sentry organization and project); only these two names, plain values.
+  // Public values the verified binary's config needs: Sentry's organization and project slugs, and Meta's App ID and client token.
+  const fingerprintEnvFormats = {
+    SENTRY_ORG: /^[A-Za-z0-9._-]{1,64}$/, SENTRY_PROJECT: /^[A-Za-z0-9._-]{1,64}$/,
+    META_APP_ID: /^[0-9]{5,20}$/, META_CLIENT_TOKEN: /^[A-Za-z0-9]{8,64}$/,
+  };
   for (const [key, value] of Object.entries(baseline.fingerprint_env ?? {})) {
-    if (!['SENTRY_ORG', 'SENTRY_PROJECT'].includes(key) || typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(value))
+    if (!Object.hasOwn(fingerprintEnvFormats, key) || typeof value !== 'string' || !fingerprintEnvFormats[key].test(value))
       throw new Error('Invalid fingerprint environment in the verified iOS binary baseline');
     // eas update computes the runtime from the live EAS value, so replaying the baseline's alone would hide a later EAS edit
     // and publish under a runtime no installed binary has. The message names only the key, since EAS values can be sensitive.

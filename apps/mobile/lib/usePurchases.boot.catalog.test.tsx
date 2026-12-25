@@ -17,6 +17,8 @@ import {
 } from './usePurchasesTestKit';
 import { act, waitFor } from '@testing-library/react-native';
 jest.mock('react-native-purchases', () => jest.requireActual('../__mocks__/react-native-purchases'));
+jest.mock('react-native-fbsdk-next', () => jest.requireActual('../__mocks__/react-native-fbsdk-next'));
+jest.mock('expo-tracking-transparency', () => jest.requireActual('../__mocks__/expo-tracking-transparency'));
 jest.mock('expo-constants', () => jest.requireActual('../__mocks__/expo-constants'));
 import { BOOT_VERDICT_CAP_MS } from './usePurchases';
 
@@ -25,6 +27,19 @@ setupPurchasesMocks();
 type StatusResult = { active: boolean; status: string | null; expiresAt: string | null; verdict: 'active' | 'expired' | 'never_subscribed'; lastRcVerifiedAt: string };
 
 describe('boot', () => {
+  // Approved Meta plan: RevenueCat gets Meta's anonymous ID right after it configures, before any checkout.
+  it('hands RevenueCat the attribution identifiers once it has configured', async () => {
+    renderProvider();
+    await waitFor(() => expect(mockRc.setAttributionIdentifiers).toHaveBeenCalledWith('meta-anon-fixture'));
+    expect(mockRc.configurePurchases.mock.invocationCallOrder[0])
+      .toBeLessThan(mockRc.setAttributionIdentifiers.mock.invocationCallOrder[0]);
+  });
+  it('sets no attribution identifiers when RevenueCat is not configured', async () => {
+    mockRc.configurePurchases.mockReturnValueOnce(false);
+    renderProvider();
+    await flush();
+    expect(mockRc.setAttributionIdentifiers).not.toHaveBeenCalled();
+  });
   it('keeps plans loaded by Retry when an older boot catalog succeeds late', async () => {
     const bootOffering = deferred<{ identifier: string; availablePackages: never[] }>();
     const retryOffering = { identifier: 'retry', availablePackages: [] };
