@@ -113,11 +113,13 @@ export default function TrialReminderScreen() {
   const inBrowser = Platform.OS === 'web';
   const canSchedule = !inBrowser && presentation.reminderAvailable;
   const canOptIn = canSchedule && permission !== 'denied';
+  // The plan name matters only when both plans are offered and quote different trial lengths.
+  const trialsDiffer = !!annual && !!monthly && annual.trial !== monthly.trial;
   const title = inBrowser ? 'Reminders need the mobile app' : !canSchedule ? 'Review your trial' : permission === 'denied' ? 'Reminders are off' : 'Get a trial reminder';
   const subtitle = inBrowser ? 'You can still review your plan and renewal terms.'
     : !canSchedule ? 'This offer is too short for a reminder before the cancellation deadline.'
     : permission === 'denied' ? 'Turn on notifications in device settings if you want a reminder.'
-      : `We can remind you about ${trialReminderLeadLabel()} before your free trial of ${trial} ends. Quiet hours may move it earlier.`;
+      : `We can remind you about ${trialReminderLeadLabel()} before your ${trialsDiffer ? `${selectedPlan === 'yearly' ? 'Annual' : 'Monthly'} ` : ''}free trial of ${trial} ends. Quiet hours may move it earlier.`;
   return <WelcomeScreen progress={1} title={title} subtitle={subtitle}
     canContinue={!busy} showBack={!busy} onContinue={() => { if (canOptIn) void allow(); else skip(); }}
     footerContent={<WelcomeActions label={busy ? 'Asking…' : canOptIn ? 'Remind me' : 'Continue to plans'} onPress={canOptIn ? () => { void allow(); } : skip} disabled={busy}
