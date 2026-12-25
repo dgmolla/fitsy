@@ -12,7 +12,7 @@ That tag predates the actual production binary and therefore cannot establish it
 flowchart LR
   B[Verified EAS and Apple binary] --> R[Reviewed source baseline]
   R --> G[Expo iOS fingerprint and runtime comparison]
-  G --> E[Production Google scheme comparison]
+  G --> E[Production Google scheme and fingerprint environment comparison]
   E --> P[Channel policy and release approval]
   P --> O[iOS OTA on the selected channel]
   G -->|Changed or unavailable| H[Hold for verified binary]
@@ -107,6 +107,7 @@ Native modules, permissions, plugins, icon/splash, Expo SDK and widget/Swift cha
 Missing ancestry, malformed or missing fingerprints, a different fingerprint package version, partial Expo collection and runtime/bundle mismatches fail closed.
 Ignored local native inputs still block publication, including generated iOS directories.
 The check repeats inside EAS's production environment and rejects a missing or changed Google URL scheme before export.
+There it also rejects a missing or changed live value for any key in the receipt's `fingerprint_env`, because `eas update` computes the runtime from the live EAS values rather than the receipt's.
 
 ## TestFlight baseline and channel policy
 
