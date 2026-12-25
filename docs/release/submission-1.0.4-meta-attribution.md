@@ -10,6 +10,7 @@ Nothing here is published or submitted; the answers go into App Store Connect on
 - Apple's tracking prompt (`expo-tracking-transparency`) shows once, right after sign-in and before the free-trial screen, for new accounts only. Purpose line: "Fitsy uses this to measure and improve its ads on Instagram."
 - After RevenueCat configures, and again after the tracking answer, the app calls `collectDeviceIdentifiers()` and `setFBAnonymousID()`.
 - RevenueCat's Meta Ads integration sends trial, paid and renewal events from its server over the Conversions API, only for people who allowed tracking (the not-authorized switch stays off).
+- The integration's Qualified trial event is on with a 12-hour auto-renew check, so Meta can optimize an App Promotion campaign for trials that did not cancel at once. It is set in RevenueCat's Integrations, Meta Ads page, with no app release.
 - Meta's automatic in-app purchase logging is off in the Meta app, so purchases are never counted twice.
 - No email address or phone number is sent to Meta.
 
@@ -33,4 +34,5 @@ The Privacy Policy at `https://fitsy.org/privacy` is updated in the same pull re
 2. Meta Events Manager shows install and app-open events from the build.
 3. A RevenueCat customer from the build shows `$fbAnonId`, `$idfv` and `$attConsentStatus`, plus `$idfa` after Allow.
 4. An Apple sandbox trial shows a Meta delivery row with a 200 answer in RevenueCat's customer history.
-5. No purchase event from the device reaches Meta.
+5. A sandbox trial that is still set to renew after the 12-hour check shows a Qualified trial delivery row with a 200 answer.
+6. No purchase event from the device reaches Meta.
