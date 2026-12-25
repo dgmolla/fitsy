@@ -87,6 +87,22 @@ const reversedGoogleScheme = googleIosClientId
   ? `com.googleusercontent.apps.${googleIosClientId.replace(/\.apps\.googleusercontent\.com$/, "")}`
   : undefined;
 
+// Meta's SDK needs its App ID and client token in the native build. A store
+// build without them would ship with Meta silently disabled, so refuse it.
+const metaAppId = process.env.META_APP_ID?.trim();
+const metaClientToken = process.env.META_CLIENT_TOKEN?.trim();
+const STORE_PROFILES = ["production", "testflight"];
+if (
+  process.env.EAS_BUILD === "true" &&
+  STORE_PROFILES.includes(process.env.EAS_BUILD_PROFILE ?? "") &&
+  (!metaAppId || !metaClientToken)
+) {
+  throw new Error(
+    "[fitsy] Refusing a store build without META_APP_ID and META_CLIENT_TOKEN. " +
+      "Set both in the EAS production environment.",
+  );
+}
+
 const config: ExpoConfig = {
   name: "Fitsy",
   slug: "fitsy",
@@ -127,6 +143,30 @@ const config: ExpoConfig = {
     "expo-apple-authentication",
     "expo-web-browser",
     "expo-notifications",
+    [
+      "expo-tracking-transparency",
+      {
+        userTrackingPermission:
+          "Fitsy uses this to measure and improve its ads on Instagram.",
+      },
+    ],
+    // Dev clients without Meta's ids skip the plugin; lib/metaAttribution.ts
+    // then finds no native module and does nothing.
+    ...(metaAppId && metaClientToken
+      ? [
+          [
+            "react-native-fbsdk-next",
+            {
+              appID: metaAppId,
+              clientToken: metaClientToken,
+              displayName: "Fitsy",
+              isAutoInitEnabled: true,
+              autoLogAppEventsEnabled: true,
+              advertiserIDCollectionEnabled: true,
+            },
+          ] as [string, Record<string, unknown>],
+        ]
+      : []),
     "./plugins/withMealWidget.cjs",
     "./plugins/withMapsIndexClamp.cjs",
     ["@sentry/react-native/expo", {

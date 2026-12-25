@@ -1,0 +1,8 @@
+# A new account's sign-in ends with Apple's tracking prompt before the free-trial
+# screen. Declining keeps Meta from receiving an advertising ID in test runs. The
+# prompt appears once per install, so each step is optional.
+appId: com.fitsy.mobile
+---
+- tapOn:
+    text: "Ask App Not to Track"
+    optional: true

@@ -19,6 +19,7 @@ import { usePurchaseIntroEligibility } from './usePurchaseIntroEligibility';
 import { withinMs } from './async';
 import { BOOT_VERDICT_CAP_MS, useEntitlementVerdict } from './useEntitlementVerdict';
 import { useAuthLifecycle } from './useAuthLifecycle';
+import { applyStoredTrackingChoice, syncAttributionIdentifiers } from './metaAttribution';
 import { registerPaywallVerdictSync } from './teaserGate';
 import type { PurchasesContextValue } from './purchasesContextTypes';
 export type { PurchasesContextValue } from './purchasesContextTypes';
@@ -80,6 +81,7 @@ export function PurchasesProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const configured = configurePurchases();
     configuredRef.current = configured;
+    if (configured) void applyStoredTrackingChoice().then(syncAttributionIdentifiers);
     const bootInfoGeneration = customerInfoGenerationRef.current;
     const bootInfoRequest = ++customerInfoReadRequestRef.current;
     let cancelled = false;

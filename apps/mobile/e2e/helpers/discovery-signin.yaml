@@ -17,6 +17,7 @@ appId: com.fitsy.mobile
           id: paywall-plan-yearly
       - tapOn:
           id: signup-dev
+      - runFlow: decline-tracking-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: ${DESTINATION}

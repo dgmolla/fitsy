@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 const PRIVACY_EMAIL = "privacy@fitsy.app";
-const EFFECTIVE_DATE = "November 17, 2026";
+const EFFECTIVE_DATE = "December 25, 2026";
 
 export default function PrivacyPage() {
   return (
@@ -113,8 +113,10 @@ export default function PrivacyPage() {
             We filter out location, nutrition values, and other sensitive
             fields before they reach PostHog, and we turn off IP-based
             location in PostHog. We do not use this data to
-            track you across other companies&rsquo; apps or websites, and
-            Fitsy does not use the Advertising Identifier (IDFA).
+            track you across other companies&rsquo; apps or websites. We do not
+            use this PostHog data for advertising. Fitsy reads your
+            Advertising Identifier (IDFA) only if you allow tracking when it
+            asks.
           </p>
           <p>
             Fitsy currently serves the Los Angeles area only, so this
@@ -160,18 +162,25 @@ export default function PrivacyPage() {
             We use these service providers to run Fitsy, and each receives only
             the information described above for its purpose: Apple and Google
             (sign-in), Supabase (account sign-in), RevenueCat (subscriptions),
-            PostHog (product analytics), Sentry (crash reports) and Expo
-            (app updates). They process data on our behalf and do not use it
-            to advertise to you.
+            PostHog (product analytics), Sentry (crash reports), Expo
+            (app updates) and Meta (measuring Fitsy&rsquo;s ads). Apart from
+            Meta as described above, they process data on our behalf and do
+            not use it to advertise to you.
           </p>
         </section>
 
         <section className={styles.section}>
           <h2>What we don&rsquo;t do</h2>
           <p>
-            We do not sell your personal data. We do not share it with
-            advertisers or data brokers. We do not use it for cross-app or
-            cross-site tracking.
+            We do not sell your personal data or share it with data
+            brokers.
+          </p>
+          <p>
+            If you allow tracking when Fitsy asks, we share your
+            device&rsquo;s advertising identifier and your app install, free
+            trial and subscription events with Meta to measure Fitsy&rsquo;s
+            ads. If you ask Fitsy not to track, Meta receives only install and
+            app-open events, without your advertising identifier.
           </p>
         </section>
 

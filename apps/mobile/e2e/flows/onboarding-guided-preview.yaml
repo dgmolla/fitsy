@@ -539,6 +539,7 @@ env:
     commands:
       - tapOn:
           id: signup-dev
+      - runFlow: ../helpers/decline-tracking-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: paywall-logo

@@ -112,6 +112,17 @@ export function configurePurchases(): boolean {
   return true;
 }
 
+/**
+ * Give RevenueCat what its Meta Ads integration matches events on: the device
+ * identifiers (IDFA only once tracking is allowed) and Meta's anonymous ID.
+ * Identifiers go first so the anonymous ID lands on a customer that has them.
+ */
+export function setAttributionIdentifiers(facebookAnonymousId: string | null): void {
+  if (!configured) return;
+  void Purchases.collectDeviceIdentifiers();
+  void Purchases.setFBAnonymousID(facebookAnonymousId);
+}
+
 /** Pure entitlement check - the single definition of "is Pro". */
 export function isProActive(
   info: CustomerInfo | null | undefined,

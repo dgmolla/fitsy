@@ -26,6 +26,7 @@ import { withinMs } from '@/lib/async';
 import { BOOT_VERDICT_CAP_MS } from '@/lib/usePurchases';
 import { useOwnedHardwareBack } from '@/lib/useOwnedHardwareBack';
 import { clearDiscoverySignIn, readDiscoverySignIn } from '@/lib/discoverySignIn';
+import { requestTrackingOnce } from '@/lib/metaAttribution';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -187,6 +188,8 @@ export default function SignInScreen() {
       await claimAnonymousOnboardingData(r.user.id);
     } else if (isCurrent()) await requireProfileFromServer();
     if (!isCurrent()) return;
+    // Only new accounts see Apple's tracking prompt, before the free-trial screen.
+    if (r.isNewUser && outOfArea !== '1') await requestTrackingOnce();
     if (!isCurrent()) return;
     await navigateAfterAuth(r.isNewUser, r.user.id, ownedCheckout, isCurrent);
   }, [navigateAfterAuth, outOfArea, returnTo]);
