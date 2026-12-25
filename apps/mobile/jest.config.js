@@ -27,6 +27,8 @@ const config = {
         '^react-native$': '<rootDir>/__mocks__/react-native.ts',
         '^react-native-purchases$': '<rootDir>/__mocks__/react-native-purchases.ts',
         '^react-native-purchases-ui$': '<rootDir>/__mocks__/react-native-purchases-ui.ts',
+        '^react-native-fbsdk-next$': '<rootDir>/__mocks__/react-native-fbsdk-next.ts',
+        '^expo-tracking-transparency$': '<rootDir>/__mocks__/expo-tracking-transparency.ts',
         '^expo-constants$': '<rootDir>/__mocks__/expo-constants.ts',
         '^expo-updates$': '<rootDir>/__mocks__/expo-updates.ts',
       },
