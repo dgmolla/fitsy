@@ -194,17 +194,50 @@ export async function readSupabase({ token, fetchImpl }) {
   };
 }
 
-export async function readRevenuecat({ key, projectId, fetchImpl }) {
-  const body = await json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}/metrics/overview`, {
+/**
+ * New trials per range from RevenueCat's New Trials chart, which needs a key with Charts read access. Resolution 0 is the id the
+ * chart's options name for a day. RevenueCat dates each point by its UTC day, which is matched to the Los Angeles day of the same
+ * date, so a range can start up to eight hours apart from the Meta spend it is set against.
+ */
+async function readNewTrials({ key, projectId, fetchImpl, days }) {
+  const body = await json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}/charts/trials_new?resolution=0&start_date=${days[0]}&end_date=${days[days.length - 1]}`, {
     headers: { authorization: `Bearer ${key}` },
   });
+  if (body.resolution !== 'day' || !Array.isArray(body.values)) throw new Error('RevenueCat New Trials chart has no daily values');
+  const byDay = new Map(body.values.filter(point => point.measure === 0).map(point => [new Date(point.cohort * 1000).toISOString().slice(0, 10), num(point.value) ?? 0]));
+  return Object.fromEntries(RANGES.map(range => [range, days.slice(-range).reduce((total, day) => total + (byDay.get(day) ?? 0), 0)]));
+}
+
+export async function readRevenuecat({ key, projectId, fetchImpl, now, chartsKey }) {
+  const get = path => json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}${path}`, {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  const body = await get('/metrics/overview');
   if (!Array.isArray(body.metrics)) throw new Error('RevenueCat overview has no metrics');
   const metric = id => num(body.metrics.find(entry => entry.id === id)?.value);
+  // Gross revenue for the same complete days the Meta spend covers, so the page can set one against the other for ROAS.
+  const days = completeDays(now);
+  const revenue = {};
+  for (const range of RANGES) {
+    const total = await get(`/metrics/revenue?start_date=${days[days.length - range]}&end_date=${days[days.length - 1]}&currency=USD`);
+    revenue[range] = num(total.value);
+  }
+  // Trials come from a second key, so a refused or missing one leaves the overview and revenue standing.
+  let trials = null;
+  let missing = 'new trials need REVENUECAT_CHARTS_KEY, the kept revenuecat-charts-read-key';
+  if (chartsKey) {
+    try {
+      trials = await readNewTrials({ key: chartsKey, projectId, fetchImpl, days });
+    } catch (error) {
+      missing = `new trials could not be read (${error.status ? `HTTP ${error.status}` : 'unreadable response'})`;
+    }
+  }
   return {
-    note: 'Overview metrics as of this read',
+    status: trials ? 'connected' : 'partial',
+    note: trials ? 'Overview metrics as of this read; revenue and new trials by UTC day' : `Overview metrics as of this read; ${missing}`,
     data: {
       activeSubscriptions: metric('active_subscriptions'), activeTrials: metric('active_trials'), mrr: metric('mrr'),
-      revenue28d: metric('revenue'), newCustomers28d: metric('new_customers'), activeUsers28d: metric('active_users'),
+      revenue28d: metric('revenue'), newCustomers28d: metric('new_customers'), activeUsers28d: metric('active_users'), revenue, trials,
     },
   };
 }
@@ -525,7 +558,11 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   if (axiomToken) readers.axiom = () => readAxiom({ token: axiomToken, org: axiomOrg, fetchImpl, now });
   const revenuecatKey = secret('revenuecat.env', 'REVENUECAT_METRICS_READ_KEY');
   const revenuecatProject = value('revenuecat.env', 'REVENUECAT_PROJECT_ID');
-  if (revenuecatKey && revenuecatProject) readers.revenuecat = () => readRevenuecat({ key: revenuecatKey, projectId: revenuecatProject, fetchImpl });
+  // REVENUECAT_CHARTS_KEY is the kept revenuecat-charts-read-key, injected: the metrics key above is refused by charts.
+  if (env.REVENUECAT_CHARTS_KEY) secrets.push(env.REVENUECAT_CHARTS_KEY);
+  if (revenuecatKey && revenuecatProject) {
+    readers.revenuecat = () => readRevenuecat({ key: revenuecatKey, projectId: revenuecatProject, fetchImpl, now, chartsKey: env.REVENUECAT_CHARTS_KEY });
+  }
   const sentryToken = secret('sentry.env', 'SENTRY_READ_TOKEN');
   const sentryOrg = value('sentry.env', 'SENTRY_ORG');
   if (sentryToken && sentryOrg) readers.sentry = () => readSentry({ token: sentryToken, org: sentryOrg, fetchImpl });

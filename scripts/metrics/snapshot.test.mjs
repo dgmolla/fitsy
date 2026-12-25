@@ -6,9 +6,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { refresh } from './refresh.mjs';
-import { parseCsv, readAxiom, readMeta, readPosthog } from './sources.mjs';
+import { parseCsv, readAxiom, readMeta, readPosthog, readRevenuecat } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
+const CHARTS_KEY = 'sk_fixture_charts_key_0987654321';
 const NOW = new Date('2026-12-21T15:00:00Z');
 
 const revenuecat = extra => ({
@@ -37,7 +38,7 @@ async function withHome(run, { title = 'What&#39;s in this drunken noodles from 
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'revenuecat.env'), `REVENUECAT_METRICS_READ_KEY=${KEY}\nREVENUECAT_PROJECT_ID=proj1\n`);
-    const fetchImpl = async (url, init) => url.startsWith('https://api.revenuecat.com/') ? revenue() : url.startsWith('https://graph.facebook.com/') ? meta(url, init) : youtube();
+    const fetchImpl = async (url, init) => url.startsWith('https://api.revenuecat.com/') ? revenue(url) : url.startsWith('https://graph.facebook.com/') ? meta(url, init) : youtube();
     const out = join(config, 'metrics');
     await run({ out, start: () => refresh({ home, env, now: NOW, fetchImpl }) });
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -85,11 +86,13 @@ test('a refused read of the keyless YouTube feed is a failed read, not a refused
 });
 
 test('nothing is written when a read key turns up in a published field', async () => {
-  await withHome(async ({ out, start }) => {
-    await assert.rejects(start(), /key value reached the snapshot/);
-    assert.equal(existsSync(join(out, 'snapshot.json')), false);
-    assert.equal(existsSync(join(out, 'fitsy-metrics.html')), false);
-  }, { title: `Leaked ${KEY}` });
+  for (const [key, env] of [[KEY, {}], [CHARTS_KEY, { REVENUECAT_CHARTS_KEY: CHARTS_KEY }]]) {
+    await withHome(async ({ out, start }) => {
+      await assert.rejects(start(), /key value reached the snapshot/);
+      assert.equal(existsSync(join(out, 'snapshot.json')), false);
+      assert.equal(existsSync(join(out, 'fitsy-metrics.html')), false);
+    }, { title: `Leaked ${key}`, env });
+  }
 });
 
 test('a video title cannot close the inlined snapshot script', async () => {
@@ -99,6 +102,58 @@ test('a video title cannot close the inlined snapshot script', async () => {
     const inlined = /<script id="inline-snapshot" type="application\/json">(.*?)<\/script>/s.exec(page)[1];
     assert.equal(JSON.parse(inlined).youtube.videos[0].title, '</script><b>noodles</b>');
   }, { title: '&lt;/script&gt;&lt;b&gt;noodles&lt;/b&gt;' });
+});
+
+// Intent: the captain's Dec 25 ask for blended ROAS "against Meta ads spend". Revenue covers the same complete Los Angeles days
+// as the spend it is set against. Bodies have the shape the live /metrics/revenue endpoint answered with; the amounts are made up.
+test('revenue is read for each range over the complete days that end yesterday', async () => {
+  const asked = [];
+  const totals = { '2026-12-14': 19.99, '2026-11-23': 59.97, '2026-09-22': 79.96 };
+  const fetchImpl = async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/metrics/overview')) return Response.json(revenuecat());
+    asked.push([searchParams.get('start_date'), searchParams.get('end_date'), searchParams.get('currency')]);
+    const start = searchParams.get('start_date');
+    return Response.json({ currency: 'USD', end_date: searchParams.get('end_date'), object: 'revenue_metric', revenue_type: 'revenue', start_date: start, value: totals[start] });
+  };
+  const { data } = await readRevenuecat({ key: KEY, projectId: 'proj1', fetchImpl, now: NOW });
+  assert.deepEqual(asked, [['2026-12-14', '2026-12-20', 'USD'], ['2026-11-23', '2026-12-20', 'USD'], ['2026-09-22', '2026-12-20', 'USD']]);
+  assert.deepEqual(data.revenue, { 7: 19.99, 28: 59.97, 90: 79.96 });
+});
+
+// Intent: the captain's Dec 25 ask for "RevenueCat trials" and cost per trial. The chart body has the shape the live New Trials
+// chart answered with (UTC midnight cohorts in seconds, measure 0, resolution day); the counts are made up.
+const trialPoint = (day, value) => ({ cohort: Date.parse(`${day}T00:00:00Z`) / 1000, incomplete: false, measure: 0, value });
+const newTrials = points => ({ category: 'trials', display_name: 'New Trials', object: 'chart_data', resolution: 'day', segments: null, values: points });
+
+test('new trials add up per range from the daily New Trials chart, read with the charts key', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/charts/trials_new')) {
+      seen.push([init.headers.authorization, searchParams.get('resolution'), searchParams.get('start_date'), searchParams.get('end_date')]);
+      return Response.json(newTrials([trialPoint('2026-09-22', 0), trialPoint('2026-12-01', 1), trialPoint('2026-12-17', 2), trialPoint('2026-12-20', 0)]));
+    }
+    return Response.json(pathname.endsWith('/metrics/overview') ? revenuecat() : { object: 'revenue_metric', value: 0 });
+  };
+  const { data, status } = await readRevenuecat({ key: KEY, projectId: 'proj1', fetchImpl, now: NOW, chartsKey: CHARTS_KEY });
+  assert.deepEqual(seen, [[`Bearer ${CHARTS_KEY}`, '0', '2026-09-22', '2026-12-20']]);
+  assert.deepEqual(data.trials, { 7: 2, 28: 3, 90: 3 });
+  assert.equal(status, 'connected');
+});
+
+test('a refused charts key leaves revenue standing, marks RevenueCat partial and reaches no output', async () => {
+  await withHome(async ({ out, start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.revenuecat.status, 'partial');
+    assert.match(snapshot.sources.revenuecat.note, /new trials could not be read \(HTTP 403\)/);
+    assert.equal(snapshot.revenuecat.trials, null);
+    assert.equal(snapshot.revenuecat.activeTrials, 2);
+    assert.equal(written(out).includes(CHARTS_KEY), false);
+  }, {
+    env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY },
+    revenue: url => (url.includes('/charts/') ? new Response(`denied ${CHARTS_KEY}`, { status: 403 }) : Response.json(revenuecat())),
+  });
 });
 
 // Intent: the dashboard shows key funnel events and weekly retention. Rows are the counts the project's funnel and cohort
