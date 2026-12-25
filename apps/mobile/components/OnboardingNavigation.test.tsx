@@ -4,6 +4,7 @@ import { getMacroTargets } from '../lib/macroStorage';
 import { recordOnboardingComplete } from '../lib/onboardingCompletion';
 import { replayPendingProfileSync } from '../lib/profileSync';
 import Payment from '../app/welcome/payment';
+import { within } from '@testing-library/react-native';
 
 it('asks an anonymous trial reminder opt-in to sign in before permission, then returns to the choice', async () => {
   installEligibleTrialOffer();
@@ -125,6 +126,16 @@ it('offers a safe exit when a cold sign-in checkpoint has no earlier route', asy
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/problem'));
   expect(await getPaywallIntent()).toBeNull();
+});
+
+// Asked for: the sign-in card uses the picked restaurant's photo, like its preview map card.
+// The pick is a real dev guided-preview row near DTLA.
+it('shows the picked restaurant photo on the sign-in card', async () => {
+  const photoUrl = 'https://tb-static.uber.com/prod/image-proc/processed_images/7c8a2b863cfb2f6159f018d63b627bbd/5283d81c664b43c5f57a3a186d273063.jpeg';
+  await rememberPaywallIntent({ action: 'menu', restaurantId: 'aa87324b-d207-42c0-a33d-ed3e1ab4edee', restaurantName: 'Pizza Hut', photoUrl, areaName: 'DTLA' });
+  const screen = renderJourney('/welcome/signin');
+  const card = await screen.findByTestId('signup-selected-restaurant');
+  expect(within(card).getByLabelText('Photo of Pizza Hut').props.source).toEqual({ uri: photoUrl });
 });
 
 it.each(['covered', 'empty', 'failure'])('ignores a %s area response after Back', async (outcome) => {
