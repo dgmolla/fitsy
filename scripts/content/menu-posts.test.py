@@ -90,6 +90,19 @@ class MenuPostsTests(unittest.TestCase):
         with self.assertRaises(posts.SafeAreaError):
             self.render(card_post(too_long))
 
+    def test_refuses_a_post_the_layout_cannot_hold_or_that_drops_the_estimate_label(self):
+        # Four step slots and two row slots; a fifth step would overlap the pills and a third row the note.
+        # The repository's nutrition rule: estimated macros are never shown at false precision, so each post labels them.
+        three_rows = card_post('SAME 42G PROTEIN. 553 FEWER CALORIES.')
+        three_rows['rows'].append('ASADA FRIES: 889 CAL · 26G PROTEIN · $17.50')
+        five_steps = carousel_post()
+        five_steps['steps'].append(dict(five_steps['steps'][0]))
+        unlabelled = card_post('SAME 42G PROTEIN. 553 FEWER CALORIES.')
+        unlabelled['note'] = 'Burrito King · not sponsored'
+        for post in (three_rows, five_steps, unlabelled):
+            with self.subTest(post=post['id']), self.assertRaises(posts.SpecError):
+                self.render(post)
+
     def test_fitsy_slide_shows_the_whole_screen_in_a_centred_phone(self):
         # Fitsy's app-view rule: the unedited app in a large phone, dead-centre horizontally, never stretched.
         out = self.render(carousel_post())

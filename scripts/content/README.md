@@ -32,7 +32,9 @@ Every number on a post comes from the spec; fill it from Fitsy's own dish estima
 ]}
 ```
 
-A carousel adds `steps` (four `title`, `sub` and `photo` entries), `pills` (`protein`, `cal`, `price`), `app` (`screen`, the recorded app screen, and `steps_line`) and an optional `reel` (`hook`, `beats`, `tour_head`).
+A carousel adds `steps` (exactly four `title`, `sub` and `photo` entries), `pills` (`protein`, `cal`, `price`), `app` (`screen`, the recorded app screen, and `steps_line`) and an optional `reel` (`hook`, `beats`, `tour_head`).
+A card has exactly two `rows`.
+Every post's `note` must say "Fitsy estimates", because the macros are estimates; reel frames carry the same label under the order.
 A `photo` crops around its focus point `fx`, `fy` (0 to 1) and can zoom in with `zoom`.
 
 ## Safe areas

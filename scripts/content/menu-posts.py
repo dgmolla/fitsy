@@ -38,6 +38,22 @@ class SafeAreaError(ValueError):
     pass
 
 
+class SpecError(ValueError):
+    pass
+
+
+def check_post(p):
+    """Refuse a spec the fixed layout cannot draw, or one that would show Fitsy's macro estimates unlabelled."""
+    # The slots are laid out for exactly four steps and two comparison rows; more would overlap the pills or the note.
+    if p['kind'] == 'carousel' and len(p['steps']) != 4:
+        raise SpecError(f"{p['id']}: a carousel has exactly 4 steps, not {len(p['steps'])}")
+    if p['kind'] == 'card' and len(p['rows']) != 2:
+        raise SpecError(f"{p['id']}: a card has exactly 2 rows, not {len(p['rows'])}")
+    # Macros are estimates; every post that shows them says so (never false precision).
+    if 'fitsy estimates' not in p['note'].lower():
+        raise SpecError(f"{p['id']}: the note must say the numbers are Fitsy estimates")
+
+
 @functools.lru_cache(None)
 def sans(size, weight, width=100):
     f = ImageFont.truetype(SANS, size)
@@ -265,6 +281,7 @@ def reel_frames(base, p):
     for beat in r['beats']:
         f, lines = fit(beat, 900, 1, 64, 44, 800)
         guard(block(d, lines, f, 540, y, WHITE, stroke=6), REEL_SAFE, f'beat "{beat}"'); y += 118
+    guard(block(d, ['Fitsy estimates'], sans(34, 600), 540, y + 10, WHITE, stroke=3), REEL_SAFE, 'estimate label')
     out.append(steps)
     tour = Image.new('RGBA', (RW, RH), FIELD); d = ImageDraw.Draw(tour)
     guard(block(d, [r['tour_head']], sans(56, 700), 540, 290, WHITE), REEL_SAFE, 'tour headline')
@@ -285,6 +302,7 @@ def main(argv):
     for p in spec['posts']:
         if only and p['id'] not in only:
             continue
+        check_post(p)
         if p['kind'] == 'carousel':
             slides = [cover(base, p), how_to(base, p), cta(base, p)]
             for i, s in enumerate(slides, 1):
