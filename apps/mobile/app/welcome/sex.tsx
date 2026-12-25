@@ -96,4 +96,4 @@ const s = StyleSheet.create({
   dotOn: { backgroundColor: EDITORIAL.cream },
 });
 
-export default requireWelcomeGoal(SexScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(SexScreen, '/welcome/height');

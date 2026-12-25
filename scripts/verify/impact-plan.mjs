@@ -636,7 +636,7 @@ export const renderCheckpoints = [
   [/^apps\/mobile\/app\/welcome\/goal\./, 'onboarding-assisted-targets', { id: 'goal-performance' }],
   [/^apps\/mobile\/app\/welcome\/tried\./, 'onboarding-assisted-targets', { id: 'tried-meal_prep' }],
   [/^apps\/mobile\/app\/welcome\/goal-payoff\./, 'onboarding-assisted-targets', { id: 'goal-progress-graph' }],
-  [/^apps\/mobile\/app\/welcome\/target-setup\./, 'onboarding-assisted-targets', { id: 'target-mode-estimate' }],
+  [/^apps\/mobile\/app\/welcome\/(?:target-setup|macros-intro)\./, 'onboarding-assisted-targets', 'How tall are you.*'],
   [/^apps\/mobile\/app\/welcome\/height\./, 'onboarding-assisted-targets', 'How tall are you.*'],
   [/^apps\/mobile\/app\/welcome\/weight\./, 'onboarding-assisted-targets', 'What do you weigh.*'],
   [/^apps\/mobile\/app\/welcome\/age\./, 'onboarding-assisted-targets', 'How old are you.*'],

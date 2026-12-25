@@ -78,17 +78,20 @@ env:
 - assertVisible: "Without Fitsy"
 - tapOn:
     id: welcome-continue
-- assertVisible:
+- assertNotVisible:
     id: target-mode-known
-- assertVisible:
-    id: target-mode-estimate
+- assertVisible: "How tall are you.*"
+- waitForAnimationToEnd
 - tapOn:
-    id: target-mode-known
-- assertVisible:
-    id: target-mode-known
-    text: "radio button, checked"
+    id: welcome-skip
 - tapOn:
-    id: welcome-continue
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
 - assertVisible: "What works.*for one meal.*"
 - assertNotVisible: "What's your goal.*"
 - assertNotVisible: "How active are you.*"

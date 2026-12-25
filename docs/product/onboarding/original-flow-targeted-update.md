@@ -12,15 +12,8 @@ flowchart TD
   E --> F[Real nearby restaurants and coverage]
   E --> X[Choose another area or join waitlist]
   F --> G[Published versus estimated nutrition]
-  G --> H[Meal target choice]
-  H --> I[Enter my meal targets]
-  H --> J[Help me set targets]
-  H --> K[Confirm or edit saved targets]
-  J --> L[Goal, height, weight, age, sex, activity]
-  I --> M[Editable per-meal targets]
-  L --> M
-  K -->|Edit| M
-  K -->|Use saved targets| N
+  G --> L[Height, weight, age, sex, activity]
+  L --> M[Estimated per-meal targets, editable]
   M --> N[Real search preview and guided tour]
   N --> O[Account and approved paywall]
   O --> P[Optional reminders and selected meal]
@@ -36,10 +29,13 @@ flowchart TD
 | Nothing yet | Start with the next meal and editable targets | Meal targets |
 
 The answer is saved and restored when going Back or reopening onboarding.
-Optional macros help returns to target choice.
-Saved targets are never a reason to silently bypass that choice.
-Body questions appear only after choosing an estimate.
-Both target editors preserve calories independently of protein, carbs and fat.
+Onboarding no longer offers manual target entry or a saved-target shortcut.
+Every new person goes from the goal payoff straight through the five body questions, each skippable, to estimated targets.
+Skipping every question still produces an estimate.
+The result screen keeps the numbers editable, and typed numbers stay when answers change.
+Old target-setup and macros-intro links open the first question.
+Profile and Search still edit targets.
+The target editor preserves calories independently of protein, carbs and fat.
 
 ## Proof and preview boundaries
 
@@ -61,13 +57,13 @@ The existing live trial terms, eligibility, decline, restore and notification be
 
 The separate broad eating-out pitch and late payoff page lead to the personalized response.
 The global catalog-counter page leads to real local coverage.
-The duplicate macros sales page leads to target choice.
+The duplicate macros sales page and the target choice screen are gone; the goal payoff leads to the questions.
 The old waiting page remains a direct preview alias.
 No new occasion or obstacle questionnaire is added in this launch change.
 
 ## Required local evidence
 
-`onboarding-guided-preview` covers the manual path, repeated cravings, independently edited targets, three visible picks, menu gating, Back, abandoned intent, saved-target confirmation and restart.
-`onboarding-assisted-targets` covers personalization persistence, optional help, all six profile questions, editable estimates and Back preserving those edits.
+`onboarding-guided-preview` covers the skipped-questions path, repeated cravings, independently edited targets, three visible picks, menu gating, Back, abandoned intent, replaying the old target link and restart.
+`onboarding-assisted-targets` covers personalization persistence, all five profile questions, editable estimates and Back preserving those edits.
 The canonical local product-flow gate also requires actual Mobile MCP primary and recovery observations for every affected category.
 RevenueCat Test Store evidence is recorded separately from Apple sandbox and production configuration.

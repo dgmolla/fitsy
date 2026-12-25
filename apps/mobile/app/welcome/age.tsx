@@ -94,4 +94,4 @@ const s = StyleSheet.create({
   },
 });
 
-export default requireWelcomeGoal(AgeScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(AgeScreen, '/welcome/height');

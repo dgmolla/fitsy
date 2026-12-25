@@ -22,7 +22,7 @@ import Activity from '../app/welcome/activity';
 import MacrosIntro from '../app/welcome/macros-intro';
 import MacroSetup from '../app/macro-setup';
 import { getOnboardingData, saveOnboardingField } from '../lib/onboardingStorage';
-import { getMacroTargets, saveMacroTargets } from '../lib/macroStorage';
+import { getMacroTargets, getMacroTargetSource, saveMacroTargets } from '../lib/macroStorage';
 import { getOnboardingResume } from '../lib/onboardingResume';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
@@ -60,15 +60,13 @@ it.each([
   ['/welcome/response', '/welcome/response'],
   ['/welcome/value-payoff', '/welcome/goal-payoff'],
   ['/welcome/goal-payoff', '/welcome/goal-payoff'],
-  ['/welcome/target-setup', '/welcome/target-setup'],
-  ['/welcome/macros-intro', '/welcome/target-setup'],
-  ['/welcome/height', '/welcome/target-setup'],
-  ['/welcome/weight', '/welcome/target-setup'],
-  ['/welcome/age', '/welcome/target-setup'],
-  ['/welcome/sex', '/welcome/target-setup'],
-  ['/welcome/activity', '/welcome/target-setup'],
-  ['/welcome/tuning', '/welcome/target-setup'],
-  ['/welcome/how-it-works', '/welcome/target-setup'],
+  ['/welcome/height', '/welcome/height'],
+  ['/welcome/weight', '/welcome/height'],
+  ['/welcome/age', '/welcome/height'],
+  ['/welcome/sex', '/welcome/height'],
+  ['/welcome/activity', '/welcome/height'],
+  ['/welcome/tuning', '/welcome/height'],
+  ['/welcome/how-it-works', '/welcome/height'],
 ] as const)(
   'requires a goal before the direct %s entry can continue', async (initialUrl, returnTo) => {
     const screen = renderRouter(routes, { initialUrl });
@@ -108,146 +106,80 @@ it('shows exactly two payoff screens and updates the graph after changing the pr
   expect((await getOnboardingData()).goal).toBe('performance');
 });
 
-it('keeps own meal targets through trust, Back, and the saved-target shortcut without body questions', async () => {
-  await saveOnboardingField('goal', 'lose_fat');
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).not.toBe(true));
-  expect(screen.getByTestId('target-mode-known').props.accessibilityState.checked).toBe(true);
-  await act(async () => { fireEvent.press(screen.getByTestId('target-mode-known')); });
-  expect(screen.getPathname()).toBe('/welcome/target-setup');
+it('opens the five guided questions straight from the goal payoff, with no target choice', async () => {
+  await saveOnboardingField('goal', 'build_muscle');
+  const screen = renderRouter(routes, { initialUrl: '/welcome/goal-payoff' });
+  await screen.findByTestId('goal-progress-graph');
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/tuning'));
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
+  expect(screen.queryByTestId('target-mode-known')).toBeNull();
+  expect(screen.queryByText('Enter my meal targets')).toBeNull();
+});
+
+it.each(['/welcome/target-setup', '/welcome/macros-intro'])('lands the old %s link on the height question', async initialUrl => {
+  await saveOnboardingField('goal', 'lose_fat');
+  const screen = renderRouter(routes, { initialUrl });
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
+});
+
+it('skipping all five questions still reaches the estimated result and then the sources screen', async () => {
+  await saveOnboardingField('goal', 'lose_fat');
+  const screen = renderRouter(routes, { initialUrl: '/welcome/height' });
+  for (const next of ['weight', 'age', 'sex', 'activity', 'tuning']) {
+    const skip = await screen.findByTestId('welcome-skip');
+    await act(async () => { fireEvent.press(skip); });
+    await waitFor(() => expect(screen.getPathname()).toBe(`/welcome/${next}`));
+  }
+  const calories = await screen.findByTestId('meal-target-calories');
+  await waitFor(() => expect(calories.props.value).not.toBe(''));
+  expect(screen.getByText('Estimated from your answers. Tap a number to change it.')).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
+  expect(screen.getByTestId('nutrition-source-published')).toBeTruthy();
+  expect(await getMacroTargets()).toEqual(expect.objectContaining({ protein: '17' }));
+});
+
+it('saves typed numbers on the result screen as manual and keeps them after Back', async () => {
+  await saveOnboardingField('goal', 'lose_fat');
+  const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
+  await screen.findByTestId('meal-target-calories');
   const values = { calories: '647', protein: '42', carbs: '68', fat: '23' };
   await act(async () => { for (const [key, value] of Object.entries(values)) fireEvent.changeText(screen.getByTestId(`meal-target-${key}`), value); });
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
-  expect(screen.getByTestId('nutrition-source-estimated')).toBeTruthy();
   expect(await getMacroTargets()).toEqual(values);
-  expect(await getOnboardingData()).toEqual(expect.objectContaining({ targetMode: 'known' }));
-  expect((await getOnboardingData()).targetChoiceInProgress).toBe(false);
-  expect((await getOnboardingData()).heightCm).toBeUndefined();
+  expect(await getMacroTargetSource()).toBe('manual');
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
   expect(await screen.findByDisplayValue('647')).toBeTruthy();
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
-  expect((await screen.findByTestId('target-mode-saved')).props.accessibilityState.checked).toBe(true);
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  expect(await screen.findByText('Discovery preview')).toBeTruthy();
 });
 
-it('continues from assisted target tuning to nutrition trust without re-asking the already-chosen goal', async () => {
+it('keeps an automatic estimate saved and automatic when Back and Continue change nothing', async () => {
   await saveOnboardingField('goal', 'performance');
-  await saveOnboardingField('targetMode', 'estimate');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await screen.findByTestId('meal-target-calories');
-  for (const goal of ['maintain', 'lose_fat', 'performance', 'build_muscle']) expect(screen.queryByTestId(`meal-goal-${goal}`)).toBeNull();
   await waitFor(() => expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).not.toBe(true));
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
-  expect(screen.getByTestId('nutrition-source-published')).toBeTruthy();
+  expect(await getMacroTargetSource()).toBe('automatic');
   expect((await getOnboardingData()).goal).toBe('performance');
 });
 
-it('opens assisted questions only after confirmation and retains the earlier goal', async () => {
-  await saveOnboardingField('goal', 'build_muscle');
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await act(async () => {});
-  await act(async () => { fireEvent.press(screen.getByTestId('target-mode-estimate')); });
-  expect(screen.getPathname()).toBe('/welcome/target-setup');
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
-  expect(await getOnboardingData()).toEqual(expect.objectContaining({ targetMode: 'estimate', goal: 'build_muscle' }));
-});
-
-it('keeps the assisted-target choice after backing out of height when saved targets exist', async () => {
-  await saveOnboardingField('goal', 'build_muscle');
-  await saveMacroTargets({ calories: '650', protein: '42', carbs: '68', fat: '23' });
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId('target-mode-saved').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('target-mode-estimate')); });
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/target-setup'));
-  await waitFor(() => expect(screen.getByTestId('target-mode-estimate').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
-  expect((await getOnboardingData()).targetChoiceInProgress).toBe(true);
-});
-
-it('defaults to saved targets when a previous assisted choice is complete', async () => {
-  await saveOnboardingField('goal', 'performance');
-  await saveOnboardingField('targetMode', 'estimate');
-  await saveOnboardingField('targetChoiceInProgress', false);
-  await saveMacroTargets({ calories: '650', protein: '42', carbs: '68', fat: '23' });
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId('target-mode-saved').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
-  expect((await getOnboardingData()).targetChoiceInProgress).toBe(false);
-});
-
-it('restores an unfinished assisted choice with saved targets after route remount', async () => {
-  await saveOnboardingField('goal', 'performance');
-  await saveOnboardingField('targetMode', 'estimate');
-  await saveOnboardingField('targetChoiceInProgress', true);
-  await saveMacroTargets({ calories: '650', protein: '42', carbs: '68', fat: '23' });
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId('target-mode-estimate').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
+it('sends a resumed manual-mode result screen with no saved targets back to the questions', async () => {
+  await saveOnboardingField('goal', 'lose_fat');
+  await saveOnboardingField('targetMode', 'known');
+  await AsyncStorage.setItem('@fitsy/onboardingStep', 'tuning');
+  expect(await getOnboardingResume()).toBe('/welcome/height');
+  const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
 });
 
-it('keeps an unfinished saved-target edit after returning from tuning', async () => {
-  await saveOnboardingField('goal', 'performance');
-  await saveMacroTargets({ calories: '650', protein: '42', carbs: '68', fat: '23' });
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId('target-mode-saved').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('target-mode-known')); });
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/tuning'));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/target-setup'));
-  await waitFor(() => expect(screen.getByTestId('target-mode-known').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/tuning'));
-});
-
-it.each([
-  ['saved', '/welcome/how-it-works'],
-  ['known', '/welcome/tuning'],
-  ['estimate', '/welcome/height'],
-] as const)('keeps the unconfirmed %s choice after visiting macro help', async (mode, destination) => {
-  await saveOnboardingField('goal', 'performance');
-  await saveMacroTargets({ calories: '650', protein: '42', carbs: '68', fat: '23' });
-  if (mode === 'saved') {
-    await saveOnboardingField('targetMode', 'estimate');
-    await saveOnboardingField('targetChoiceInProgress', true);
-  }
-  const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
-  await waitFor(() => expect(screen.getByTestId(mode === 'saved' ? 'target-mode-estimate' : 'target-mode-saved').props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId(`target-mode-${mode}`)); });
-  await act(async () => { fireEvent.press(screen.getByTestId('target-macro-help')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/macros-intro'));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/target-setup'));
-  await waitFor(() => expect(screen.getByTestId(`target-mode-${mode}`).props.accessibilityState.checked).toBe(true));
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe(destination));
-});
-
-it('sends a missing-goal target setup to goal choice, then returns before assisted questions', async () => {
+it('sends a missing-goal height link to goal choice, then returns to the questions', async () => {
   const screen = renderRouter(routes, { initialUrl: '/welcome/target-setup' });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/goal'));
-  expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).toBe(true);
   await act(async () => { fireEvent.press(screen.getByTestId('goal-build_muscle')); });
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/target-setup'));
-  await act(async () => { fireEvent.press(screen.getByTestId('target-mode-estimate')); });
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
   await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
-  expect(await getOnboardingData()).toEqual(expect.objectContaining({ targetMode: 'estimate', goal: 'build_muscle' }));
+  expect((await getOnboardingData()).goal).toBe('build_muscle');
 });
 
 it('requires a goal before signed-in legacy macro recommendations', async () => {

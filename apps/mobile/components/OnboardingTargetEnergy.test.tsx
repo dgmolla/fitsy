@@ -11,7 +11,6 @@ import { act, fireEvent, renderRouter, waitFor } from 'expo-router/testing-libra
 import Tuning from '../app/welcome/tuning';
 import Trust from '../app/welcome/how-it-works';
 import Goal from '../app/welcome/goal';
-import Targets from '../app/welcome/target-setup';
 import MacroSetup from '../app/macro-setup';
 import { saveOnboardingField } from '../lib/onboardingStorage';
 import { getMacroTargets, getMacroTargetSource, saveMacroTargets } from '../lib/macroStorage';
@@ -26,7 +25,7 @@ jest.mock('posthog-react-native', () => {
 });
 
 const routes = { 'welcome/tuning': Tuning, 'welcome/how-it-works': Trust,
-  'welcome/goal': Goal, 'welcome/target-setup': Targets,
+  'welcome/goal': Goal,
   'macro-setup': MacroSetup, '(tabs)/search': () => <Text>Search for meals</Text> };
 beforeEach(async () => {
   jest.mocked(AsyncStorage.setItem).mockImplementation((key, value) => AsyncStorage.multiSet([[key, value]]));
@@ -43,7 +42,6 @@ it('the saved ranked-search journey replaces generated grams and queries with it
   expect(start).toBeGreaterThan(-1);
   expect(request).toBeGreaterThan(start);
   await saveOnboardingField('goal', 'lose_fat');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await waitFor(() => expect(screen.getByTestId('meal-target-calories').props.editable).toBe(true));
   const context = { maestro: { copiedText: '' }, output: {} as Record<string, unknown> };
@@ -100,7 +98,6 @@ it.each([
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
   await saveOnboardingField('goal', 'lose_fat');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await waitFor(() => expect(screen.getByTestId('meal-target-calories').props.editable).toBe(true));
   const context = { maestro: { copiedText: '' }, output: {} as Record<string, unknown> };
@@ -190,7 +187,6 @@ it.each([
 
 it('settles both tuning edit directions before save and restores one energy total', async () => {
   await saveOnboardingField('goal', 'build_muscle');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   const calorie = await screen.findByTestId('meal-target-calories');
   await act(async () => {
@@ -221,7 +217,6 @@ it('settles both tuning edit directions before save and restores one energy tota
 
 it('keeps an empty tuning calorie draft invalid', async () => {
   await saveOnboardingField('goal', 'lose_fat');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   const calorie = await screen.findByTestId('meal-target-calories');
   await act(async () => { fireEvent.changeText(calorie, ''); fireEvent(calorie, 'blur'); });
@@ -229,43 +224,12 @@ it('keeps an empty tuning calorie draft invalid', async () => {
   expect(await getMacroTargets()).toBeNull();
 });
 
-it('derives untouched calories from macro-only entry, saves and restores the same target', async () => {
-  await saveOnboardingField('goal', 'build_muscle');
-  await saveOnboardingField('targetMode', 'known');
-  const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
-  await screen.findByTestId('meal-target-protein');
-  for (const [key, value] of [['protein', '40'], ['carbs', '65'], ['fat', '20']]) {
-    await act(async () => {
-      fireEvent.changeText(screen.getByTestId(`meal-target-${key}`), value);
-      fireEvent(screen.getByTestId(`meal-target-${key}`), 'blur');
-    });
-  }
-  expect(screen.getByTestId('meal-target-calories').props.value).toBe('600');
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
-  expect(await getMacroTargets()).toEqual({ calories: '600', protein: '40', carbs: '65', fat: '20' });
-  await act(async () => { fireEvent.press(screen.getByTestId('welcome-back')); });
-  expect(screen.getByTestId('meal-target-calories').props.value).toBe('600');
-  await act(async () => {
-    fireEvent.changeText(screen.getByTestId('meal-target-calories'), '');
-    fireEvent.changeText(screen.getByTestId('meal-target-protein'), '55');
-    fireEvent(screen.getByTestId('meal-target-protein'), 'blur');
-  });
-  expect(screen.getByTestId('meal-target-calories').props.value).toBe('');
-  expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).toBe(true);
-});
-
 it.each(['restored', 'generated'])('keeps a cleared macro invalid after a %s allocation', async source => {
   await saveOnboardingField('goal', 'build_muscle');
-  await saveOnboardingField('targetMode', 'known');
   const saved = { calories: '600', protein: '40', carbs: '65', fat: '20' };
   if (source === 'restored') await saveMacroTargets(saved);
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await screen.findByTestId('meal-target-calories');
-  if (source === 'generated') await act(async () => {
-    fireEvent.changeText(screen.getByTestId('meal-target-calories'), '600');
-    fireEvent(screen.getByTestId('meal-target-calories'), 'blur');
-  });
   await act(async () => {
     fireEvent.changeText(screen.getByTestId('meal-target-protein'), '');
     fireEvent.changeText(screen.getByTestId('meal-target-calories'), '700');
@@ -278,10 +242,13 @@ it.each(['restored', 'generated'])('keeps a cleared macro invalid after a %s all
 
 it('explains when calories cannot cover an entered macro', async () => {
   await saveOnboardingField('goal', 'build_muscle');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await screen.findByTestId('meal-target-protein');
-  await act(async () => { fireEvent.changeText(screen.getByTestId('meal-target-protein'), '80'); });
+  await act(async () => {
+    fireEvent.changeText(screen.getByTestId('meal-target-protein'), '80');
+    fireEvent.changeText(screen.getByTestId('meal-target-carbs'), '');
+    fireEvent.changeText(screen.getByTestId('meal-target-fat'), '');
+  });
   await act(async () => {
     fireEvent.changeText(screen.getByTestId('meal-target-calories'), '200');
     fireEvent(screen.getByTestId('meal-target-calories'), 'blur');
@@ -293,7 +260,6 @@ it('explains when calories cannot cover an entered macro', async () => {
 
 it('allows a coherent zero-protein target through Continue', async () => {
   await saveOnboardingField('goal', 'lose_fat');
-  await saveOnboardingField('targetMode', 'known');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await screen.findByTestId('meal-target-calories');
   const values = { calories: '440', protein: '0', carbs: '65', fat: '20' };

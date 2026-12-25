@@ -19,12 +19,11 @@ signed in without targets -> `/macro-setup`.
 | `/welcome/location-permission` | welcome CTA | `location-use-current`, `location-choose-area`, `location-continue-area` | Saved area becomes the primary action; GPS and manual alternatives remain; actual coverage determines continuation |
 | `/welcome/value-abundance` | legacy links only | redirects to goal-payoff | Retired benefits screen |
 | `/welcome/value-payoff` | legacy links only | redirects to goal-payoff | Retired middle payoff screen |
-| `/welcome/goal-payoff` | response | `goal-progress-graph` | Second payoff; conceptual graph and copy reflect goal and prior approach, then target choice |
+| `/welcome/goal-payoff` | response | `goal-progress-graph` | Second payoff; conceptual graph and copy reflect goal and prior approach, then the five questions |
 | `/welcome/how-it-works` | confirmed meal targets | `nutrition-source-published`, `nutrition-source-estimated` | Source transparency and portion uncertainty before discovery |
-| `/welcome/target-setup` | fitness payoff | `target-mode-saved`, `target-mode-known`, `target-mode-estimate` | Choose saved, own or assisted targets, then confirm once; saved targets still visit nutrition trust |
-| `/welcome/macros-intro` | optional target help | `welcome-continue` | Returns to target choice |
-| `/welcome/height`, `/welcome/weight`, `/welcome/age`, `/welcome/sex`, `/welcome/activity` | estimate choice only | `welcome-continue` | Original profile questions; known targets bypass body questions |
-| `/welcome/tuning` | known-target choice or profile questions | `meal-target-calories` | Editable per-meal targets; goal and edits persist |
+| `/welcome/target-setup`, `/welcome/macros-intro` | legacy links only | redirect to height | Retired target choice and macro help; manual target entry is no longer offered in onboarding |
+| `/welcome/height`, `/welcome/weight`, `/welcome/age`, `/welcome/sex`, `/welcome/activity` | fitness payoff | `welcome-continue` | Profile questions, each skippable; everyone takes them |
+| `/welcome/tuning` | profile questions | `meal-target-calories` | Estimated per-meal targets, editable; goal and edits persist |
 | `/welcome/preview` | nutrition trust | `preview-pick-1`, `preview-guide` | Real search, restaurant photos, three visible picks and guided tour; locked menus and extra results open plans |
 | `/welcome/trial` | account creation with selected preview | `trial-offer-note` | Free trial introduction only with live eligibility; other offers route directly to payment |
 | `/welcome/trial-reminder` | trial introduction | `trial-reminder-allow`, `trial-reminder-skip` | Name the schedulable default plan; optional OS permission; schedule only after verified trial purchase |
