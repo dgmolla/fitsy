@@ -50,4 +50,4 @@ const s = StyleSheet.create({
   cardText: { ...TEXT.body, fontSize: 13, lineHeight: 18, color: EDITORIAL.textMid },
 });
 
-export default requireWelcomeGoal(HowItWorksScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(HowItWorksScreen, '/welcome/height');

@@ -24,22 +24,22 @@ it('requires a visible goal choice for an older maintenance target checkpoint', 
   await saveOnboardingField('goal', 'maintain');
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'tuning');
   expect(await getOnboardingResume()).toBe('/welcome/goal');
-  expect(await takeGoalReturnTo()).toBe('/welcome/target-setup');
+  expect(await takeGoalReturnTo()).toBe('/welcome/height');
 });
 
-it('returns a legacy target-setup goal checkpoint to target setup after choosing a goal', async () => {
+it('returns a legacy target-setup goal checkpoint to the questions after choosing a goal', async () => {
   await saveOnboardingField('targetMode', 'estimate');
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'goal');
   expect(await getOnboardingResume()).toBe('/welcome/goal');
-  expect(await takeGoalReturnTo()).toBe('/welcome/target-setup');
+  expect(await takeGoalReturnTo()).toBe('/welcome/height');
 });
 
-it('returns a legacy target-setup goal checkpoint to target setup with an already saved goal', async () => {
+it('returns a legacy target-setup goal checkpoint to the questions with an already saved goal', async () => {
   await saveOnboardingField('targetMode', 'estimate');
   await saveOnboardingField('goal', 'build_muscle');
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'goal');
   expect(await getOnboardingResume()).toBe('/welcome/goal');
-  expect(await takeGoalReturnTo()).toBe('/welcome/target-setup');
+  expect(await takeGoalReturnTo()).toBe('/welcome/height');
 });
 
 it.each([
@@ -88,17 +88,31 @@ it.each([
 it('repairs an old trust checkpoint that predates meal targets and preserves a completed target setup', async () => {
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'how-it-works');
   expect(await getOnboardingResume()).toBe('/welcome/goal');
-  expect(await takeGoalReturnTo()).toBe('/welcome/target-setup');
+  expect(await takeGoalReturnTo()).toBe('/welcome/height');
   await saveOnboardingField('goal', 'lose_fat');
-  expect(await getOnboardingResume()).toBe('/welcome/target-setup');
+  expect(await getOnboardingResume()).toBe('/welcome/height');
   await saveMacroTargets({ calories: '600', protein: '45', carbs: '60', fat: '20' });
   expect(await getOnboardingResume()).toBe('/welcome/how-it-works');
+});
+
+it('sends a manual-mode result checkpoint with no saved targets back to the questions', async () => {
+  await saveOnboardingField('goal', 'lose_fat');
+  await saveOnboardingField('targetMode', 'known');
+  await AsyncStorage.setItem('@fitsy/onboardingStep', 'tuning');
+  expect(await getOnboardingResume()).toBe('/welcome/height');
+  await saveMacroTargets({ calories: '600', protein: '45', carbs: '60', fat: '20' });
+  expect(await getOnboardingResume()).toBe('/welcome/tuning');
+});
+
+it('maps a goal return saved by an older release for target setup onto the first question', async () => {
+  await AsyncStorage.setItem('@fitsy/onboardingGoalReturnTo', '/welcome/target-setup');
+  expect(await takeGoalReturnTo()).toBe('/welcome/height');
 });
 
 it.each(['target-setup', 'height', 'weight', 'age', 'sex', 'activity', 'tuning', 'preview'])(
   'collects a missing goal before resuming the %s target checkpoint', async checkpoint => {
     await AsyncStorage.setItem('@fitsy/onboardingStep', checkpoint);
     expect(await getOnboardingResume()).toBe('/welcome/goal');
-    expect(await takeGoalReturnTo()).toBe('/welcome/target-setup');
+    expect(await takeGoalReturnTo()).toBe('/welcome/height');
   },
 );

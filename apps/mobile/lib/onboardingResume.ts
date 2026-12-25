@@ -8,7 +8,7 @@ import { clearOnboardingPreviewEntry } from './onboardingPreviewEntry';
 
 const KEY = '@fitsy/onboardingStep';
 const GOAL_RETURN_KEY = '@fitsy/onboardingGoalReturnTo';
-export type GoalReturnTo = '/welcome/tried' | '/welcome/response' | '/welcome/value-payoff' | '/welcome/goal-payoff' | '/welcome/target-setup' | '/macro-setup' | '/macro-setup?fromOnboarding=1';
+export type GoalReturnTo = '/welcome/tried' | '/welcome/response' | '/welcome/value-payoff' | '/welcome/goal-payoff' | '/welcome/height' | '/macro-setup' | '/macro-setup?fromOnboarding=1';
 const STEPS = ['promise', 'tried', 'response', 'value-payoff', 'goal-payoff', 'location-permission', 'value-abundance', 'how-it-works', 'target-setup', 'macros-intro', 'goal', 'height', 'weight', 'age', 'sex', 'activity', 'tuning', 'preview', 'signin', 'trial', 'trial-reminder', 'payment', 'out-of-area'] as const;
 type Step = typeof STEPS[number];
 export function hasChosenWelcomeGoal(goal: Awaited<ReturnType<typeof getOnboardingData>>['goal']): boolean {
@@ -28,7 +28,7 @@ export async function getOnboardingResume(): Promise<`/welcome/${Step}` | '/macr
   if (step === 'goal' && !(await AsyncStorage.getItem(GOAL_RETURN_KEY))) {
     const data = await getOnboardingData();
     if (data.targetMode) {
-      await rememberGoalReturnTo('/welcome/target-setup');
+      await rememberGoalReturnTo('/welcome/height');
     }
   }
   if ((step === 'tried' || step === 'response') && !hasChosenWelcomeGoal((await getOnboardingData()).goal)) {
@@ -42,12 +42,14 @@ export async function getOnboardingResume(): Promise<`/welcome/${Step}` | '/macr
     return '/welcome/goal';
   }
   if (step && ['how-it-works', 'target-setup', 'macros-intro', 'height', 'weight', 'age', 'sex', 'activity', 'tuning', 'preview'].includes(step) && !hasChosenWelcomeGoal((await getOnboardingData()).goal)) {
-    await rememberGoalReturnTo('/welcome/target-setup');
+    await rememberGoalReturnTo('/welcome/height');
     return '/welcome/goal';
   }
   if (step === 'value-abundance' || step === 'value-payoff') return '/welcome/goal-payoff';
   // The old flow showed nutrition trust before targets; the new flow follows them.
-  if (step === 'how-it-works' && !(await getMacroTargets())) return '/welcome/target-setup';
+  if (step === 'how-it-works' && !(await getMacroTargets())) return '/welcome/height';
+  // Manual entry is gone: a checkpoint on the old empty-fields screen restarts at the questions.
+  if (step === 'tuning' && !(await getMacroTargets()) && (await getOnboardingData()).targetMode === 'known') return '/welcome/height';
   return step && STEPS.includes(step as Step) ? `/welcome/${step as Step}` : null;
 }
 export async function rememberGoalReturnTo(destination: GoalReturnTo): Promise<void> {
@@ -62,7 +64,8 @@ export async function takeGoalReturnTo(): Promise<GoalReturnTo | null> {
   const saved = await AsyncStorage.getItem(GOAL_RETURN_KEY);
   await AsyncStorage.removeItem(GOAL_RETURN_KEY);
   if (saved === '/welcome/value-payoff') return '/welcome/goal-payoff';
-  return saved === '/welcome/tried' || saved === '/welcome/response' || saved === '/welcome/goal-payoff' || saved === '/welcome/target-setup' || saved === '/macro-setup' || saved === '/macro-setup?fromOnboarding=1' ? saved : null;
+  if (saved === '/welcome/target-setup') return '/welcome/height';
+  return saved === '/welcome/tried' || saved === '/welcome/response' || saved === '/welcome/goal-payoff' || saved === '/welcome/height' || saved === '/macro-setup' || saved === '/macro-setup?fromOnboarding=1' ? saved : null;
 }
 
 export async function clearGoalReturnTo(): Promise<void> {

@@ -53,4 +53,4 @@ const s = StyleSheet.create({
   stepCompact: { fontSize: 13, lineHeight: 18 },
 });
 
-export default requireWelcomeGoal(WidgetCardScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(WidgetCardScreen, '/welcome/height');

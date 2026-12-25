@@ -146,4 +146,4 @@ const s = StyleSheet.create({
   },
 });
 
-export default requireWelcomeGoal(HeightScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(HeightScreen, '/welcome/height');
