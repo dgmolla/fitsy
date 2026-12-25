@@ -28,6 +28,12 @@ All other rows keep the answers in `submission-1.0.1-build-13.md`.
 "Do you or your third-party partners use data for tracking" becomes Yes.
 The Privacy Policy at `https://fitsy.org/privacy` is updated in the same pull request to match.
 
+## EAS environment
+
+Set `META_APP_ID` and `META_CLIENT_TOKEN` in the EAS production environment with plain text or sensitive visibility.
+A value saved as secret is unreadable to `eas env:exec` and `eas update`, so the release receipt would miss the Meta plugin, post-submit would refuse the build and later OTAs would target a runtime no binary has.
+Both values are readable from any shipped Info.plist.
+
 ## Release checks
 
 1. The processed build's Info.plist has both SKAdNetwork IDs, `NSUserTrackingUsageDescription`, `FacebookAppID` and `FacebookClientToken`.

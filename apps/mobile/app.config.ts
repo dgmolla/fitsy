@@ -99,7 +99,8 @@ if (
 ) {
   throw new Error(
     "[fitsy] Refusing a store build without META_APP_ID and META_CLIENT_TOKEN. " +
-      "Set both in the EAS production environment.",
+      "Set both in the EAS production environment with plain text or sensitive visibility; " +
+      "secret values are unreadable to eas env:exec and eas update, which breaks the OTA fingerprint check.",
   );
 }
 
