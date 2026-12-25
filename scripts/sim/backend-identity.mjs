@@ -1,3 +1,28 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+
+// Expo 54's development transform (@expo/metro-config transform-worker) compiles
+// expo/virtual/env to `{ ...process.env, ...files }`, merging these apps/mobile
+// files in this order and dropping empty values. EXPO_NO_DOTENV does not reach
+// it, so in the Debug bundle a file value beats Metro's environment, while
+// `node --env-file` lets the shell beat the file in the runner.
+const bundleEnvFiles = ['.env', '.env.development', '.env.local', '.env.development.local'];
+export function assertBundleOrigin(env, mobileDirectory) {
+  const shell = env.EXPO_PUBLIC_API_URL;
+  if (shell === undefined) return;
+  let file, bundled;
+  for (const name of bundleEnvFiles) {
+    const path = join(mobileDirectory, name);
+    const value = existsSync(path) ? parseEnv(readFileSync(path, 'utf8')).EXPO_PUBLIC_API_URL : undefined;
+    if (value) [file, bundled] = [name, value];
+  }
+  if (bundled !== undefined && bundled !== shell) {
+    throw new Error(`The Debug app bundle calls ${bundled} from apps/mobile/${file}, which overrides EXPO_PUBLIC_API_URL=${shell} in the shell; ` +
+      `give apps/mobile/${file} and the shell the same EXPO_PUBLIC_API_URL`);
+  }
+}
+
 // Vercel Git builds and clean CLI uploads expose the same revision differently.
 // Local writers are trusted, as with simulator receipts; metadata is not a
 // cryptographic attestation against a repository administrator.

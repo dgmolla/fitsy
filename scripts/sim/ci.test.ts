@@ -464,6 +464,9 @@ test('a consumed environment retry retains the first failure and all required jo
     flows: expect.arrayContaining(['map-search', 'subscription-expired-routing', 'subscription-restore-empty', 'subscription-restore-expired']) });
 });
 
+// Intent (AGENTS.md): simulator runs use dev data only, never the production API or Supabase.
+// Both tests below run against the fixture root, which has no apps/mobile env file of its own, so
+// a checkout's git-ignored env file cannot decide the origin they check.
 test.each([
   { extra: { EXPO_PUBLIC_API_URL: 'https://api.fitsy.org' }, error: 'refuses production' },
   { extra: { EXPO_PUBLIC_SUPABASE_URL: 'https://zaxkmjqozvmbifiwbxps.supabase.co' }, error: 'Production Supabase is forbidden' },
@@ -472,20 +475,21 @@ test.each([
   const result = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { simulatorSession } from ${JSON.stringify(resolve(__dirname, 'product-flow.mjs'))};
      simulatorSession('54503F5C-8A3C-4699-8401-2E1D32890A24');`], {
-    env: { ...cleanEnv, EXPO_PUBLIC_API_URL: 'https://dev.fitsy.org',
+    env: { ...cleanEnv, FITSY_PRODUCT_ROOT: directory, EXPO_PUBLIC_API_URL: 'https://dev.fitsy.org',
       EXPO_PUBLIC_SUPABASE_URL: 'https://dev-fixture.supabase.co', EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fixture-anon-key', ...extra }, encoding: 'utf8',
   });
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(error);
 });
 
+// Intent (apps/mobile/e2e/README.md): a pull request's Ready fitsy-api preview may stand in for stable dev.
 test.each(['https://dev.fitsy.org', 'https://fitsy-api-git-codex-issue-583-dawits-projects-74b6e00f.vercel.app',
   'https://fitsy-immutable123-dawits-projects-74b6e00f.vercel.app'])
 ('the real native entrypoint accepts configured nonproduction backend %s', origin => {
   const result = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import { environment } from ${JSON.stringify(resolve(__dirname, 'product-flow.mjs'))};
      process.stdout.write(JSON.stringify(environment()));`], {
-    env: { ...cleanEnv, EXPO_PUBLIC_API_URL: origin, EXPO_PUBLIC_SUPABASE_URL: 'https://dev-fixture.supabase.co',
+    env: { ...cleanEnv, FITSY_PRODUCT_ROOT: directory, EXPO_PUBLIC_API_URL: origin, EXPO_PUBLIC_SUPABASE_URL: 'https://dev-fixture.supabase.co',
       EXPO_PUBLIC_SUPABASE_ANON_KEY: 'fixture-anon-key' }, encoding: 'utf8',
   });
   expect(result.stderr).toBe('');

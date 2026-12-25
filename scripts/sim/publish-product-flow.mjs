@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { root, inputHash, impact, changedPaths, validateAcceptance, baseline, repoEnv, publicConfigIdentity, requiredPublicConfigKeys, selectedFlows } from '../verify/product-flow.mjs';
 import { journeyFixture } from './journey-fixtures.mjs';
+import { assertBundleOrigin } from './backend-identity.mjs';
 import { validateMediaReceipt } from '../verify/media-integration.mjs';
 import { publicationArtifacts, redactSecrets } from './publication-artifacts.mjs';
 import { readPreviousReportForReuse } from './evidence-mode.mjs';
@@ -184,6 +185,8 @@ export async function publishProductFlow(prNumber, {
   excludeFlows = [],
   waiveWalkthrough = false,
 } = {}) {
+  // Before any command or status write; the preflight child below hides its reason.
+  assertBundleOrigin(process.env, resolve(root, 'apps/mobile'));
   if (preflight) {
     const invoke = execute;
     execute = (command, args, options = {}) => invoke(command, args, { ...options, timeout: 30000 });

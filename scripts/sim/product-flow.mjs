@@ -11,7 +11,7 @@ import { isMain } from '../verify/impact-plan.mjs';
 import { GENESIS, hasInteractionAndObservation, parseCapture, projectTrace, sealRecord } from '../verify/mcp-capture.mjs';
 import { root, inputHash, candidatePlan, selectedFlows, acceptanceExceptions, digest, validateAcceptance, repoEnv, publicConfigIdentity, requiredPublicConfigKeys, buildPublicConfigAcceptance, assertFlowCommands, artifact, artifactPath, walkthroughState } from '../verify/product-flow.mjs';
 import { journeyFixture, withFixtureEnvironment, prepareJourney, assertJourneyStore } from './journey-fixtures.mjs';
-import { backendOrigin, backendRevision, maestroApiArgs } from './backend-identity.mjs';
+import { assertBundleOrigin, backendOrigin, backendRevision, maestroApiArgs } from './backend-identity.mjs';
 import { carriedFlows } from './resume-passed.mjs';
 import { buildProfile, bundleDelegate, embeddedBundleCompatibility, embeddedArtifactPlan, fixtureLabel, metroRoute } from './build-profile.mjs';
 import { recordedRunSelection, resolveSelection, selectionFromReport } from './run-selection.mjs';
@@ -51,13 +51,19 @@ function files(dir) {
 export function isCommandReceiptPath(path) {
   return /^commands(-.*)?\.json$/.test(basename(path));
 }
-export function environment() {
+// Refused unless the Debug bundle calls the same origin this runner verifies and records.
+function configuredOrigin() {
   const origin = backendOrigin(process.env.EXPO_PUBLIC_API_URL);
+  assertBundleOrigin(process.env, mobile);
+  return origin;
+}
+export function environment() {
+  const origin = configuredOrigin();
   assert(process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, 'Dev Supabase configuration is required');
   assert(!process.env.EXPO_PUBLIC_SUPABASE_URL.includes('zaxkmjqozvmbifiwbxps'), 'Production Supabase is forbidden');
   return { backend: origin, ...publicConfigIdentity(root) };
 }
-export function backend(value = process.env.EXPO_PUBLIC_API_URL) {
+export function backend(value = configuredOrigin()) {
   const origin = backendOrigin(value);
   const d = JSON.parse(run('vercel', ['api', `/v13/deployments/${new URL(origin).hostname}`, '--raw']));
   const revision = backendRevision(d, origin);
