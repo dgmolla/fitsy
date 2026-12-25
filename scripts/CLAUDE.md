@@ -11,6 +11,8 @@
 - `metrics/`: read-only snapshot and page for the metrics dashboard
   (`docs/engineering/devops/metrics-dashboard.md`).
 - `sim/`: simulator CLI for the L7 verifier.
+- `content/`: renderer for "how to order" Instagram posts and reel storyboards
+  (`scripts/content/README.md`).
 - `eval/`: offline model evaluations; `npm run eval:chain-match` compares frozen
   LA item/fact decisions with the real alias matcher (baseline is the default).
   Protocol and results: `docs/engineering/pipeline/jev-chain-match-eval.md`.
