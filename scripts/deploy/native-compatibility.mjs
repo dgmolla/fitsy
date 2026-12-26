@@ -51,6 +51,10 @@ export function checkCompatibility(root, { productionEnv = false, env = process.
   for (const [key, value] of Object.entries(baseline.fingerprint_env ?? {})) {
     if (!['SENTRY_ORG', 'SENTRY_PROJECT'].includes(key) || typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(value))
       throw new Error('Invalid fingerprint environment in the verified iOS binary baseline');
+    // eas update computes the runtime from the live EAS value, so replaying the baseline's alone would hide a later EAS edit
+    // and publish under a runtime no installed binary has. The message names only the key, since EAS values can be sensitive.
+    if (productionEnv && env[key] !== value)
+      throw new Error(`Production EAS value ${key} differs from the verified binary; an OTA would target a runtime no installed build has. Restore it or ship and verify a binary before OTA`);
     fingerprintEnv[key] = value;
   }
   for (const key of ['GH_TOKEN', 'GITHUB_TOKEN', 'EXPO_TOKEN']) delete fingerprintEnv[key];

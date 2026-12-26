@@ -19,9 +19,9 @@ function write(path: string, value: string) {
   mkdirSync(join(root, path, '..'), { recursive: true });
   writeFileSync(join(root, path), value);
 }
-function check(production = false, google = 'expected.apps.googleusercontent.com') {
+function check(production = false, google = 'expected.apps.googleusercontent.com', live: NodeJS.ProcessEnv = {}) {
   return spawnSync('node', ['scripts/deploy/native-compatibility.mjs', ...(production ? ['--production-env'] : [])],
-    { cwd: root, encoding: 'utf8', env: { ...cleanEnv, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: google } });
+    { cwd: root, encoding: 'utf8', env: { ...cleanEnv, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: google, ...live } });
 }
 const fixtureConfig = `export default {
   name: 'Fitsy', slug: 'fitsy', version: '1.0.0', icon: './assets/icon.png',
@@ -214,6 +214,21 @@ test('applies only a plain Sentry organization and project from the baseline fin
     writeFileSync(path, JSON.stringify({ ...baseline, fingerprint_env: bad }));
     expect(check().status).toBe(1);
   }
+});
+
+test('refuses an OTA when a live production EAS value differs from or lacks the baseline fingerprint environment', () => {
+  const path = join(root, 'scripts/deploy/ios-production-binary-baseline.json');
+  const baseline = JSON.parse(readFileSync(path, 'utf8'));
+  const recorded = { SENTRY_ORG: 'fitsy-ui', SENTRY_PROJECT: 'fitsy-mobile' };
+  writeFileSync(path, JSON.stringify({ ...baseline, fingerprint_env: recorded }));
+  expect(check(true, undefined, recorded).status).toBe(0);
+  const changed = check(true, undefined, { ...recorded, SENTRY_PROJECT: 'fitsy-ios' });
+  expect(changed.status).toBe(1);
+  expect(changed.stderr).toContain('Production EAS value SENTRY_PROJECT differs from the verified binary');
+  expect(changed.stderr).not.toContain('fitsy-ios');
+  const missing = check(true, undefined, { SENTRY_ORG: undefined, SENTRY_PROJECT: 'fitsy-mobile' });
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toContain('Production EAS value SENTRY_ORG differs from the verified binary');
 });
 
 test('uses the real Deploy step to deny an incompatible binary', () => {
