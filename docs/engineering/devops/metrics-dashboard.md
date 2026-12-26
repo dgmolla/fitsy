@@ -79,7 +79,7 @@ The Meta ads section ends with blended figures for the chosen range:
 Blended means downloads, trials and revenue from every source, organic and reels included.
 So blended CPI and cost per trial are the least a Meta install or trial can cost, and blended ROAS is the most the ads can be earning.
 A figure whose source is missing shows a dash, and the line under it names what that source needs.
-A cost over zero downloads or zero trials also shows a dash.
+A cost over no spend, zero downloads or zero trials also shows a dash.
 
 The App Store Campaign Link for the Meta ads uses the campaign token `meta-ehollywood-traffic`, and the full link is kept in `~/.config/fitsy/meta-campaign-link.txt`.
 Installs that come through the link show apart from organic and reels in App Store Connect's App Analytics, under Acquisition, Campaigns.

@@ -170,6 +170,22 @@ test('a refused charts key leaves revenue standing, marks RevenueCat partial and
   });
 });
 
+// Intent: the revenue reads added for ROAS never take down the overview that read before them (reviewer finding on PR 1200).
+test('a failed revenue read leaves the overview and new trials standing and marks RevenueCat partial', async () => {
+  const fetchImpl = async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/metrics/overview')) return Response.json(revenuecat());
+    if (pathname.endsWith('/charts/trials_new')) return Response.json(newTrials([trialPoint('2026-12-17', 1)]));
+    return new Response('upstream unavailable', { status: 503 });
+  };
+  const { status, note, data } = await readRevenuecat({ key: KEY, projectId: 'proj1', fetchImpl, now: NOW, chartsKey: CHARTS_KEY });
+  assert.equal(status, 'partial');
+  assert.equal(note, 'Overview metrics as of this read; revenue could not be read (HTTP 503)');
+  assert.equal(data.revenue, null);
+  assert.deepEqual(data.trials, { 7: 1, 28: 1, 90: 1 });
+  assert.equal(data.activeTrials, 2);
+});
+
 // Intent: the dashboard shows key funnel events and weekly retention. Rows are the counts the project's funnel and cohort
 // queries returned for the 28 days before NOW.
 test('funnel levels count everyone who got at least that far, and a week nobody returned stays in place as zero', async () => {

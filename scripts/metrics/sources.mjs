@@ -219,24 +219,32 @@ export async function readRevenuecat({ key, projectId, fetchImpl, now, chartsKey
   const metric = id => num(body.metrics.find(entry => entry.id === id)?.value);
   // Gross revenue for the same complete days the Meta spend covers, so the page can set one against the other for ROAS.
   const days = completeDays(now);
-  const revenue = {};
-  for (const range of RANGES) {
-    const total = await get(`/metrics/revenue?start_date=${days[days.length - range]}&end_date=${days[days.length - 1]}&currency=USD`);
-    revenue[range] = num(total.value);
+  const failed = (what, error) => `${what} could not be read (${error.status ? `HTTP ${error.status}` : 'unreadable response'})`;
+  const gaps = [];
+  // Revenue and trials were added after the overview, so a failed read of either leaves the overview standing.
+  let revenue = {};
+  try {
+    for (const range of RANGES) {
+      const total = await get(`/metrics/revenue?start_date=${days[days.length - range]}&end_date=${days[days.length - 1]}&currency=USD`);
+      revenue[range] = num(total.value);
+    }
+  } catch (error) {
+    revenue = null;
+    gaps.push(failed('revenue', error));
   }
-  // Trials come from a second key, so a refused or missing one leaves the overview and revenue standing.
+  // Trials come from a second key, which may be missing.
   let trials = null;
-  let missing = 'new trials need REVENUECAT_CHARTS_KEY, the kept revenuecat-charts-read-key';
-  if (chartsKey) {
+  if (!chartsKey) gaps.push('new trials need REVENUECAT_CHARTS_KEY, the kept revenuecat-charts-read-key');
+  else {
     try {
       trials = await readNewTrials({ key: chartsKey, projectId, fetchImpl, days });
     } catch (error) {
-      missing = `new trials could not be read (${error.status ? `HTTP ${error.status}` : 'unreadable response'})`;
+      gaps.push(failed('new trials', error));
     }
   }
   return {
-    status: trials ? 'connected' : 'partial',
-    note: trials ? 'Overview metrics as of this read; revenue and new trials by UTC day' : `Overview metrics as of this read; ${missing}`,
+    status: gaps.length ? 'partial' : 'connected',
+    note: `Overview metrics as of this read; ${gaps.length ? gaps.join('; ') : 'revenue and new trials by UTC day'}`,
     data: {
       activeSubscriptions: metric('active_subscriptions'), activeTrials: metric('active_trials'), mrr: metric('mrr'),
       revenue28d: metric('revenue'), newCustomers28d: metric('new_customers'), activeUsers28d: metric('active_users'), revenue, trials,

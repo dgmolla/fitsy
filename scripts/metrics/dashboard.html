@@ -156,7 +156,8 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     const revenue = data.revenuecat?.revenue?.[range] ?? null;
     // Revenue is read in US dollars, so ROAS needs spend in dollars too.
     const dollars = data.meta?.currency === 'USD' ? spend : null;
-    const per = (money, units) => money === null || !units ? null : money / units;
+    // No spend shows a dash, as ROAS does, rather than a $0.00 cost no ad money paid for.
+    const per = (money, units) => !money || !units ? null : money / units;
     const roas = dollars && revenue !== null ? `${(revenue / dollars).toFixed(2)}x` : '—';
     // Meta's own line already sits above this panel.
     const missing = [!data.installs && data.sources.installs, !data.revenuecat && data.sources.revenuecat].filter(Boolean);
@@ -165,7 +166,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         <${Facts} items=${[['Blended CPI', usd(per(dollars, downloads))], ['Cost per trial', usd(per(dollars, trials))], ['Blended ROAS', roas],
           ['First-time downloads', count(downloads)], ['New trials', count(trials)], ['Revenue', usd(revenue)]]}/>
         ${missing.map(source => html`<${Missing} key=${source.label} source=${source}/>`)}
-        ${data.revenuecat && trials === null && html`<p class="note">RevenueCat: ${data.sources.revenuecat.note}</p>`}
+        ${data.revenuecat && (trials === null || revenue === null) && html`<p class="note">RevenueCat: ${data.sources.revenuecat.note}</p>`}
         ${data.installs && data.sources.installs.status !== 'connected' && html`<p class="note">App Store installs: ${data.sources.installs.note}</p>`}
       <//>
     </div>`;
