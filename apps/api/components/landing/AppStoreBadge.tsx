@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { APP_STORE_URL, appStoreUrl } from "@/components/landing/appStore";
+import { APP_STORE_URL, appStoreUrlForVisit } from "@/components/landing/appStore";
 import styles from "./app-store-badge.module.css";
 
 /**
@@ -27,11 +27,11 @@ export function AppStoreBadge({
   // Read in the browser so the pages stay static; sessionStorage keeps the
   // source when a visitor moves from the landing page to a restaurant page.
   useEffect(() => {
-    const fromUrl = /[?&]src=([^&]*)/.exec(window.location.search)?.[1];
-    if (fromUrl && appStoreUrl(fromUrl) !== APP_STORE_URL) {
-      sessionStorage.setItem("fitsy-src", fromUrl);
-    }
-    setHref(appStoreUrl(sessionStorage.getItem("fitsy-src")));
+    let storage: Storage | null = null;
+    try {
+      storage = window.sessionStorage;
+    } catch {}
+    setHref(appStoreUrlForVisit(window.location.search, storage));
   }, []);
   const classes = [
     styles.badge,

@@ -32,3 +32,25 @@ export function appStoreUrl(src?: string | null): string {
   if (!source || !(APP_STORE_SOURCES as readonly string[]).includes(source)) return APP_STORE_URL;
   return `${APP_STORE_URL}?pt=${APP_STORE_PROVIDER_TOKEN}&ct=${source}&mt=8`;
 }
+
+const SOURCE_KEY = "fitsy-src";
+
+/**
+ * Link for a visit: the allow-listed `?src=` in the address, else the one
+ * remembered earlier. Storage can be blocked or throw (browsers that block
+ * site data), and that must never break the page, so it degrades to the
+ * address alone.
+ */
+export function appStoreUrlForVisit(
+  search: string,
+  storage: Pick<Storage, "getItem" | "setItem"> | null | undefined,
+): string {
+  const fromUrl = /[?&]src=([^&]*)/.exec(search)?.[1];
+  const tagged = fromUrl && appStoreUrl(fromUrl) !== APP_STORE_URL;
+  try {
+    if (tagged) storage?.setItem(SOURCE_KEY, fromUrl);
+    return appStoreUrl(tagged ? fromUrl : storage?.getItem(SOURCE_KEY));
+  } catch {
+    return appStoreUrl(fromUrl);
+  }
+}
