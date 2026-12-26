@@ -206,6 +206,14 @@ env:
       id: welcome-continue
       enabled: true
     timeout: 30000
+# The last relaunch restored the Debug warning toast over this footer; a tap on
+# it opens DevTools instead of pressing Continue, so dismiss it first.
+- runFlow:
+    when:
+      visible: ".*Open debugger to view warnings.*"
+    commands:
+      - tapOn:
+          point: "93%,93%"
 - tapOn:
     id: welcome-continue
 # The first press can finish without navigating after the resumed deep link;
