@@ -39,7 +39,7 @@ appId: com.fitsy.mobile
     timeout: 15000
 - runScript: ../../lib/testStoreFixtures.cjs
 - runScript: mixed-trial-default.mjs
-- assertVisible: "If you choose the ${output.trialFixture.name} plan.*free trial of ${output.trialFixture.days} days ends.*"
+- assertVisible: "We can remind you about .*before your ${output.trialFixture.name} free trial of ${output.trialFixture.days} days ends.*"
 - assertVisible: "Synthetic trial eligibility for visual testing.*"
 - takeScreenshot: synthetic-${SCENARIO}-reminder
 - tapOn:
