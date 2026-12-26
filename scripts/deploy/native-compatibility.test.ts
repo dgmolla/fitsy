@@ -271,7 +271,7 @@ test.each(['production', 'testflight'])('actual %s helper prevents unsafe public
   const leaseState = join(root, '.git/lease-state');
   installGithubFixture(bin, holdState, leaseState);
   writeFileSync(join(bin, 'curl'), "#!/bin/bash\nprintf '%s' '{\"runtimeVersion\":\"1.0.0\",\"launchAsset\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"contentType\":\"application/javascript\"},\"assets\":[],\"extra\":{}}'\n", { mode: 0o755 });
-  writeFileSync(join(bin, 'npx'), `#!/bin/bash\nset -eu\n[ -z "\${GH_TOKEN:-}" ] && [ -z "\${GITHUB_TOKEN:-}" ] || exit 88\nprintf '%s\\n' "$*" >> '${log}'\ncase "$2" in\nchannel:view) node -e 'const channel=process.argv[1],bad=require("fs").existsSync(process.argv[2]); process.stdout.write(JSON.stringify({currentPage:{name:channel,branchMapping:JSON.stringify({version:0,data:[{branchId:channel,branchMappingLogic:"true"}]}),updateBranches:[{id:channel,name:bad?"shared":channel}]}}));' "$3" '${log}.bad-channel' ;;\nenv:exec) bash -c "$4" ;;\nupdate:view) [ "$#" -eq 4 ] && [ "$1" = eas-cli@18 ] && [ "$4" = --json ] || { printf '%s\\n' 'Unsupported update:view arguments: expected GROUP --json' >&2; exit 2; }; printf '[{"group":"%s","platform":"ios","gitCommitHash":"%s","runtimeVersion":"1.0.0","manifestPermalink":"https://u.expo.dev/update/11111111-1111-1111-1111-111111111111"}]' "$3" "$(cat '${log}.applied' 2>/dev/null || printf %s '${appliedHead}')" ;;\nupdate) [ ! -f '${log}.fail' ] || exit 7; touch '${log}.published'; printf '[{"id":"0b5e3b6e-5b0a-4b8e-9f3e-1d1c7a2f9a10","group":"test-group","platform":"ios","runtimeVersion":"%s","isRollBackToEmbedded":false}]' "$(cat '${log}.runtime' 2>/dev/null || printf 1.0.0)" ;;\nupdate:list) if [ -f '${log}.malformed' ]; then printf '{}'; elif [ -f '${log}.empty' ] && [ ! -f '${log}.published' ]; then printf '{"currentPage":[]}'; else printf '{"currentPage":[{"group":"test-group"}]}'; fi ;;\n*) exit 99 ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'npx'), `#!/bin/bash\nset -eu\n[ -z "\${GH_TOKEN:-}" ] && [ -z "\${GITHUB_TOKEN:-}" ] || exit 88\nprintf '%s\\n' "$*" >> '${log}'\ncase "$2" in\nchannel:view) node -e 'const channel=process.argv[1],bad=require("fs").existsSync(process.argv[2]); process.stdout.write(JSON.stringify({currentPage:{name:channel,branchMapping:JSON.stringify({version:0,data:[{branchId:channel,branchMappingLogic:"true"}]}),updateBranches:[{id:channel,name:bad?"shared":channel}]}}));' "$3" '${log}.bad-channel' ;;\nenv:exec) bash -c "$4" ;;\nupdate:view) [ "$#" -eq 4 ] && [ "$1" = eas-cli@18 ] && [ "$4" = --json ] || { printf '%s\\n' 'Unsupported update:view arguments: expected GROUP --json' >&2; exit 2; }; runtime=1.0.0; source="$(cat '${log}.applied' 2>/dev/null || printf %s '${appliedHead}')"; if [ "$3" = leftover-group ]; then read -r runtime source < '${log}.leftover'; fi; printf '[{"group":"%s","platform":"ios","gitCommitHash":"%s","runtimeVersion":"%s","manifestPermalink":"https://u.expo.dev/update/11111111-1111-1111-1111-111111111111"}]' "$3" "$source" "$runtime" ;;\nupdate) [ ! -f '${log}.fail' ] || exit 7; touch '${log}.published'; rm -f '${log}.leftover'; printf '[{"id":"0b5e3b6e-5b0a-4b8e-9f3e-1d1c7a2f9a10","group":"test-group","platform":"ios","runtimeVersion":"%s","isRollBackToEmbedded":false}]' "$(cat '${log}.runtime' 2>/dev/null || printf 1.0.0)" ;;\nupdate:list) node -e 'const fs=require("fs"),[log,...args]=process.argv.slice(1),filter=args.indexOf("--runtime-version"); const runtime=filter<0||fs.existsSync(log+".unfiltered")?undefined:args[filter+1]; const groups=fs.existsSync(log+".empty")&&!fs.existsSync(log+".published")?[]:[{group:"test-group",runtimeVersion:"1.0.0",platforms:"ios"}]; if(fs.existsSync(log+".leftover"))groups.unshift({group:"leftover-group",runtimeVersion:fs.readFileSync(log+".leftover","utf8").split(" ")[0],platforms:"ios"}); process.stdout.write(fs.existsSync(log+".malformed")?"{}":JSON.stringify({currentPage:groups.filter(row=>runtime===undefined||row.runtimeVersion===runtime).slice(0,1)}));' '${log}' "$@" ;;\n*) exit 99 ;;\nesac\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
   const event = join(root, '.git/dispatch-event.json');
   writeFileSync(event, JSON.stringify({ inputs: { approve_production_ota: 'true' } }));
@@ -379,6 +379,34 @@ test.each(['production', 'testflight'])('actual %s helper prevents unsafe public
   expect(alreadyApplied.status).toBe(0);
   expect(alreadyApplied.stdout).toContain('OTA not applicable');
   rmSync(`${log}.applied`);
+  // A build loads only updates on its own runtime. A newer channel group on another runtime whose source already has
+  // these mobile inputs, such as a leftover runtime mismatch or the last OTA to an earlier build, must not suppress
+  // publication. Build 17's fingerprint runtime stands in for that other runtime; build 5 runs 1.0.0.
+  const otherRuntimeGroup = `b36f4ac70239216b994f3b8bea4c58161298f09f ${git('rev-parse', 'HEAD')}\n`;
+  writeFileSync(`${log}.leftover`, otherRuntimeGroup);
+  const pastOtherRuntime = runSurvivor('success');
+  expect(pastOtherRuntime.status).toBe(0);
+  expect(pastOtherRuntime.stdout).toContain('Unapplied mobile inputs:\napps/mobile/app/pending.tsx');
+  expect(pastOtherRuntime.stdout).toContain(`verified: ${channel} branch serves group test-group`);
+  // With no group on its runtime, the verified build runs its embedded source, which lacks the pending JavaScript.
+  writeFileSync(`${log}.leftover`, otherRuntimeGroup);
+  writeFileSync(`${log}.empty`, 'no group on the verified runtime');
+  rmSync(`${log}.published`);
+  const embeddedOnly = runSurvivor('success');
+  expect(embeddedOnly.status).toBe(0);
+  expect(embeddedOnly.stdout).toContain('Unapplied mobile inputs:\napps/mobile/app/pending.tsx');
+  expect(embeddedOnly.stdout).toContain(`verified: ${channel} branch serves group test-group`);
+  rmSync(`${log}.empty`);
+  // A listing that ignores the runtime filter still cannot make another runtime's group the applied source.
+  writeFileSync(`${log}.leftover`, otherRuntimeGroup);
+  writeFileSync(`${log}.unfiltered`, 'listing ignores --runtime-version');
+  const beforeUnfiltered = publications();
+  const unfiltered = runSurvivor('success');
+  expect(unfiltered.status).toBe(1);
+  expect(unfiltered.stderr).toContain('channel iOS source runs another runtime');
+  expect(publications()).toBe(beforeUnfiltered);
+  rmSync(`${log}.unfiltered`);
+  rmSync(`${log}.leftover`);
   // A durable operator rollback hold suppresses every surviving publication.
   const beforeHold = readFileSync(log, 'utf8');
   writeFileSync(holdState, '[[{"number":99,"title":"release: iOS OTA rollback hold"}]]');

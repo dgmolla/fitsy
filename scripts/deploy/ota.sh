@@ -59,30 +59,36 @@ assert mapping=={"version":0,"data":[{"branchId":branches[0]["id"],"branchMappin
   done
 }
 verify_channel_mapping
-# Reconcile against the actual newest channel iOS update, not this push's
-# diff or the Vercel source. API-only survivors can carry an earlier unapplied
-# mobile change, while unchanged mobile inputs must not create duplicate OTAs.
+# Reconcile against the actual channel iOS update the verified build loads, not
+# this push's diff or the Vercel source. API-only survivors can carry an earlier
+# unapplied mobile change, while unchanged mobile inputs must not create duplicate OTAs.
+# A build loads only its own runtime's updates, so a newer group on another
+# runtime (a leftover mismatch, or OTAs to the build this one replaced) says
+# nothing about what the verified build runs.
 COMMAND_TMP="${TMPDIR:-${RUNNER_TEMP:?owned command temporary directory required}}"
 APPLIED_LIST="$(mktemp "$COMMAND_TMP/fitsy-ota-applied-list.XXXXXX")"
 APPLIED_VIEW="$(mktemp "$COMMAND_TMP/fitsy-ota-applied-view.XXXXXX")"
-env -u GH_TOKEN -u GITHUB_TOKEN npx eas-cli@18 update:list --branch "$CHANNEL" --limit 1 --json --non-interactive > "$APPLIED_LIST"
+VERIFIED_RUNTIME="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runtime_version"])' "$REPO_ROOT/$BASELINE")"
+env -u GH_TOKEN -u GITHUB_TOKEN npx eas-cli@18 update:list --branch "$CHANNEL" --runtime-version "$VERIFIED_RUNTIME" --limit 1 --json --non-interactive > "$APPLIED_LIST"
 APPLIED_GROUP="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); rows=(d["currentPage"] if "currentPage" in d else d["updates"]) if isinstance(d,dict) else d; assert isinstance(rows,list) and len(rows)<=1; print(rows[0]["group"] if rows else "")' "$APPLIED_LIST")"
 if [ -n "$APPLIED_GROUP" ]; then
   env -u GH_TOKEN -u GITHUB_TOKEN npx eas-cli@18 update:view "$APPLIED_GROUP" --json > "$APPLIED_VIEW"
 else
-  # The first OTA on a new channel starts from the verified embedded source.
+  # With no update on its runtime yet, the verified build runs its embedded source.
   printf '[]' > "$APPLIED_VIEW"
 fi
 APPLICABLE=0
 python3 - "$APPLIED_VIEW" "$APPLIED_GROUP" "$HEAD_SHA" "$REPO_ROOT" "$BASELINE" "$CHANNEL" <<'PYCODE' || APPLICABLE=$?
 import json, re, subprocess, sys
 updates = json.load(open(sys.argv[1]))
+baseline = json.load(open(sys.argv[4] + '/' + sys.argv[5]))
 if sys.argv[2]:
     ios = [row for row in updates if row['platform'] == 'ios' and row['group'] == sys.argv[2]]
     assert len(ios) == 1 and not ios[0].get('isRollBackToEmbedded'), 'missing actual channel iOS source'
+    # EAS applies the runtime filter server-side; the build matches this iOS update's own runtime, so check it here too.
+    assert ios[0]['runtimeVersion'] == baseline['runtime_version'], 'channel iOS source runs another runtime'
     source = ios[0]['gitCommitHash']
 else:
-    baseline = json.load(open(sys.argv[4] + '/' + sys.argv[5]))
     # A local-only build-number commit is not in main's history; its integrated parent is.
     source = baseline.get('integrated_source_sha') or baseline['source_sha']
 assert re.fullmatch('[0-9a-f]{40}', source), 'missing full channel update commit'
