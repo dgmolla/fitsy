@@ -109,6 +109,26 @@ env -u GH_TOKEN -u GITHUB_TOKEN npx eas-cli@18 update --platform ios --branch "$
 GROUP="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));d=d[0] if isinstance(d,list) else d;print(d.get("group") or d.get("id",""))' "$RESULT")"
 [ -n "$GROUP" ] || { echo "eas update returned no group id" >&2; exit 1; }
 echo "update group: $GROUP"
+# eas update resolves the runtime itself, so the fingerprint comparison before export cannot prove what it published.
+# A build loads only updates for its own runtime. Check before anything else, so no later failure can hide a mismatch;
+# a failure here keeps the release lease, because the published group needs reconciling.
+python3 - "$RESULT" "$REPO_ROOT/$BASELINE" "$GROUP" "$CHANNEL" <<'PUBLISHED_RUNTIME'
+import json, sys
+published = json.load(open(sys.argv[1]))
+binary = json.load(open(sys.argv[2]))
+group, channel, expected = sys.argv[3], sys.argv[4], binary['runtime_version']
+rows = published if isinstance(published, list) else [published]
+found = sorted({f"{row.get('platform')} runtime {row.get('runtimeVersion')}" for row in rows})
+if found == [f'ios runtime {expected}']:
+    print(f"published runtime {expected} matches verified {channel} build {binary['build_number']}")
+    sys.exit(0)
+got = ', '.join(found) or 'no update'
+print(f"::error title=OTA runtime mismatch::{channel} group {group} was published as {got}, but verified build {binary['build_number']} runs {expected}. No verified build loads it.", file=sys.stderr)
+print(f"OTA RUNTIME MISMATCH: {channel} group {group} was published as {got}.", file=sys.stderr)
+print(f"The verified {channel} build {binary['build_number']} (EAS build {binary['eas_build_id']}) runs {expected}, so it never loads this update; an older build on that runtime could.", file=sys.stderr)
+print("Find why EAS resolved a different runtime, then delete this group or republish a verified earlier group over it before deleting the lease (docs/engineering/devops/ios-ota-baseline.md).", file=sys.stderr)
+sys.exit(1)
+PUBLISHED_RUNTIME
 # Sentry source-map upload runs with EAS's non-public build environment.
 # Keep provider output private; a failed upload leaves the existing release lease
 # held because the group is already published and needs reconciliation.
