@@ -133,7 +133,8 @@ Production updates then require Dawit to dispatch Deploy from main with `approve
 The manual path rechecks latest main push Verify, exact Vercel serving identity, production smoke and native compatibility before publication.
 Both channels use the production EAS environment and publish iOS only.
 Before and after publication, the helper verifies that the selected channel points only to its own named branch without a rollout; TestFlight publication also requires production to remain on its separate production branch.
-The first OTA on an empty channel compares mobile inputs with its verified embedded binary source; later runs compare with the newest applied iOS update.
+Before publishing, the helper compares mobile inputs with the newest channel iOS update published under the verified build's runtime, because that build loads only updates on its own runtime.
+When the channel has no update on that runtime, including a new channel or a build cut after the last OTA on an earlier runtime, it compares with the build's own source.
 
 The existing `rollback.sh mobile` is production-only, and the bundle identity helper defaults to the historical production receipt.
 For TestFlight recovery, the release owner must separately authorize a channel-specific recovery, retain the shared hold/lease protections and verify the TestFlight runtime and immutable manifest identity; do not run the production rollback against a TestFlight-only failure.
@@ -191,7 +192,7 @@ Right after `eas update`, the helper compares the runtime in its publish result 
 A different runtime stops the helper before the source-map upload with an `OTA runtime mismatch` error that names the group, both runtimes and the verified build, and the release lease stays held.
 The verified build never loads that group, but an older build on the same runtime could.
 Before deleting the lease, find why EAS resolved a different runtime, then delete the group or republish a verified earlier group over it.
-Otherwise the next publication compares mobile inputs with that newest group and reports the change as already applied.
+The next publication ignores that group when deciding whether mobile inputs are already applied, but the older build could still load it.
 Each publication retains an identity receipt derived from the immutable iOS manifest’s launch hash, asset hashes, runtime and configuration.
 Group IDs, timestamps and download URLs are excluded so duplicate publications and republishing preserve bundle identity.
 Default rollback scans the latest 20 groups under its lease, skips Android-only groups and identical iOS bundles, and chooses the first verified distinct earlier iOS bundle.
