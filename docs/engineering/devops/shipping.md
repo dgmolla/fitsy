@@ -296,9 +296,10 @@ This trusts repository writers like the existing local reviews; it is not an att
 Preserve existing required checks when configuring protection.
 The local scope run cannot substitute for this separate source-bound acceptance gate.
 
-For a backend change before its first push, deploy a clean committed checkout with `vercel deploy --target=preview`, then set `EXPO_PUBLIC_API_URL` to that Ready `fitsy-api` preview for build, run, finish, check and publication.
+For a backend change before its first push, deploy a clean committed checkout with `vercel deploy --target=preview`, then set `EXPO_PUBLIC_API_URL` to that Ready `fitsy-api` preview in `apps/mobile/.env.development.local` for build, run, finish, check and publication.
+The Debug bundle reads that file in preference to the shell, so the runner and publisher refuse a shell origin that differs from it.
 Keep `dev.fitsy.org` pinned to the `dev` branch.
-Use the same origin for every fixture and pass it explicitly to Maestro; owned Metro disables dotenv overrides.
+Use the same origin for every fixture and pass it explicitly to Maestro.
 See [native helper checks](../../../apps/mobile/e2e/README.md#native-helper-checks) for the supported origin and external host-runner setup.
 The gate accepts Vercel's CLI `meta.gitCommitSha` identity as well as a Git deployment's `gitSource.sha`, rejects dirty CLI uploads, and still compares candidate backend contents and pins the deployment across the test and publication.
 

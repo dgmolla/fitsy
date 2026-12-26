@@ -40,7 +40,8 @@ The read-only helper retains the configured backend when its API/shared/schema c
 When stable dev has different contents, it discovers a Ready `fitsy-api` preview in the existing team for that exact head and verifies its immutable URL, project, revision, deployment ID and clean source through the ordinary native backend check.
 An explicit mismatched preview, missing deployment or failed inspection stops execution; stable dev is never a fallback for incompatible source.
 
-The existing host owner must apply the returned `backend` to both its fixture/Maestro environment and its native/Metro environment, set `EXPO_NO_DOTENV=1`, and retain the returned JSON in the run's evidence directory.
+The existing host owner must apply the returned `backend` to its fixture/Maestro environment, its native/Metro environment and the checkout's `apps/mobile/.env.development.local`, and retain the returned JSON in the run's evidence directory.
+The Debug bundle reads that file in preference to Metro's environment, even with `EXPO_NO_DOTENV=1`, and the runner refuses a run where the two differ.
 Apply this once before starting children so all accounts and saved helpers use the same origin.
 Keep the selected deployment pinned through acceptance and retain the original failed run separately.
 This does not change `dev.fitsy.org`, publish a deployment, grant access or replace any flow assertion.

@@ -223,9 +223,11 @@ This validates the saved YAML with Maestro's parser; it does not grant CoreSimul
 
 Keep `dev.fitsy.org` pinned to the `dev` branch, which mirrors `main`.
 For a PR with API, shared-contract or schema changes, configure `EXPO_PUBLIC_API_URL` to that PR's Ready `fitsy-api` Vercel preview in the `dawits-projects-74b6e00f` team.
-The same origin must reach owned Metro, every account fixture, Maestro's `-e EXPO_PUBLIC_API_URL=...`, and the final evidence check.
-The canonical runners pass that Maestro argument explicitly and disable Expo dotenv overrides for owned Metro.
-An external host runner must also set `EXPO_NO_DOTENV=1` when starting Metro so a checkout's `.env.development.local` cannot restore the stable dev URL.
+The same origin must reach the Debug bundle, every account fixture, Maestro's `-e EXPO_PUBLIC_API_URL=...`, and the final evidence check.
+Expo 54's Debug bundle reads `EXPO_PUBLIC_API_URL` from `apps/mobile/.env.development.local` (after `.env`, `.env.development` and `.env.local`) in preference to the shell, and `EXPO_NO_DOTENV=1` does not change that.
+Set the preview in that git-ignored file; `product-flow.mjs` and the publisher refuse a shell `EXPO_PUBLIC_API_URL` that differs from the file the bundle reads.
+The canonical runners pass that Maestro argument explicitly.
+An external host runner must write the selected origin into the checkout's `.env.development.local` the same way.
 The external poller's [backend-selection hook](../../../scripts/sim/native-runner-controls.md#host-backend-selection) discovers an exact-head Ready preview when stable dev has different API contents and checks it before native preparation.
 Confirm that this hook is installed and its `backend-identity.json` names the selected origin; repository-only fixes cannot change the host's loaded environment.
 Vercel's immutable URL can use `fitsy-<hash>` even though the verified project is `fitsy-api`; both saved helpers accept that same host-verified origin.
