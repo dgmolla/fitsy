@@ -213,7 +213,7 @@ For compactness, `targets` means `has_protein_target`, `has_carbs_target`, `has_
 | [search_failed](../../../apps/mobile/lib/analytics.ts#L622) | `lib/useDiscoveryResults.ts:123,155`, network/exception path | `cuisine_filter`; drops `error_message` | 0 |
 | [restaurant_detail_failed](../../../apps/mobile/lib/analytics.ts#L640) | Detail `:131`, null menu outcome | `restaurant_id`; drops `error_message` | 0 |
 | [save_failed](../../../apps/mobile/lib/analytics.ts#L659) | Detail `:192,202`, `app/(tabs)/saved.tsx:83`, failed save/unsave | `menu_item_id, restaurant_id, action, entry_point`; drops `error_message` | 0 |
-| [onboarding_choice_selected](../../../apps/mobile/lib/analytics.ts#L688) | `app/welcome/{tried:42,goal:85,target-setup:66,dietary:31,sex:54,activity:50}.tsx`, choice tap | `screen`; drops `value` | 2 |
+| [onboarding_choice_selected](../../../apps/mobile/lib/analytics.ts#L688) | `app/welcome/{tried:42,goal:85,dietary:31,sex:54,activity:50}.tsx`, choice tap | `screen`; drops `value` | 2 |
 | [profile_field_edited](../../../apps/mobile/lib/analytics.ts#L710) | `app/(tabs)/profile.tsx:191`, profile field edit | `field` | 5 |
 | [profile_logout_tapped](../../../apps/mobile/lib/analytics.ts#L721) | Profile `:115`, logout tap | none | 1 |
 | [profile_account_deleted](../../../apps/mobile/lib/analytics.ts#L729) | Profile `:123,127`, deletion outcome | `success` | 0 |

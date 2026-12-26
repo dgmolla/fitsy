@@ -9,7 +9,6 @@ import Tried from '../app/welcome/tried';
 import Response from '../app/welcome/response';
 import Payoff from '../app/welcome/value-payoff';
 import GoalPayoff from '../app/welcome/goal-payoff';
-import Targets from '../app/welcome/target-setup';
 import Tuning from '../app/welcome/tuning';
 import Trust from '../app/welcome/how-it-works';
 import Goal from '../app/welcome/goal';
@@ -38,7 +37,7 @@ jest.mock('posthog-react-native', () => {
 
 const routes = {
   'welcome/tried': Tried, 'welcome/response': Response, 'welcome/value-payoff': Payoff,
-  'welcome/target-setup': Targets, 'welcome/tuning': Tuning, 'welcome/how-it-works': Trust,
+  'welcome/tuning': Tuning, 'welcome/how-it-works': Trust,
   'welcome/goal': Goal, 'welcome/height': Height, 'welcome/goal-payoff': GoalPayoff,
   'welcome/weight': Weight, 'welcome/age': Age, 'welcome/sex': Sex,
   'welcome/activity': Activity, 'welcome/macros-intro': MacrosIntro,
@@ -114,10 +113,9 @@ it('does not leave a prior-approach screen after Back during a pending save', as
   }
 });
 
-it.each([
-  ['/welcome/target-setup', '@fitsy/onboarding'],
-  ['/welcome/tuning', '@fitsy/macro_targets'],
-] as const)('keeps Back on the prior-approach screen when %s finishes a pending save', async (route, heldKey) => {
+it('keeps Back on the prior-approach screen when the result screen finishes a pending save', async () => {
+  const route = '/welcome/tuning';
+  const heldKey = '@fitsy/macro_targets';
   let releaseSave!: () => void;
   let saveStarted!: () => void;
   const pendingSave = new Promise<void>(resolve => { releaseSave = resolve; });
@@ -130,7 +128,7 @@ it.each([
   await waitFor(() => expect(screen.getPathname()).toBe(route));
   await waitFor(() => expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).not.toBe(true));
   const storage = jest.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
-    if (key === heldKey && (heldKey !== '@fitsy/onboarding' || JSON.parse(value).targetMode === 'known')) {
+    if (key === heldKey) {
       saveStarted();
       await pendingSave;
     }
@@ -142,11 +140,7 @@ it.each([
     await act(async () => { router.back(); });
     await waitFor(() => expect(screen.getPathname()).toBe('/welcome/tried'));
     await act(async () => { releaseSave(); });
-    await waitFor(async () => {
-      const saved = await AsyncStorage.getItem(heldKey);
-      expect(saved).not.toBeNull();
-      if (heldKey === '@fitsy/onboarding') expect(JSON.parse(saved!).targetMode).toBe('known');
-    });
+    await waitFor(async () => expect(await AsyncStorage.getItem(heldKey)).not.toBeNull());
     expect(screen.getPathname()).toBe('/welcome/tried');
   } finally {
     releaseSave();

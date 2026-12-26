@@ -55,10 +55,18 @@ env:
     id: welcome-continue
 - tapOn:
     id: welcome-continue
+- assertVisible: "How tall are you.*"
+- waitForAnimationToEnd
 - tapOn:
-    id: target-mode-known
+    id: welcome-skip
 - tapOn:
-    id: welcome-continue
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
 - assertVisible: "What works.*for one meal.*"
 - tapOn:
     id: meal-target-protein

@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 
-// Older links enter the corresponding step of the restored flow.
+// Manual target entry is gone; older checkpoints and links enter the guided questions.
 export default function LegacyOnboardingScreen() {
-  return <Redirect href="/welcome/target-setup" />;
+  return <Redirect href="/welcome/height" />;
 }

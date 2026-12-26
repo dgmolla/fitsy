@@ -110,4 +110,4 @@ const s = StyleSheet.create({
   descOn: { color: 'rgba(253,251,247,0.5)' },
 });
 
-export default requireWelcomeGoal(ActivityScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(ActivityScreen, '/welcome/height');

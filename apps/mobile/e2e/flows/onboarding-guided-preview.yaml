@@ -90,17 +90,20 @@ env:
 - assertVisible: "Without Fitsy"
 - tapOn:
     id: welcome-continue
-- assertVisible:
+- assertNotVisible:
     id: target-mode-known
-- assertVisible:
-    id: target-mode-estimate
+- assertVisible: "How tall are you.*"
+- waitForAnimationToEnd
 - tapOn:
-    id: target-mode-known
-- assertVisible:
-    id: target-mode-known
-    text: "radio button, checked"
+    id: welcome-skip
 - tapOn:
-    id: welcome-continue
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
 - assertVisible: "What works.*for one meal.*"
 - assertNotVisible: "What's your goal.*"
 - assertNotVisible: "How active are you.*"
@@ -664,21 +667,28 @@ env:
     direction: DOWN
 - assertVisible:
     id: locked-value-cta
-# Replaying target setup requires explicit confirmation and preserves the search.
+# The old target-setup link lands on the first question and preserves the search.
 - openLink: com.fitsy.mobile://welcome/target-setup
 # A fresh simulator can require system confirmation for an app link.
 - tapOn:
     text: "^Open$"
     optional: true
 - extendedWaitUntil:
-    visible:
-      id: target-mode-saved
+    visible: "How tall are you.*"
     timeout: 15000
-- assertVisible: "Edit my meal targets.*"
-- assertVisible: "Help me set targets.*"
-- assertVisible:
+- assertNotVisible:
     id: target-mode-saved
-    text: "radio button, checked"
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- tapOn:
+    id: welcome-skip
+- assertVisible: "What works.*for one meal.*"
 - tapOn:
     id: welcome-continue
 - assertVisible: "Where we get.*the numbers.*"

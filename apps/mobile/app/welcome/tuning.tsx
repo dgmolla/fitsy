@@ -18,7 +18,7 @@ const asStrings = (values: ReturnType<typeof calculateMacros>): StoredMacroTarge
   calories: String(values.calories), protein: String(values.protein), carbs: String(values.carbs), fat: String(values.fat),
 });
 
-const basisOf = (d: Awaited<ReturnType<typeof getOnboardingData>>) => JSON.stringify([d.targetMode, d.goal, d.heightCm, d.weightKg, d.birthday, d.sex, d.activity]);
+const basisOf = (d: Awaited<ReturnType<typeof getOnboardingData>>) => JSON.stringify([d.goal, d.heightCm, d.weightKg, d.birthday, d.sex, d.activity]);
 
 function PlanReadyScreen() {
   useOnboardingStep('tuning');
@@ -38,9 +38,10 @@ function PlanReadyScreen() {
     void Promise.all([getOnboardingData(), getMacroTargets(), getMacroTargetSource()]).then(([d, saved, source]) => {
       if (cancelled) return;
       setData(d);
-      const reusable = !!saved && (d.targetMode === 'known' || d.targetBasis === basisOf(d));
+      // Typed targets outlive changed answers; automatic ones follow the answers.
+      const reusable = !!saved && (source === 'manual' || d.targetBasis === basisOf(d));
       manuallyEdited.current = reusable && source === 'manual';
-      const nextTargets = reusable ? saved! : d.targetMode === 'known' ? empty : asStrings(calculateMacros(d));
+      const nextTargets = reusable ? saved! : asStrings(calculateMacros(d));
       hadAllocation.current = isCompleteTarget(nextTargets);
       caloriesEdited.current = nextTargets.calories !== '';
       setTargets(nextTargets);
@@ -67,7 +68,7 @@ function PlanReadyScreen() {
     const isCurrent = begin();
     setBusy(true);
     try {
-      if (!await saveMacroTargets(settled, 'complete', data.targetMode === 'known' || manuallyEdited.current ? 'manual' : 'automatic')) throw new Error('Account changed while saving targets');
+      if (!await saveMacroTargets(settled, 'complete', manuallyEdited.current ? 'manual' : 'automatic')) throw new Error('Account changed while saving targets');
       await saveOnboardingField('targetBasis', basisOf(data));
       await saveOnboardingField('targetChoiceInProgress', false);
       if (!isCurrent()) return;
@@ -77,7 +78,7 @@ function PlanReadyScreen() {
   }
 
   return (
-    <WelcomeScreen progress={0.53} title={"What works\nfor one meal?"} subtitle={data.targetMode === 'known' ? 'Your numbers guide the search. You can edit them anytime.' : 'Estimated from your answers, with room for snacks. Tap any number to make it yours.'}
+    <WelcomeScreen progress={0.53} title={"What works\nfor one meal?"} subtitle="Estimated from your answers. Tap a number to change it."
       onContinue={proceed} canContinue={ready && valid && !busy} continueLabel="Use these meal targets">
       <View style={s.grid}>
         {FIELDS.map(([key, label, unit]) => (
@@ -99,7 +100,7 @@ function PlanReadyScreen() {
         ))}
       </View>
       {calorieShortfall && <Text style={s.note} accessibilityLiveRegion="polite">Calories must cover the macros you entered.</Text>}
-      <Text style={s.note}>Fitsy ranks dishes against these meal targets. Nutrition estimates and portion sizes can vary. Not medical advice.</Text>
+      <Text style={s.note}>Estimates can vary. Not medical advice.</Text>
       <OnboardingMealSources />
     </WelcomeScreen>
   );
@@ -114,4 +115,4 @@ const s = StyleSheet.create({
   note: { ...TEXT.bodySmall, fontSize: 12, lineHeight: 18, marginTop: 8 },
 });
 
-export default requireWelcomeGoal(PlanReadyScreen, '/welcome/target-setup');
+export default requireWelcomeGoal(PlanReadyScreen, '/welcome/height');
