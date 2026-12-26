@@ -2,11 +2,13 @@
 // live APIs answered with; key values here are made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, verify } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { refresh } from './refresh.mjs';
-import { parseCsv, readAxiom, readMeta, readPosthog, readRevenuecat } from './sources.mjs';
+import { parseCsv, readAppStoreInstalls, readAxiom, readMeta, readPosthog, readRevenuecat } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const CHARTS_KEY = 'sk_fixture_charts_key_0987654321';
@@ -32,13 +34,24 @@ const feed = title => `<?xml version="1.0" encoding="UTF-8"?>
  </entry>
 </feed>`;
 
-async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)), env = {}, meta = () => new Response('{}', { status: 500 }) } = {}) {
+// A Sales key of the same kind as App Store Connect's: a P-256 key in a PKCS #8 PEM, made for the tests.
+const SALES_PEM = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+
+async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)), env = {}, meta = () => new Response('{}', { status: 500 }), sales = null } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'metrics-'));
   try {
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'revenuecat.env'), `REVENUECAT_METRICS_READ_KEY=${KEY}\nREVENUECAT_PROJECT_ID=proj1\n`);
-    const fetchImpl = async (url, init) => url.startsWith('https://api.revenuecat.com/') ? revenue(url) : url.startsWith('https://graph.facebook.com/') ? meta(url, init) : youtube();
+    if (sales) {
+      writeFileSync(join(config, 'appstoreconnect.env'), 'ASC_VENDOR_NUMBER=80000001\nASC_KEY_ID=H9R7DK4G6Y\nASC_ISSUER_ID=issuer-1\n');
+      mkdirSync(join(home, '.appstoreconnect'));
+      writeFileSync(join(home, '.appstoreconnect/AuthKey_H9R7DK4G6Y.p8'), SALES_PEM);
+    }
+    const fetchImpl = async (url, init) => url.startsWith('https://api.revenuecat.com/') ? revenue(url)
+      : url.startsWith('https://graph.facebook.com/') ? meta(url, init)
+      : url.startsWith('https://api.appstoreconnect.apple.com/') ? sales(new URL(url).searchParams.get('filter[reportDate]'))
+      : youtube();
     const out = join(config, 'metrics');
     await run({ out, start: () => refresh({ home, env, now: NOW, fetchImpl }) });
   } finally { rmSync(home, { recursive: true, force: true }); }
@@ -86,12 +99,13 @@ test('a refused read of the keyless YouTube feed is a failed read, not a refused
 });
 
 test('nothing is written when a read key turns up in a published field', async () => {
-  for (const [key, env] of [[KEY, {}], [CHARTS_KEY, { REVENUECAT_CHARTS_KEY: CHARTS_KEY }]]) {
+  const salesKeyLine = SALES_PEM.split('\n')[2];
+  for (const [key, options] of [[KEY, {}], [CHARTS_KEY, { env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY } }], [salesKeyLine, { sales: () => salesMissing(NO_SALES) }]]) {
     await withHome(async ({ out, start }) => {
       await assert.rejects(start(), /key value reached the snapshot/);
       assert.equal(existsSync(join(out, 'snapshot.json')), false);
       assert.equal(existsSync(join(out, 'fitsy-metrics.html')), false);
-    }, { title: `Leaked ${key}`, env });
+    }, { title: `Leaked ${key}`, ...options });
   }
 });
 
@@ -397,4 +411,59 @@ test('an export with no Day column is refused rather than put on one date', asyn
     assert.equal(snapshot.sources.meta.status, 'error');
     assert.equal('meta' in snapshot, false);
   }, 'Reporting starts,Campaign name,Ad name,Delivery,Amount spent (USD),Impressions,Link clicks\n2026-09-22,C,Y,Active,50,500,5\n');
+});
+
+// Intent: the captain's Dec 25 ask to "wire App Store Connect installs" for blended CPI. The header, the rows and both 404 bodies are
+// what the live Sales report API answered for Fitsy's vendor; the key pair is made for the test.
+const SALES_HEADER = ['Provider', 'Provider Country', 'SKU', 'Developer', 'Title', 'Version', 'Product Type Identifier', 'Units', 'Developer Proceeds', 'Begin Date', 'End Date', 'Customer Currency', 'Country Code', 'Currency of Proceeds', 'Apple Identifier', 'Customer Price', 'Promo Code', 'Parent Identifier', 'Subscription', 'Period', 'Category', 'CMB', 'Device', 'Supported Platforms', 'Proceeds Reason', 'Preserved Pricing', 'Client', 'Order Type'];
+const salesRow = (day, fields) => {
+  const [month, date, year] = [day.slice(5, 7), day.slice(8, 10), day.slice(0, 4)];
+  const row = { Provider: 'APPLE', 'Provider Country': 'US', Developer: 'Fitsy', Version: '1.0.2', 'Developer Proceeds': '0.00', 'Begin Date': `${month}/${date}/${year}`, 'End Date': `${month}/${date}/${year}`, 'Customer Currency': 'USD', 'Country Code': 'US', 'Currency of Proceeds': 'USD', 'Customer Price': '0.00', Category: 'Health & Fitness', CMB: '', Device: 'iPhone', 'Supported Platforms': 'iOS', ...fields };
+  return SALES_HEADER.map(name => row[name] ?? ' ').join('\t');
+};
+const APP_ROW = { SKU: 'fitsy-ios-001', Title: 'Fitsy: Healthy Restaurants', 'Apple Identifier': '6763851364' };
+const TRIAL_ROW = { SKU: 'com.fitsy.mobile.yearly', Title: 'Yearly', 'Product Type Identifier': 'IAY', Units: '1', 'Apple Identifier': '6778323033', 'Promo Code': 'FREE', 'Parent Identifier': 'fitsy-ios-001', Subscription: 'New', 'Order Type': 'Free Trial Intro Offer' };
+const salesReport = (day, rows) => new Response(gzipSync(`${[SALES_HEADER.join('\t'), ...rows.map(fields => salesRow(day, fields))].join('\n')}\n`), { headers: { 'content-type': 'application/a-gzip' } });
+const salesMissing = detail => Response.json({ errors: [{ id: 'd01c5b1e-7503-4aaa-a845-b1d6d54ac4e6', status: '404', code: 'NOT_FOUND', title: 'The request expected results but none were found', detail }] }, { status: 404 });
+const NO_SALES = 'There were no sales for the date specified.';
+const NOT_YET = 'Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time; Japan, Australia, and New Zealand by 5 am Japan Standard Time; and 5 am Central European Time for all other territories.';
+
+test('first-time downloads count only Fitsy first downloads, a day with no sales is zero and a day without its report stays unknown', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const asked = [];
+  const reports = {
+    '2026-12-18': [{ ...APP_ROW, 'Product Type Identifier': '1', Units: '1', 'Currency of Proceeds': ' ' }, TRIAL_ROW],
+    '2026-12-19': [{ ...APP_ROW, 'Product Type Identifier': '7', Units: '2' }],
+  };
+  const fetchImpl = async (url, { headers }) => {
+    const query = new URL(url).searchParams;
+    asked.push([query.get('filter[reportDate]'), query.get('filter[frequency]'), query.get('filter[reportType]'), query.get('filter[reportSubType]'), query.get('filter[version]'), query.get('filter[vendorNumber]'), headers.authorization]);
+    const day = query.get('filter[reportDate]');
+    return reports[day] ? salesReport(day, reports[day]) : salesMissing(day === '2026-12-20' ? NOT_YET : NO_SALES);
+  };
+  const { status, note, data } = await readAppStoreInstalls({ keyId: 'H9R7DK4G6Y', issuerId: 'issuer-1', privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), vendorNumber: '80000001', fetchImpl, now: NOW });
+  const byDay = Object.fromEntries(data.days.map(day => [day.date, day.downloads]));
+  assert.deepEqual([byDay['2026-09-22'], byDay['2026-12-17'], byDay['2026-12-18'], byDay['2026-12-19'], byDay['2026-12-20']], [0, 0, 1, 0, null]);
+  assert.equal(data.days.length, 90);
+  assert.equal(status, 'partial');
+  assert.match(note, /Apple has no report yet for 2026-12-20$/);
+  assert.deepEqual(asked.map(([day]) => day).sort(), data.days.map(day => day.date));
+  assert.deepEqual(new Set(asked.map(([, ...filters]) => filters.slice(0, 5).join(' '))), new Set(['DAILY SALES SUMMARY 1_0 80000001']));
+  const [head, claims, signature] = asked[0][6].replace('Bearer ', '').split('.');
+  assert.deepEqual(JSON.parse(Buffer.from(head, 'base64url')), { alg: 'ES256', kid: 'H9R7DK4G6Y', typ: 'JWT' });
+  assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, 'appstoreconnect-v1');
+  assert.equal(verify('sha256', Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), true);
+});
+
+test('a Sales report 404 that is neither no sales nor not yet made is a failed read', async () => {
+  const fetchImpl = async () => salesMissing('The vendor number is not valid.');
+  await assert.rejects(readAppStoreInstalls({ keyId: 'H9R7DK4G6Y', issuerId: 'issuer-1', privateKey: SALES_PEM, vendorNumber: '80000001', fetchImpl, now: NOW }), { status: 404 });
+});
+
+test('the refresh reads installs with the Sales key that appstoreconnect.env names', async () => {
+  await withHome(async ({ start }) => {
+    const { snapshot } = await start();
+    assert.equal(snapshot.sources.installs.status, 'connected');
+    assert.equal(snapshot.installs.days.reduce((total, day) => total + day.downloads, 0), 1);
+  }, { sales: day => day === '2026-12-18' ? salesReport(day, [{ ...APP_ROW, 'Product Type Identifier': '1', Units: '1' }]) : salesMissing(NO_SALES) });
 });

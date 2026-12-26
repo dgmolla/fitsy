@@ -1,8 +1,10 @@
 // Read-only readers for the metrics dashboard. Each returns a new object built field by field, so nothing a provider adds to a
 // response can reach the snapshot, which is published. An error message can quote a response body (a failed JSON parse does), so
 // whoever catches one must keep only its status or kind.
+import { createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { keyFromEnvFile } from '../cost/readers.mjs';
 import { axiomRows } from '../verify/production-providers.mjs';
 
@@ -518,6 +520,60 @@ export function readMetaExport({ file, now }) {
   };
 }
 
+// --- App Store installs --------------------------------------------------------
+
+export const APP_STORE_ID = '6763851364';
+// Sales report product types for a first download of an iOS app on iPhone, as a universal app and on iPad: Apple's App Units.
+// Redownloads (3, 3F, 3T) and updates (7, 7F, 7T) are left out.
+const FIRST_DOWNLOADS = new Set(['1', '1F', '1T']);
+const SALES_READS_AT_ONCE = 10;
+
+/** A ten-minute App Store Connect token. JOSE's ES256 wants the raw r||s signature, not Node's default DER. */
+function ascToken({ keyId, issuerId, privateKey }) {
+  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const issued = Math.floor(Date.now() / 1000);
+  const signed = `${part({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${part({ iss: issuerId, iat: issued, exp: issued + 600, aud: 'appstoreconnect-v1' })}`;
+  return `${signed}.${sign('sha256', Buffer.from(signed), { key: createPrivateKey(privateKey), dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+}
+
+/**
+ * Fitsy's first-time downloads for each complete day, from the daily Sales summary report. Apple bases the report on Pacific Time
+ * days, the same days as the Meta spend. Only counts leave this function.
+ */
+export async function readAppStoreInstalls({ keyId, issuerId, privateKey, vendorNumber, fetchImpl, now }) {
+  const days = completeDays(now);
+  const headers = { authorization: `Bearer ${ascToken({ keyId, issuerId, privateKey })}`, accept: 'application/a-gzip' };
+  const readDay = async day => {
+    const query = new URLSearchParams({
+      'filter[frequency]': 'DAILY', 'filter[reportType]': 'SALES', 'filter[reportSubType]': 'SUMMARY', 'filter[version]': '1_0',
+      'filter[vendorNumber]': vendorNumber, 'filter[reportDate]': day,
+    });
+    const response = await fetchImpl(`https://api.appstoreconnect.apple.com/v1/salesReports?${query}`, { headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    // Apple answers a day without a report with HTTP 404 and says why: a day with no sales is zero downloads, while a day whose
+    // report Apple has not made yet stays unknown. Any other 404 is a failed read.
+    if (response.status === 404) {
+      const detail = String((await response.json().catch(() => null))?.errors?.[0]?.detail ?? '');
+      if (/no sales for the date/i.test(detail)) return 0;
+      if (/not available yet/i.test(detail)) return null;
+    }
+    if (!response.ok) throw new ProviderError(response.status);
+    const [header = [], ...rows] = gunzipSync(Buffer.from(await response.arrayBuffer())).toString('utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
+    const [type, units, app] = ['Product Type Identifier', 'Units', 'Apple Identifier'].map(name => header.indexOf(name));
+    if (type < 0 || units < 0 || app < 0) throw new Error('Sales report is missing a column');
+    return rows.filter(row => row[app] === APP_STORE_ID && FIRST_DOWNLOADS.has(row[type])).reduce((total, row) => total + (num(row[units]) ?? 0), 0);
+  };
+  const downloads = [];
+  for (let start = 0; start < days.length; start += SALES_READS_AT_ONCE) {
+    downloads.push(...await Promise.all(days.slice(start, start + SALES_READS_AT_ONCE).map(readDay)));
+  }
+  const late = days.filter((day, index) => downloads[index] === null);
+  return {
+    status: late.length ? 'partial' : 'connected',
+    note: `First-time downloads from every source, from App Store Connect Sales reports by Pacific Time day${late.length ? `; Apple has no report yet for ${late.join(', ')}` : ''}`,
+    data: { days: days.map((date, index) => ({ date, downloads: downloads[index] })) },
+  };
+}
+
 // --- Which sources exist -----------------------------------------------------
 
 export const SOURCES = {
@@ -526,7 +582,7 @@ export const SOURCES = {
   tiktok: { label: 'TikTok @fitsy.lyfe', needs: 'a TikTok developer app with user.info.stats and video.list' },
   youtube: { label: 'YouTube @fitsylyfe' },
   x: { label: 'X @fitsy_lyfe', needs: 'an X developer app (pay per read)' },
-  installs: { label: 'Installs, CPI, ROAS', needs: 'a Meta SDK in the app for CPI and ROAS, and an App Store Connect API key for installs' },
+  installs: { label: 'App Store installs', needs: 'ASC_VENDOR_NUMBER, ASC_KEY_ID and ASC_ISSUER_ID in appstoreconnect.env, and that Sales key as ~/.appstoreconnect/AuthKey_<ASC_KEY_ID>.p8' },
   posthog: { label: 'PostHog', needs: 'POSTHOG_QUERY_KEY and POSTHOG_PROJECT_ID in posthog-query.env' },
   axiom: { label: 'Axiom', needs: 'an Axiom token with Query permission on fitsy-pipeline' },
   revenuecat: { label: 'RevenueCat', needs: 'REVENUECAT_METRICS_READ_KEY and REVENUECAT_PROJECT_ID in revenuecat.env' },
@@ -574,6 +630,16 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   } else if (existsSync(resolve(dir, META_EXPORT_FILE))) {
     // The browser route: used only while there is no API token, so the token stays an upgrade.
     readers.meta = () => readMetaExport({ file: resolve(dir, META_EXPORT_FILE), now });
+  }
+  const ascVendor = value('appstoreconnect.env', 'ASC_VENDOR_NUMBER');
+  const ascKeyId = value('appstoreconnect.env', 'ASC_KEY_ID');
+  const ascIssuer = value('appstoreconnect.env', 'ASC_ISSUER_ID');
+  const ascKeyFile = ascKeyId && /^\w+$/.test(ascKeyId) ? resolve(home, `.appstoreconnect/AuthKey_${ascKeyId}.p8`) : null;
+  if (ascVendor && ascIssuer && ascKeyFile && existsSync(ascKeyFile)) {
+    const privateKey = readFileSync(ascKeyFile, 'utf8');
+    // The snapshot is JSON, where the PEM's line breaks turn into \n, so the whole PEM would never match: each base64 line is checked.
+    secrets.push(...privateKey.split(/\s+/).filter(line => /^[A-Za-z0-9+/=]{16,}$/.test(line)));
+    readers.installs = () => readAppStoreInstalls({ keyId: ascKeyId, issuerId: ascIssuer, privateKey, vendorNumber: ascVendor, fetchImpl, now });
   }
   const costFile = resolve(dir, 'cost-snapshot.json');
   if (existsSync(costFile)) readers.cost = () => readCost({ file: costFile });

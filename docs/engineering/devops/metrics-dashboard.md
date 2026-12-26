@@ -66,7 +66,26 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
 | TikTok @fitsy.lyfe | not connected | Needs a TikTok developer app with `user.info.stats` and `video.list` |
 | X @fitsy_lyfe | not connected | Needs an X developer app, which charges per read |
-| Installs, CPI, ROAS | not tracked | The app has no Meta SDK, and there is no App Store Connect API key |
+| App Store installs | connected with the Sales key | First-time downloads from every source, from the daily Sales summary report, by Pacific Time day. `appstoreconnect.env`: `ASC_VENDOR_NUMBER`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, with the key at `~/.appstoreconnect/AuthKey_<ASC_KEY_ID>.p8`. It is a team key with the Sales role only; the release key in `apps/mobile/eas.json` is refused by Sales and Analytics reports (HTTP 403). A day with no sales reads as zero. A day whose report Apple has not made yet (reports for the Americas come by 5 AM Pacific Time) reads as unknown and marks the source partial |
+
+## Blended CPI, cost per trial and ROAS
+
+The Meta ads section ends with blended figures for the chosen range:
+
+- Blended CPI is Meta spend divided by every first-time download.
+- Cost per trial is Meta spend divided by every new trial.
+- Blended ROAS is gross revenue divided by Meta spend.
+
+Blended means downloads, trials and revenue from every source, organic and reels included.
+So blended CPI and cost per trial are the least a Meta install or trial can cost, and blended ROAS is the most the ads can be earning.
+A figure whose source is missing shows a dash, and the line under it names what that source needs.
+A cost over zero downloads or zero trials also shows a dash.
+
+The App Store Campaign Link for the Meta ads uses the campaign token `meta-ehollywood-traffic`, and the full link is kept in `~/.config/fitsy/meta-campaign-link.txt`.
+Installs that come through the link show apart from organic and reels in App Store Connect's App Analytics, under Acquisition, Campaigns.
+A campaign appears there only after it has five first-time downloads.
+Meta accepts an App Store link as an ad's destination only in an App Installs campaign, and a Traffic campaign refuses it, so the link waits for an App Installs campaign.
+Until then, a Traffic ad's installs can still show apart when the ad opens fitsy.org with an allow-listed `?src=` value, such as `meta-p1`, which fitsy.org passes on to its App Store links as the campaign token.
 
 A key file for a source marked "not connected" does nothing until a reader for it is added to `scripts/metrics/sources.mjs`.
 
