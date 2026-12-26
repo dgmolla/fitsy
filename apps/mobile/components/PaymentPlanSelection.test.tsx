@@ -286,7 +286,7 @@ test.each(mixedTrials.flatMap(offer => [true, false].map(optIn => ({ ...offer, o
     await screen.findByText('Try Fitsy');
     await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
     await screen.findByText('Get a trial reminder');
-    expect(screen.getByText(new RegExp(`If you choose the ${longPlan === 'yearly' ? 'Annual' : 'Monthly'} plan`))).toBeTruthy();
+    expect(screen.getByText(new RegExp(`before your ${longPlan === 'yearly' ? 'Annual' : 'Monthly'} free trial of 7 days ends`))).toBeTruthy();
     expect(screen.getByText(/free trial of 7 days ends/)).toBeTruthy();
     expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     await act(async () => { fireEvent.press(screen.getByTestId(optIn ? 'trial-reminder-allow' : 'trial-reminder-skip')); });
