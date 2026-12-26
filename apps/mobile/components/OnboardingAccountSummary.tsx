@@ -8,15 +8,15 @@ import type { StoredMacroTargets } from '@/lib/macroStorage';
 import { RestaurantPhoto } from './RestaurantPhoto';
 import { hero } from './DiscoveryScreen.styles';
 
-// A selected restaurant keeps the photo, gradient and light type of its preview map card.
+// A selected restaurant keeps the photo, gradient and light type of its preview map card;
+// RestaurantPhoto draws the same placeholder that card shows when the pick has no photo.
 export function OnboardingAccountSummary({ intent, targets }: { intent: PaywallIntent; targets: StoredMacroTargets | null }) {
   const name = intent.restaurantName;
-  const photo = name && intent.photoUrl ? { uri: intent.photoUrl, name } : undefined;
-  const onPhoto = !!photo;
+  const onPhoto = !!name;
   return <View style={s.wrap}>
     <View style={[s.card, onPhoto && s.photoCard]} testID="signup-selected-restaurant">
-      {photo && <>
-        <RestaurantPhoto uri={photo.uri} name={photo.name} style={StyleSheet.absoluteFill} />
+      {name && <>
+        <RestaurantPhoto uri={intent.photoUrl} name={name} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={['transparent', EDITORIAL.heroGrad]} style={StyleSheet.absoluteFill} />
       </>}
       <Text style={[s.eyebrow, onPhoto && s.eyebrowOnPhoto]}>{name ? 'YOUR SELECTED RESTAURANT' : 'YOUR MEAL SEARCH'}</Text>
