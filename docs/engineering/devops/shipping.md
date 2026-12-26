@@ -190,7 +190,8 @@ This builds Debug without the dev launcher and uses an owned Metro server on por
 Expo development bundles require a server connection; an embedded Debug bundle cannot initialize.
 Each run starts its own server, refuses a busy port, and records its process, source, configuration and served-bundle hashes.
 The server starts only inside a simulator session and keeps running through walkthroughs, `finish` and publication in that session; each of them rechecks its identity and bundle.
-The session stops it before releasing the simulator lock, so the next task finds port 8099 free; a later `check` relies on the bundle check `finish` recorded.
+The session stops it before releasing the simulator lock, so the next task finds port 8099 free.
+A `finish` or `check` after that relies on the last bundle check recorded while the server ran, and only for unchanged JavaScript and configuration.
 `node scripts/sim/product-flow.mjs stop-metro` stops it sooner.
 Only the recorded process stops; the usual development server is untouched.
 Test Store evidence does not establish Apple sandbox billing behavior.

@@ -465,9 +465,12 @@ async function startMetroProcess(r, maxWorkers) {
     throw error;
   }
 }
-// #1111: `finish` records the live bundle check. A later `check` (publish) may
-// rely on it only when the JavaScript and configuration are byte-identical to
-// the tested ones; a still-running Metro is always rechecked live.
+// #1111: every live bundle check records what it compared, and the report keeps
+// the last one: the run's own final check, or a later walkthrough's or finish's.
+// The session stops owned Metro before it releases the simulator lock, so a
+// `finish` or `check` after the session may rely on that record only when the
+// JavaScript and configuration are byte-identical to the tested ones; a
+// still-running Metro is always rechecked live.
 export const finishedBundleReceipt = (report, jsHash, configHash) => ({
   bundleHash: report.bundleHash, jsHash, configHash, at: new Date().toISOString() });
 export function finishedBundleStillValid(report, jsHash, configHash) {
@@ -482,11 +485,15 @@ async function checkBundle(report, { acceptFinished = false } = {}) {
       'Owned Metro route or port differs from the URL embedded in the native artifact');
     let alive = true;
     try { alive = processIdentity(metro.pid) === metro.processIdentity; } catch { alive = false; }
-    if (!alive && acceptFinished && finishedBundleStillValid(report, inputHash(root, 'js'), environment().configHash)) {
-      console.log('Owned Metro is stopped; relying on the bundle check recorded at finish for identical JavaScript and configuration.');
+    if (!alive && acceptFinished) {
+      assert(finishedBundleStillValid(report, inputHash(root, 'js'), environment().configHash),
+        'Owned Metro has stopped and no recorded bundle check matches the current JavaScript and configuration; ' +
+        'restore the configuration the flows ran with, or rerun them');
+      console.log('Owned Metro is stopped; relying on the bundle check recorded while it ran, for identical JavaScript and configuration.');
       return;
     }
     assert(report.bundleHash === await metroBundle(metro), 'Metro served a different bundle after testing');
+    report.finishedBundleCheck = finishedBundleReceipt(report, inputHash(root, 'js'), environment().configHash);
   }
   else {
     const built = receipt(report.simulator);
@@ -1154,7 +1161,7 @@ async function finish(walkthrough, { skipBillingPersonas = false, skipBillingRea
   assert(report.result === 'awaiting-walkthrough', 'A completed deterministic run is required');
   assert(report.inputHash === inputHash() && report.appHash === r.appHash, 'Candidate changed after tests');
   assert(report.backendDeployment === backend().backendDeployment, 'Backend changed after tests');
-  await checkBundle(report);
+  await checkBundle(report, { acceptFinished: true });
   // #1092: inherit the flags the run was started with, only from this candidate's own report (the asserts above bind it to this candidate).
   ({ skipBillingPersonas, skipBillingReason, excludeFlows, waiveWalkthrough } = resolveSelection(
     { skipBillingPersonas, skipBillingReason, excludeFlows, waiveWalkthrough }, selectionFromReport(report, { currentInputHash: inputHash() })));
@@ -1166,7 +1173,6 @@ async function finish(walkthrough, { skipBillingPersonas = false, skipBillingRea
     o.sha256 = digest(readFileSync(join(out, o.trace)));
   }
   report.result = 'pass'; report.finishedAt = new Date().toISOString();
-  report.finishedBundleCheck = finishedBundleReceipt(report, inputHash(root, 'js'), environment().configHash);
   // #889: recorded verbatim, never fabricated into a walkthrough observation.
   if (waiveWalkthrough) report.walkthroughWaiver = { reason: skipBillingReason, at: report.finishedAt };
   // #876: execute()/publishProductFlow() both narrow the plan through

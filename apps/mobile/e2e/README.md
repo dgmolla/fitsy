@@ -143,7 +143,7 @@ node scripts/sim/session.mjs --stop <UDID>
 ```
 
 The existing caller records each real fixture, served bundle and Metro process transition, then restores the original configuration and exact bundle before accepting the category.
-Original observations remain immutable; finish/check/publication validate the transition chain and the actual live restored server.
+Original observations remain immutable; finish/check/publication validate the transition chain and the restored server, live while it runs or through its recorded bundle check once the session has stopped it.
 An interrupted or failed transition remains pending and blocks publication until diagnosed.
 For every native or MCP invocation, set both `TMPDIR` and `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<same-owned-directory>` so Java's XCTest files satisfy the existing capture guard.
 
