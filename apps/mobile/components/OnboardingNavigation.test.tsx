@@ -138,6 +138,15 @@ it('shows the picked restaurant photo on the sign-in card', async () => {
   expect(within(card).getByLabelText('Photo of Pizza Hut').props.source).toEqual({ uri: photoUrl });
 });
 
+// A pick without a photo keeps the dark placeholder its preview map card shows, so the light card text stays on a dark backdrop.
+// The pick is the photo-less dev guided-preview row near DTLA.
+it('shows the preview placeholder on the sign-in card when the pick has no photo', async () => {
+  await rememberPaywallIntent({ action: 'menu', restaurantId: 'cmtf0ofvx0154s8gvk79cskp1', restaurantName: 'Seed Mediterranean Kitchen 44', areaName: 'DTLA' });
+  const screen = renderJourney('/welcome/signin');
+  const card = await screen.findByTestId('signup-selected-restaurant');
+  expect(within(card).getByLabelText('Photo unavailable for Seed Mediterranean Kitchen 44')).toBeTruthy();
+});
+
 it.each(['covered', 'empty', 'failure'])('ignores a %s area response after Back', async (outcome) => {
   mockState.session = { access_token: 'test-token', user: { id: 'buyer' } };
   const coverage = deferred<Response>();
