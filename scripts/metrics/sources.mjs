@@ -1,8 +1,10 @@
 // Read-only readers for the metrics dashboard. Each returns a new object built field by field, so nothing a provider adds to a
 // response can reach the snapshot, which is published. An error message can quote a response body (a failed JSON parse does), so
 // whoever catches one must keep only its status or kind.
+import { createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { keyFromEnvFile } from '../cost/readers.mjs';
 import { axiomRows } from '../verify/production-providers.mjs';
 
@@ -194,17 +196,58 @@ export async function readSupabase({ token, fetchImpl }) {
   };
 }
 
-export async function readRevenuecat({ key, projectId, fetchImpl }) {
-  const body = await json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}/metrics/overview`, {
+/**
+ * New trials per range from RevenueCat's New Trials chart, which needs a key with Charts read access. Resolution 0 is the id the
+ * chart's options name for a day. RevenueCat dates each point by its UTC day, which is matched to the Los Angeles day of the same
+ * date, so a range can start up to eight hours apart from the Meta spend it is set against.
+ */
+async function readNewTrials({ key, projectId, fetchImpl, days }) {
+  const body = await json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}/charts/trials_new?resolution=0&start_date=${days[0]}&end_date=${days[days.length - 1]}`, {
     headers: { authorization: `Bearer ${key}` },
   });
+  if (body.resolution !== 'day' || !Array.isArray(body.values)) throw new Error('RevenueCat New Trials chart has no daily values');
+  const byDay = new Map(body.values.filter(point => point.measure === 0).map(point => [new Date(point.cohort * 1000).toISOString().slice(0, 10), num(point.value) ?? 0]));
+  return Object.fromEntries(RANGES.map(range => [range, days.slice(-range).reduce((total, day) => total + (byDay.get(day) ?? 0), 0)]));
+}
+
+export async function readRevenuecat({ key, projectId, fetchImpl, now, chartsKey }) {
+  const get = path => json(fetchImpl, `https://api.revenuecat.com/v2/projects/${encodeURIComponent(projectId)}${path}`, {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  const body = await get('/metrics/overview');
   if (!Array.isArray(body.metrics)) throw new Error('RevenueCat overview has no metrics');
   const metric = id => num(body.metrics.find(entry => entry.id === id)?.value);
+  // Gross revenue for the same complete days the Meta spend covers, so the page can set one against the other for ROAS.
+  const days = completeDays(now);
+  const failed = (what, error) => `${what} could not be read (${error.status ? `HTTP ${error.status}` : 'unreadable response'})`;
+  const gaps = [];
+  // Revenue and trials were added after the overview, so a failed read of either leaves the overview standing.
+  let revenue = {};
+  try {
+    for (const range of RANGES) {
+      const total = await get(`/metrics/revenue?start_date=${days[days.length - range]}&end_date=${days[days.length - 1]}&currency=USD`);
+      revenue[range] = num(total.value);
+    }
+  } catch (error) {
+    revenue = null;
+    gaps.push(failed('revenue', error));
+  }
+  // Trials come from a second key, which may be missing.
+  let trials = null;
+  if (!chartsKey) gaps.push('new trials need REVENUECAT_CHARTS_KEY, the kept revenuecat-charts-read-key');
+  else {
+    try {
+      trials = await readNewTrials({ key: chartsKey, projectId, fetchImpl, days });
+    } catch (error) {
+      gaps.push(failed('new trials', error));
+    }
+  }
   return {
-    note: 'Overview metrics as of this read',
+    status: gaps.length ? 'partial' : 'connected',
+    note: `Overview metrics as of this read; ${gaps.length ? gaps.join('; ') : 'revenue and new trials by UTC day'}`,
     data: {
       activeSubscriptions: metric('active_subscriptions'), activeTrials: metric('active_trials'), mrr: metric('mrr'),
-      revenue28d: metric('revenue'), newCustomers28d: metric('new_customers'), activeUsers28d: metric('active_users'),
+      revenue28d: metric('revenue'), newCustomers28d: metric('new_customers'), activeUsers28d: metric('active_users'), revenue, trials,
     },
   };
 }
@@ -485,6 +528,60 @@ export function readMetaExport({ file, now }) {
   };
 }
 
+// --- App Store installs --------------------------------------------------------
+
+export const APP_STORE_ID = '6763851364';
+// Sales report product types for a first download of an iOS app on iPhone, as a universal app and on iPad: Apple's App Units.
+// Redownloads (3, 3F, 3T) and updates (7, 7F, 7T) are left out.
+const FIRST_DOWNLOADS = new Set(['1', '1F', '1T']);
+const SALES_READS_AT_ONCE = 10;
+
+/** A ten-minute App Store Connect token. JOSE's ES256 wants the raw r||s signature, not Node's default DER. */
+function ascToken({ keyId, issuerId, privateKey }) {
+  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const issued = Math.floor(Date.now() / 1000);
+  const signed = `${part({ alg: 'ES256', kid: keyId, typ: 'JWT' })}.${part({ iss: issuerId, iat: issued, exp: issued + 600, aud: 'appstoreconnect-v1' })}`;
+  return `${signed}.${sign('sha256', Buffer.from(signed), { key: createPrivateKey(privateKey), dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+}
+
+/**
+ * Fitsy's first-time downloads for each complete day, from the daily Sales summary report. Apple bases the report on Pacific Time
+ * days, the same days as the Meta spend. Only counts leave this function.
+ */
+export async function readAppStoreInstalls({ keyId, issuerId, privateKey, vendorNumber, fetchImpl, now }) {
+  const days = completeDays(now);
+  const headers = { authorization: `Bearer ${ascToken({ keyId, issuerId, privateKey })}`, accept: 'application/a-gzip' };
+  const readDay = async day => {
+    const query = new URLSearchParams({
+      'filter[frequency]': 'DAILY', 'filter[reportType]': 'SALES', 'filter[reportSubType]': 'SUMMARY', 'filter[version]': '1_0',
+      'filter[vendorNumber]': vendorNumber, 'filter[reportDate]': day,
+    });
+    const response = await fetchImpl(`https://api.appstoreconnect.apple.com/v1/salesReports?${query}`, { headers, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    // Apple answers a day without a report with HTTP 404 and says why: a day with no sales is zero downloads, while a day whose
+    // report Apple has not made yet stays unknown. Any other 404 is a failed read.
+    if (response.status === 404) {
+      const detail = String((await response.json().catch(() => null))?.errors?.[0]?.detail ?? '');
+      if (/no sales for the date/i.test(detail)) return 0;
+      if (/not available yet/i.test(detail)) return null;
+    }
+    if (!response.ok) throw new ProviderError(response.status);
+    const [header = [], ...rows] = gunzipSync(Buffer.from(await response.arrayBuffer())).toString('utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
+    const [type, units, app] = ['Product Type Identifier', 'Units', 'Apple Identifier'].map(name => header.indexOf(name));
+    if (type < 0 || units < 0 || app < 0) throw new Error('Sales report is missing a column');
+    return rows.filter(row => row[app] === APP_STORE_ID && FIRST_DOWNLOADS.has(row[type])).reduce((total, row) => total + (num(row[units]) ?? 0), 0);
+  };
+  const downloads = [];
+  for (let start = 0; start < days.length; start += SALES_READS_AT_ONCE) {
+    downloads.push(...await Promise.all(days.slice(start, start + SALES_READS_AT_ONCE).map(readDay)));
+  }
+  const late = days.filter((day, index) => downloads[index] === null);
+  return {
+    status: late.length ? 'partial' : 'connected',
+    note: `First-time downloads from every source, from App Store Connect Sales reports by Pacific Time day${late.length ? `; Apple has no report yet for ${late.join(', ')}` : ''}`,
+    data: { days: days.map((date, index) => ({ date, downloads: downloads[index] })) },
+  };
+}
+
 // --- Which sources exist -----------------------------------------------------
 
 export const SOURCES = {
@@ -493,7 +590,7 @@ export const SOURCES = {
   tiktok: { label: 'TikTok @fitsy.lyfe', needs: 'a TikTok developer app with user.info.stats and video.list' },
   youtube: { label: 'YouTube @fitsylyfe' },
   x: { label: 'X @fitsy_lyfe', needs: 'an X developer app (pay per read)' },
-  installs: { label: 'Installs, CPI, ROAS', needs: 'a Meta SDK in the app for CPI and ROAS, and an App Store Connect API key for installs' },
+  installs: { label: 'App Store installs', needs: 'ASC_VENDOR_NUMBER, ASC_KEY_ID and ASC_ISSUER_ID in appstoreconnect.env, and that Sales key as ~/.appstoreconnect/AuthKey_<ASC_KEY_ID>.p8' },
   posthog: { label: 'PostHog', needs: 'POSTHOG_QUERY_KEY and POSTHOG_PROJECT_ID in posthog-query.env' },
   axiom: { label: 'Axiom', needs: 'an Axiom token with Query permission on fitsy-pipeline' },
   revenuecat: { label: 'RevenueCat', needs: 'REVENUECAT_METRICS_READ_KEY and REVENUECAT_PROJECT_ID in revenuecat.env' },
@@ -525,7 +622,11 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   if (axiomToken) readers.axiom = () => readAxiom({ token: axiomToken, org: axiomOrg, fetchImpl, now });
   const revenuecatKey = secret('revenuecat.env', 'REVENUECAT_METRICS_READ_KEY');
   const revenuecatProject = value('revenuecat.env', 'REVENUECAT_PROJECT_ID');
-  if (revenuecatKey && revenuecatProject) readers.revenuecat = () => readRevenuecat({ key: revenuecatKey, projectId: revenuecatProject, fetchImpl });
+  // REVENUECAT_CHARTS_KEY is the kept revenuecat-charts-read-key, injected: the metrics key above is refused by charts.
+  if (env.REVENUECAT_CHARTS_KEY) secrets.push(env.REVENUECAT_CHARTS_KEY);
+  if (revenuecatKey && revenuecatProject) {
+    readers.revenuecat = () => readRevenuecat({ key: revenuecatKey, projectId: revenuecatProject, fetchImpl, now, chartsKey: env.REVENUECAT_CHARTS_KEY });
+  }
   const sentryToken = secret('sentry.env', 'SENTRY_READ_TOKEN');
   const sentryOrg = value('sentry.env', 'SENTRY_ORG');
   if (sentryToken && sentryOrg) readers.sentry = () => readSentry({ token: sentryToken, org: sentryOrg, fetchImpl });
@@ -537,6 +638,16 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   } else if (existsSync(resolve(dir, META_EXPORT_FILE))) {
     // The browser route: used only while there is no API token, so the token stays an upgrade.
     readers.meta = () => readMetaExport({ file: resolve(dir, META_EXPORT_FILE), now });
+  }
+  const ascVendor = value('appstoreconnect.env', 'ASC_VENDOR_NUMBER');
+  const ascKeyId = value('appstoreconnect.env', 'ASC_KEY_ID');
+  const ascIssuer = value('appstoreconnect.env', 'ASC_ISSUER_ID');
+  const ascKeyFile = ascKeyId && /^\w+$/.test(ascKeyId) ? resolve(home, `.appstoreconnect/AuthKey_${ascKeyId}.p8`) : null;
+  if (ascVendor && ascIssuer && ascKeyFile && existsSync(ascKeyFile)) {
+    const privateKey = readFileSync(ascKeyFile, 'utf8');
+    // The snapshot is JSON, where the PEM's line breaks turn into \n, so the whole PEM would never match: each base64 line is checked.
+    secrets.push(...privateKey.split(/\s+/).filter(line => /^[A-Za-z0-9+/=]{16,}$/.test(line)));
+    readers.installs = () => readAppStoreInstalls({ keyId: ascKeyId, issuerId: ascIssuer, privateKey, vendorNumber: ascVendor, fetchImpl, now });
   }
   const costFile = resolve(dir, 'cost-snapshot.json');
   if (existsSync(costFile)) readers.cost = () => readCost({ file: costFile });

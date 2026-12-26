@@ -141,6 +141,37 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
   }
   const readNote = source => `${source.note ?? ''}${source.readAt ? ` · read ${new Date(source.readAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}`;
 
+  /**
+   * Blended figures set every first-time download, new trial and dollar of revenue, whatever brought it, against Meta spend over
+   * the same complete days. A figure whose inputs are missing shows a dash and the line below names the missing source.
+   */
+  function Attribution({ data, range }) {
+    const spendDays = data.meta?.days.slice(-range) ?? [];
+    const spend = data.meta ? sum(spendDays, 'spend') : null;
+    // A Meta export can end a day before Apple's reports, so downloads are counted over the spend's own dates.
+    const dates = new Set(spendDays.map(day => day.date));
+    const installDays = data.installs ? (data.meta ? data.installs.days.filter(day => dates.has(day.date)) : data.installs.days.slice(-range)) : [];
+    const downloads = data.installs ? sum(installDays, 'downloads') : null;
+    const trials = data.revenuecat?.trials?.[range] ?? null;
+    const revenue = data.revenuecat?.revenue?.[range] ?? null;
+    // Revenue is read in US dollars, so ROAS needs spend in dollars too.
+    const dollars = data.meta?.currency === 'USD' ? spend : null;
+    // No spend shows a dash, as ROAS does, rather than a $0.00 cost no ad money paid for.
+    const per = (money, units) => !money || !units ? null : money / units;
+    const roas = dollars && revenue !== null ? `${(revenue / dollars).toFixed(2)}x` : '—';
+    // Meta's own line already sits above this panel.
+    const missing = [!data.installs && data.sources.installs, !data.revenuecat && data.sources.revenuecat].filter(Boolean);
+    return html`<div style=${{ marginTop: 20 }}>
+      <${Panel} title="Blended CPI, cost per trial and ROAS" note="Blended: every download, trial and dollar of revenue from any source, set against Meta spend.">
+        <${Facts} items=${[['Blended CPI', usd(per(dollars, downloads))], ['Cost per trial', usd(per(dollars, trials))], ['Blended ROAS', roas],
+          ['First-time downloads', count(downloads)], ['New trials', count(trials)], ['Revenue', usd(revenue)]]}/>
+        ${missing.map(source => html`<${Missing} key=${source.label} source=${source}/>`)}
+        ${data.revenuecat && (trials === null || revenue === null) && html`<p class="note">RevenueCat: ${data.sources.revenuecat.note}</p>`}
+        ${data.installs && data.sources.installs.status !== 'connected' && html`<p class="note">App Store installs: ${data.sources.installs.note}</p>`}
+      <//>
+    </div>`;
+  }
+
   function MetaAds({ data, range }) {
     const meta = data.meta;
     const money = value => value === null || value === undefined ? '—' : value.toLocaleString('en-US', { style: 'currency', currency: meta?.currency ?? 'USD' });
@@ -149,8 +180,8 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       const { spend, impressions, linkClicks } = item.ranges[range];
       return [...first(item), money(spend), count(impressions), count(linkClicks), percent(linkClicks, impressions), perClick(spend, linkClicks)];
     });
-    const installs = html`<${Missing} source=${data.sources.installs}/>`;
-    if (!meta) return html`<section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/>${installs}</section>`;
+    const blended = html`<${Attribution} data=${data} range=${range}/>`;
+    if (!meta) return html`<section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/>${blended}</section>`;
     const days = meta.days.slice(-range);
     const spend = sum(days, 'spend'), impressions = sum(days, 'impressions'), clicks = sum(days, 'linkClicks');
     const tail = ['Spend', 'Impressions', 'Link clicks', 'CTR', 'Cost per link click'];
@@ -173,7 +204,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         <//>
       </div>
       <p class="note">${readNote(data.sources.meta)} · complete days in ${meta.timeZone ?? 'the account time zone'}</p>
-      <div style=${{ marginTop: 12 }}>${installs}</div>
+      ${blended}
     </section>`;
   }
 

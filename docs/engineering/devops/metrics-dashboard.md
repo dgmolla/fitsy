@@ -1,6 +1,6 @@
 # Metrics dashboard
 
-> **Status:** living · **Last verified:** 2026-12-23
+> **Status:** living · **Last verified:** 2026-12-25
 
 **TL;DR:** A read-only script writes a snapshot of Fitsy's numbers, and a private claude.ai artifact draws it.
 
@@ -33,11 +33,12 @@ The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not inc
 Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 
 1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
-   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom","META_ADS_TOKEN":"meta-ads-read"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates and Meta for ad performance, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
+   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom","REVENUECAT_CHARTS_KEY":"revenuecat-charts-read-key"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates and RevenueCat for new trials, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
+   Inject refuses a reference that is not kept, so add `"META_ADS_TOKEN":"meta-ads-read"` to `--env` only once that token is kept in Secrets.
    The wrapper is the fixed file the Always allow covers, so keep the checkout path and the id the same for every run.
-   Without the `axiom` secret the Backend panel reads Not connected, and without `meta-ads-read` the Meta ads section does.
+   Without the `axiom` secret the Backend panel reads Not connected, and without `revenuecat-charts-read-key` new trials and cost per trial show a dash.
    Always allowed is set only in Infinitary's own window on the Mac, never from the phone, which offers Only this time and Allow for this task.
-   Set `axiom` and `meta-ads-read` to Always allowed there, or each daily refresh asks again.
+   Set each secret the command names to Always allowed there, or each daily refresh asks again.
    It runs the [cost collector](costs.md) first, then writes `snapshot.json`, `history.jsonl` and `fitsy-metrics.html` under `~/.config/fitsy/metrics/`.
    It prints each source's status and the cost collector's `ALERT` lines, which name a service and a percentage, and never a key.
    Before the run, refresh the Meta export while there is no `meta-ads-read` token: ask Grok Bot (`ask_grok_bot`) to export Ads Manager in the signed-in Fitsy Chrome profile (Profile 2) to `~/.config/fitsy/meta-ads-export.csv`, then check the file's modified time.
@@ -56,7 +57,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 |--------|--------|-----------------|
 | PostHog | connected | `posthog-query.env`: `POSTHOG_QUERY_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST` |
 | Axiom | needs a query token | `axiom.env`: `AXIOM_READ_TOKEN`, `AXIOM_ORG`; an `AXIOM_TOKEN` environment variable replaces both. The key file's token is refused for queries (HTTP 403) |
-| RevenueCat | connected | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` |
+| RevenueCat | connected with the charts key, partial without it | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` read the overview and gross revenue for 7, 28 and 90 complete days. New trials need a second key with Charts & metrics read only, the kept `revenuecat-charts-read-key` secret injected as `REVENUECAT_CHARTS_KEY`; the metrics key is refused by charts (HTTP 403). RevenueCat dates revenue and trials by UTC day |
 | Sentry | connected | `sentry.env`: `SENTRY_READ_TOKEN`, `SENTRY_ORG` |
 | Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
 | Cost summary | connected | `cost-snapshot.json` from the cost collector |
@@ -65,7 +66,26 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
 | TikTok @fitsy.lyfe | not connected | Needs a TikTok developer app with `user.info.stats` and `video.list` |
 | X @fitsy_lyfe | not connected | Needs an X developer app, which charges per read |
-| Installs, CPI, ROAS | not tracked | The app has no Meta SDK, and there is no App Store Connect API key |
+| App Store installs | connected with the Sales key | First-time downloads from every source, from the daily Sales summary report, by Pacific Time day. `appstoreconnect.env`: `ASC_VENDOR_NUMBER`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, with the key at `~/.appstoreconnect/AuthKey_<ASC_KEY_ID>.p8`. It is a team key with the Sales role only; the release key in `apps/mobile/eas.json` is refused by Sales and Analytics reports (HTTP 403). A day with no sales reads as zero. A day whose report Apple has not made yet (reports for the Americas come by 5 AM Pacific Time) reads as unknown and marks the source partial |
+
+## Blended CPI, cost per trial and ROAS
+
+The Meta ads section ends with blended figures for the chosen range:
+
+- Blended CPI is Meta spend divided by every first-time download.
+- Cost per trial is Meta spend divided by every new trial.
+- Blended ROAS is gross revenue divided by Meta spend.
+
+Blended means downloads, trials and revenue from every source, organic and reels included.
+So blended CPI and cost per trial are the least a Meta install or trial can cost, and blended ROAS is the most the ads can be earning.
+A figure whose source is missing shows a dash, and the line under it names what that source needs.
+A cost over no spend, zero downloads or zero trials also shows a dash.
+
+The App Store Campaign Link for the Meta ads uses the campaign token `meta-ehollywood-traffic`, and the full link is kept in `~/.config/fitsy/meta-campaign-link.txt`.
+Installs that come through the link show apart from organic and reels in App Store Connect's App Analytics, under Acquisition, Campaigns.
+A campaign appears there only after it has five first-time downloads.
+Meta accepts an App Store link as an ad's destination only in an App Installs campaign, and a Traffic campaign refuses it, so the link waits for an App Installs campaign.
+Until then, a Traffic ad's installs can still show apart when the ad opens fitsy.org with an allow-listed `?src=` value, such as `meta-p1`, which fitsy.org passes on to its App Store links as the campaign token.
 
 A key file for a source marked "not connected" does nothing until a reader for it is added to `scripts/metrics/sources.mjs`.
 
