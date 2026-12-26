@@ -9,7 +9,6 @@ import Tried from '../app/welcome/tried';
 import Response from '../app/welcome/response';
 import Payoff from '../app/welcome/value-payoff';
 import GoalPayoff from '../app/welcome/goal-payoff';
-import Targets from '../app/welcome/target-setup';
 import Tuning from '../app/welcome/tuning';
 import Trust from '../app/welcome/how-it-works';
 import Goal from '../app/welcome/goal';
@@ -39,7 +38,7 @@ jest.mock('posthog-react-native', () => {
 
 const routes = {
   'welcome/tried': Tried, 'welcome/response': Response, 'welcome/value-payoff': Payoff,
-  'welcome/target-setup': Targets, 'welcome/tuning': Tuning, 'welcome/how-it-works': Trust,
+  'welcome/tuning': Tuning, 'welcome/how-it-works': Trust,
   'welcome/goal': Goal, 'welcome/height': Height, 'welcome/goal-payoff': GoalPayoff,
   'welcome/weight': Weight, 'welcome/age': Age, 'welcome/sex': Sex,
   'welcome/activity': Activity, 'welcome/macros-intro': MacrosIntro,
@@ -84,7 +83,7 @@ it.each([
   expect(screen.getByText(/Conceptual paths/)).toBeTruthy();
   expect(await getOnboardingResume()).toBe('/welcome/goal-payoff');
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/target-setup'));
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
   expect(await getOnboardingData()).toEqual(expect.objectContaining({ goal, tried: 'check_online' }));
 });
 

@@ -18,16 +18,15 @@ beforeEach(async () => {
 });
 
 const routes = { 'welcome/tuning': Tuning };
-async function open(mode: 'known' | 'estimate') {
+async function open() {
   await saveOnboardingField('goal', 'lose_fat');
-  await saveOnboardingField('targetMode', mode);
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
   await waitFor(() => expect(screen.getByTestId('meal-target-calories').props.editable).toBe(true));
   return screen;
 }
 
-it.each(['estimate', 'known'] as const)('lists every cited source and opens the tapped one with the system opener (%s targets)', async mode => {
-  const screen = await open(mode);
+it('lists every cited source and opens the tapped one with the system opener', async () => {
+  const screen = await open();
   expect(screen.getByText(/Not medical advice/)).toBeTruthy();
   fireEvent.press(screen.getByTestId('meal-target-sources-open'));
   const links = {

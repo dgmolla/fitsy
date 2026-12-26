@@ -29,7 +29,7 @@ function GoalPayoffScreen() {
   if (!data?.goal) return null;
   const story = onboardingGoalPayoff(data.goal, data.tried);
   return <WelcomeScreen progress={0.4} title={story.title} subtitle={story.body}
-    canContinue onContinue={() => router.push('/welcome/target-setup')} continueLabel="Set my meal targets">
+    canContinue onContinue={() => router.push('/welcome/height')} continueLabel="Set my meal targets">
     <OnboardingGoalGraph goal={data.goal} />
   </WelcomeScreen>;
 }
