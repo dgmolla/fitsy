@@ -108,8 +108,10 @@ test('finish relies on the run\'s recorded bundle check once the session has sto
   const { finish } = await stoppedMetroRun(t);
   const result = finish();
   assert.match(result.stdout, /Owned Metro is stopped; relying on the bundle check recorded/, `${result.stdout}\n${result.stderr}`);
-  // The fixture holds no flow evidence, so finish goes on to stop at acceptance validation; this test owns only the bundle check.
-  assert.doesNotMatch(summary(result), /Metro|bundle|ps -p/);
+  // The fixture's report leaves out its fixture name, so acceptance validation, which runs only after the bundle check, refuses it;
+  // that refusal proves finish got past the stopped Metro. This test owns only the bundle check.
+  assert.equal(result.status, 1);
+  assert.equal(summary(result), 'missing fixture');
 });
 
 test('finish refuses a stopped owned Metro once the public configuration changed after the run', async t => {
