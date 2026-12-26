@@ -15,6 +15,8 @@ flowchart LR
   G --> E[Production Google scheme and fingerprint environment comparison]
   E --> P[Channel policy and release approval]
   P --> O[iOS OTA on the selected channel]
+  O --> V[Published runtime comparison]
+  V -->|Different| K[Fail loudly and keep the release lease]
   G -->|Changed or unavailable| H[Hold for verified binary]
   E -->|Changed or unavailable| H
 ```
@@ -185,6 +187,11 @@ CI and local publication read all open release issues through the GitHub API and
 Failure to read or establish the hold fails closed.
 Close the hold only after repaired mobile source passes required checks and independent review and receives explicit production approval.
 Unrelated main pushes never clear the hold.
+Right after `eas update`, the helper compares the runtime in its publish result with the receipt's `runtime_version`, because EAS resolves the runtime itself while exporting.
+A different runtime stops the helper before the source-map upload with an `OTA runtime mismatch` error that names the group, both runtimes and the verified build, and the release lease stays held.
+The verified build never loads that group, but an older build on the same runtime could.
+Before deleting the lease, find why EAS resolved a different runtime, then delete the group or republish a verified earlier group over it.
+Otherwise the next publication compares mobile inputs with that newest group and reports the change as already applied.
 Each publication retains an identity receipt derived from the immutable iOS manifest’s launch hash, asset hashes, runtime and configuration.
 Group IDs, timestamps and download URLs are excluded so duplicate publications and republishing preserve bundle identity.
 Default rollback scans the latest 20 groups under its lease, skips Android-only groups and identical iOS bundles, and chooses the first verified distinct earlier iOS bundle.

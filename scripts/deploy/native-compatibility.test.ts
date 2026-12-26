@@ -271,7 +271,7 @@ test.each(['production', 'testflight'])('actual %s helper prevents unsafe public
   const leaseState = join(root, '.git/lease-state');
   installGithubFixture(bin, holdState, leaseState);
   writeFileSync(join(bin, 'curl'), "#!/bin/bash\nprintf '%s' '{\"runtimeVersion\":\"1.0.0\",\"launchAsset\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"contentType\":\"application/javascript\"},\"assets\":[],\"extra\":{}}'\n", { mode: 0o755 });
-  writeFileSync(join(bin, 'npx'), `#!/bin/bash\nset -eu\n[ -z "\${GH_TOKEN:-}" ] && [ -z "\${GITHUB_TOKEN:-}" ] || exit 88\nprintf '%s\\n' "$*" >> '${log}'\ncase "$2" in\nchannel:view) node -e 'const channel=process.argv[1],bad=require("fs").existsSync(process.argv[2]); process.stdout.write(JSON.stringify({currentPage:{name:channel,branchMapping:JSON.stringify({version:0,data:[{branchId:channel,branchMappingLogic:"true"}]}),updateBranches:[{id:channel,name:bad?"shared":channel}]}}));' "$3" '${log}.bad-channel' ;;\nenv:exec) bash -c "$4" ;;\nupdate:view) [ "$#" -eq 4 ] && [ "$1" = eas-cli@18 ] && [ "$4" = --json ] || { printf '%s\\n' 'Unsupported update:view arguments: expected GROUP --json' >&2; exit 2; }; printf '[{"group":"%s","platform":"ios","gitCommitHash":"%s","runtimeVersion":"1.0.0","manifestPermalink":"https://u.expo.dev/update/11111111-1111-1111-1111-111111111111"}]' "$3" "$(cat '${log}.applied' 2>/dev/null || printf %s '${appliedHead}')" ;;\nupdate) [ ! -f '${log}.fail' ] || exit 7; touch '${log}.published'; printf '[{"group":"test-group"}]' ;;\nupdate:list) if [ -f '${log}.malformed' ]; then printf '{}'; elif [ -f '${log}.empty' ] && [ ! -f '${log}.published' ]; then printf '{"currentPage":[]}'; else printf '{"currentPage":[{"group":"test-group"}]}'; fi ;;\n*) exit 99 ;;\nesac\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'npx'), `#!/bin/bash\nset -eu\n[ -z "\${GH_TOKEN:-}" ] && [ -z "\${GITHUB_TOKEN:-}" ] || exit 88\nprintf '%s\\n' "$*" >> '${log}'\ncase "$2" in\nchannel:view) node -e 'const channel=process.argv[1],bad=require("fs").existsSync(process.argv[2]); process.stdout.write(JSON.stringify({currentPage:{name:channel,branchMapping:JSON.stringify({version:0,data:[{branchId:channel,branchMappingLogic:"true"}]}),updateBranches:[{id:channel,name:bad?"shared":channel}]}}));' "$3" '${log}.bad-channel' ;;\nenv:exec) bash -c "$4" ;;\nupdate:view) [ "$#" -eq 4 ] && [ "$1" = eas-cli@18 ] && [ "$4" = --json ] || { printf '%s\\n' 'Unsupported update:view arguments: expected GROUP --json' >&2; exit 2; }; printf '[{"group":"%s","platform":"ios","gitCommitHash":"%s","runtimeVersion":"1.0.0","manifestPermalink":"https://u.expo.dev/update/11111111-1111-1111-1111-111111111111"}]' "$3" "$(cat '${log}.applied' 2>/dev/null || printf %s '${appliedHead}')" ;;\nupdate) [ ! -f '${log}.fail' ] || exit 7; touch '${log}.published'; printf '[{"id":"0b5e3b6e-5b0a-4b8e-9f3e-1d1c7a2f9a10","group":"test-group","platform":"ios","runtimeVersion":"%s","isRollBackToEmbedded":false}]' "$(cat '${log}.runtime' 2>/dev/null || printf 1.0.0)" ;;\nupdate:list) if [ -f '${log}.malformed' ]; then printf '{}'; elif [ -f '${log}.empty' ] && [ ! -f '${log}.published' ]; then printf '{"currentPage":[]}'; else printf '{"currentPage":[{"group":"test-group"}]}'; fi ;;\n*) exit 99 ;;\nesac\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
   const event = join(root, '.git/dispatch-event.json');
   writeFileSync(event, JSON.stringify({ inputs: { approve_production_ota: 'true' } }));
@@ -418,9 +418,24 @@ test.each(['production', 'testflight'])('actual %s helper prevents unsafe public
   expect(stale.status).toBe(1);
   expect(stale.stderr).toContain('Newer mobile inputs');
   expect(readFileSync(log, 'utf8')).toBe(before);
-  // An uncertain external publication failure keeps the shared lease durable.
   git('checkout', '-q', '--detach', apiHead);
   git('update-ref', 'refs/remotes/origin/main', apiHead);
+  // eas update resolves the runtime itself. A group published under a runtime the verified build lacks must stop ota.sh
+  // right after publication, before the source-map upload, with a loud error and the lease kept for reconciliation.
+  // Build 17's fingerprint runtime stands in for an EAS resolution that differs from build 5's runtime 1.0.0.
+  writeFileSync(`${log}.runtime`, 'b36f4ac70239216b994f3b8bea4c58161298f09f');
+  const callsBeforeUnreachable = readFileSync(log, 'utf8').length;
+  const unreachable = run('expected.apps.googleusercontent.com');
+  const easCalls = readFileSync(log, 'utf8').slice(callsBeforeUnreachable).split('\n').filter(line => line.startsWith('eas-cli@18 '));
+  expect(easCalls.at(-1)).toMatch(/^eas-cli@18 update --platform ios /);
+  expect(unreachable.status).toBe(1);
+  expect(unreachable.stderr).toContain(`::error title=OTA runtime mismatch::${channel} group test-group was published as ios runtime b36f4ac70239216b994f3b8bea4c58161298f09f, but verified build 5 runs 1.0.0. No verified build loads it.`);
+  expect(unreachable.stderr).toContain('Release lease retained');
+  expect(unreachable.stdout).not.toContain('verified:');
+  expect(readFileSync(leaseState, 'utf8')).toMatch(/^[a-f0-9]{40}$/);
+  rmSync(leaseState);
+  rmSync(`${log}.runtime`);
+  // An uncertain external publication failure keeps the shared lease durable.
   writeFileSync(`${log}.fail`, 'network failure during EAS mutation');
   const uncertain = run('expected.apps.googleusercontent.com');
   expect(uncertain.status).not.toBe(0);
