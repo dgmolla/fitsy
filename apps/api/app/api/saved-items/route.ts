@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/restaurantService";
 import { Prisma } from "@prisma/client";
-import { pickWinningEstimate } from "@fitsy/shared";
+import { decodeMenuText, pickWinningEstimate } from "@fitsy/shared";
 import type { SavedItemsResponse, SavedItemResponse } from "@fitsy/shared";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -51,9 +51,9 @@ function toSavedItemResponse(item: {
     menuItem: item.menuItem
       ? {
           id: item.menuItem.id,
-          name: item.menuItem.name,
+          name: decodeMenuText(item.menuItem.name),
           ...(item.menuItem.description != null
-            ? { description: item.menuItem.description }
+            ? { description: decodeMenuText(item.menuItem.description) }
             : {}),
           ...(item.menuItem.category != null
             ? { category: item.menuItem.category }

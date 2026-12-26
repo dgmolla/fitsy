@@ -167,6 +167,18 @@ describe("GET /api/saved-items — success", () => {
     expect(body.meta.hasMore).toBe(false);
   });
 
+  // Rows stored before numeric references were decoded at import, as on El Pollo Loco in DEV.
+  it("decodes character references left in a saved dish's stored name", async () => {
+    mockRequireAuth.mockResolvedValue(VALID_PAYLOAD);
+    mockSavedItemFindMany.mockResolvedValue([makeSavedItem({
+      menuItem: { ...MOCK_MENU_ITEM, name: "Tacos Al Carb&#243;n (3)" },
+    })]);
+
+    const body = await (await GET(makeGetRequest({}, "Bearer valid.token"))).json();
+
+    expect(body.data[0].menuItem.name).toBe("Tacos Al Carbón (3)");
+  });
+
   it("handles cursor pagination — returns hasMore and next cursor", async () => {
     mockRequireAuth.mockResolvedValue(VALID_PAYLOAD);
     // Return limit+1 items to signal there are more

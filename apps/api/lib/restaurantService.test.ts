@@ -231,6 +231,15 @@ describe("findNearbyRestaurants", () => {
     expect(best?.confidence).toBe("MEDIUM");
   });
 
+  // Rows stored before numeric references were decoded at import, as on El Pollo Loco in DEV.
+  it("decodes character references left in a stored best-match dish name", async () => {
+    mockQueryRaw.mockResolvedValue([makeScoredRow({ itemName: "Tacos Al Carb&#243;n (3)" })]);
+
+    const result = await findNearbyRestaurants(BASE_PARAMS);
+
+    expect(result.data[0]?.bestMatch?.name).toBe("Tacos Al Carbón (3)");
+  });
+
   it("includes optional fields (photoUrl, rating, priceLevel, dietaryOptions, bestMatch.price) when present", async () => {
     mockQueryRaw.mockResolvedValue([
       makeScoredRow({
@@ -734,6 +743,18 @@ describe("getRestaurantMenu", () => {
     expect(item?.description).toBe("Fresh garden salad");
     expect(item?.category).toBe("Starters");
     expect(item?.price).toBe(12.99);
+  });
+
+  // Rows stored before numeric references were decoded at import, as on El Pollo Loco in DEV.
+  it("decodes character references left in stored dish names and descriptions", async () => {
+    mockMenu(makeRestaurant({ menuItems: [makeMenuItem({
+      name: "Tacos Al Carb&#243;n (3)", description: "Three tacos al carb&#243;n",
+    })] }));
+
+    const item = (await getRestaurantMenu("rest-1"))?.menuItems[0];
+
+    expect(item?.name).toBe("Tacos Al Carbón (3)");
+    expect(item?.description).toBe("Three tacos al carbón");
   });
 
   it("omits optional fields when null — description, category, price absent from output", async () => {

@@ -5,7 +5,7 @@ import { macroScoreSumSql, macroQualificationSql } from "./macroScoreSql";
 import { shuffleSearchOrder } from './shuffleSearch';
 import { nearbyBoundarySql, nearbyDistanceSql, restaurantQuerySql } from "./restaurantQuerySql";
 import { restaurantCursorContext, type RestaurantSearchContext } from './restaurantCursorContext';
-import { macroWinnerSqlOrder } from "@fitsy/shared";
+import { decodeMenuText, macroWinnerSqlOrder } from "@fitsy/shared";
 import { type RestaurantResult, type MenuResponse } from "@fitsy/shared";
 
 import { getMenuPage, type MenuPageOptions } from "./restaurantMenuService";
@@ -383,7 +383,7 @@ export function restaurantResultFromRow(r: ScoredRow, targetsActive: boolean, in
     ...(r.dietaryOptions.length > 0 ? { dietaryOptions: r.dietaryOptions } : {}),
     bestMatch: {
       menuItemId: r.menuItemId,
-      name: r.itemName,
+      name: decodeMenuText(r.itemName),
       ...(r.price !== null ? { price: r.price } : {}),
       calories: r.calories,
       proteinG: r.proteinG,

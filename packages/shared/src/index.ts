@@ -11,3 +11,4 @@ export * from "./contracts/goalMatch";
 export * from "./contracts/flags";
 export * from "./contracts/trialPolicy";
 export * from "./utils/macroTargets";
+export * from "./utils/menuText";

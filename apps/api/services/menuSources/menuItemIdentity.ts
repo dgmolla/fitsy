@@ -1,15 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { StructuredMenuItem } from './types';
+import { decodeMenuText } from '../../../../packages/shared/src/utils/menuText';
 
 export function sourceItemId(item: Pick<StructuredMenuItem, 'sourceItemId'>): string | null {
   return item.sourceItemId?.trim() || null;
-}
-
-// Match the stored display name, including entities decoded by the pipeline.
-export function decodeMenuText(text: string | null | undefined): string | null {
-  if (!text) return text ?? null;
-  return text.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x2F;/g, '/');
 }
 
 export function menuItemIdentity(item: Pick<StructuredMenuItem, 'name' | 'sourceItemId'>): string {

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { MenuItem, Prisma } from '@prisma/client';
 import type { StructuredMenuItem } from '../apps/api/services/menuSources/types';
-import { decodeMenuText, menuItemIdentity } from '../apps/api/services/menuSources/menuItemIdentity';
+import { menuItemIdentity } from '../apps/api/services/menuSources/menuItemIdentity';
+import { decodeMenuText } from '../packages/shared/src/utils/menuText';
 
 export interface IncomingMenuItem {
   restaurantId: string;
