@@ -49,6 +49,7 @@ The one simulator lock is `~/fitsy-refactor/loop/sim.lock`, and a simulator may 
 Run simulator and Maestro work as `node scripts/sim/session.mjs <UDID> -- <command>`: it waits for the lock, boots that simulator, runs the command, then shuts the simulator down before releasing the lock.
 Never boot a simulator by hand; `sim boot`, `product-flow.mjs run`, `check`, walkthroughs and `ci.mjs` refuse a simulator no live session holds, so publish evidence inside the session too.
 Inside a session, run commands directly: another `lockf` on the simulator lock would wait for the session itself.
+Start any Metro of your own with `CHROME_PATH=/usr/bin/false`, as product-flow's owned Metro does, so React Native DevTools never opens in Dawit's Chrome; manual debugging leaves it unset.
 Steps that need no booted simulator, such as `product-flow.mjs build` or creating a simulator, run as `lockf -t 3600 ~/fitsy-refactor/loop/sim.lock <command>`.
 Create and delete simulators your task owns; never touch another task's or the retired lanes' simulators.
 Native builds (EAS build + TestFlight upload) are pre-approved by Dawit on November 2, 2026 when required to roll out a change, including an OTA fingerprint mismatch.
