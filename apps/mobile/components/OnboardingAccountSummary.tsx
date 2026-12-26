@@ -17,7 +17,7 @@ export function OnboardingAccountSummary({ intent, targets }: { intent: PaywallI
     <View style={[s.card, onPhoto && s.photoCard]} testID="signup-selected-restaurant">
       {name && <>
         <RestaurantPhoto uri={intent.photoUrl} name={name} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['transparent', EDITORIAL.heroGrad]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[PHOTO_TOP_TINT, EDITORIAL.heroGrad]} style={StyleSheet.absoluteFill} />
       </>}
       <Text style={[s.eyebrow, onPhoto && s.eyebrowOnPhoto]}>{name ? 'YOUR SELECTED RESTAURANT' : 'YOUR MEAL SEARCH'}</Text>
       <Text style={[s.name, onPhoto && s.nameOnPhoto]} testID="signup-selected-restaurant-name">{name ?? 'Meals for your goals'}</Text>
@@ -28,11 +28,14 @@ export function OnboardingAccountSummary({ intent, targets }: { intent: PaywallI
     <View style={s.reassurance}><Ionicons name="checkmark" size={19} color={EDITORIAL.greenAccent} /><Text style={s.reassuranceText}>Your search and targets stay with you.</Text></View>
   </View>;
 }
+// The eyebrow sits higher than the map card's copy, so the gradient starts lightly tinted to keep it readable on bright photos.
+const PHOTO_TOP_TINT = 'rgba(20,44,28,0.3)';
 const s = StyleSheet.create({
   wrap: { gap: 18 },
   card: { padding: 22, borderRadius: 24, gap: 16, backgroundColor: EDITORIAL.greenAccentTint },
-  // The top padding leaves the photo visible above the copy, as on the map card.
-  photoCard: { paddingTop: 96, overflow: 'hidden', backgroundColor: EDITORIAL.green },
+  // The top padding shows the photo above the copy, as on the map card, and clears the placeholder's icon;
+  // the tighter gap keeps the card near its plain height so the line under it is not pushed under the sign-in buttons.
+  photoCard: { paddingTop: 60, gap: 10, overflow: 'hidden', backgroundColor: EDITORIAL.green },
   eyebrow: { ...TEXT.caption, color: EDITORIAL.greenAccent, fontSize: 10, letterSpacing: 1 },
   eyebrowOnPhoto: { color: 'rgba(253,251,247,0.85)' },
   name: { ...TEXT.title, fontSize: 27, lineHeight: 32 },
