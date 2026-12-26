@@ -31,17 +31,17 @@ jest.mock('react-native-maps', () => {
 const { loadAll } = require('js-yaml') as { loadAll(source: string): unknown[] };
 type Step = {
   openLink?: string;
-  tapOn?: string | { id: string };
+  tapOn?: string | { id: string } | { point: string };
   extendedWaitUntil?: { visible: { id: string; enabled?: boolean }; timeout: number };
   assertVisible?: { id: string };
   assertNotVisible?: string | { id: string };
-  runFlow?: { file?: string; env?: { DESTINATION?: string }; when?: { visible: { id: string } }; commands?: Step[] };
+  runFlow?: { file?: string; env?: { DESTINATION?: string }; when?: { visible: string | { id: string } }; commands?: Step[] };
 };
 const [, commands] = loadAll(readFileSync(resolve(__dirname, '../e2e/flows/onboarding-returning-preview.yaml'), 'utf8')) as [unknown, Step[]];
 const [, signinCommands] = loadAll(readFileSync(resolve(__dirname, '../e2e/helpers/discovery-signin.yaml'), 'utf8')) as [unknown, Step[]];
 // The helper signs in only when the sign-in screen appears, so the tap lives inside its conditional runFlow.
 const signinSteps = signinCommands.flatMap(step => step.runFlow?.commands ?? [step]);
-const login = signinSteps.find(step => typeof step.tapOn === 'object' && step.tapOn.id === 'signup-dev')!.tapOn as { id: string };
+const login = signinSteps.find(step => typeof step.tapOn === 'object' && 'id' in step.tapOn && step.tapOn.id === 'signup-dev')!.tapOn as { id: string };
 const routeMap = { ...routes, 'welcome/payment': () => <Payment />, 'welcome/preview': () => <Preview /> };
 const noSubscription = { entitlements: { active: {}, all: {} } } as CustomerInfo;
 const annual = { identifier: '$rc_annual', product: { identifier: 'annual', price: 59.99,
@@ -73,11 +73,14 @@ test('saved authentication checkpoints cover the location and resumed-preview da
 });
 
 test.each([
-  ['first tap', 0, false],
-  ['cancelled touch', 1, false],
-  ['late navigation', 1, true],
-  ['persistent cancellation', Infinity, false],
-] as const)('saved cancellation-to-preview sequence restores authentication and handles %s', async (scenario, cancelledTouches, lateNavigation) => {
+  ['first tap', 0, false, false],
+  ['cancelled touch', 1, false, false],
+  ['late navigation', 1, true, false],
+  ['persistent cancellation', Infinity, false, false],
+  // Gate runs stalled on the goal screen because the relaunched Debug build's
+  // warning toast (captured at 787-835 pt) covers the 797 pt center of Continue.
+  ['a Debug warning toast over the footer', 0, false, true],
+] as const)('saved cancellation-to-preview sequence restores authentication and handles %s', async (scenario, cancelledTouches, lateNavigation, debugWarning) => {
   const accountId = `returning-preview-${scenario}`;
   mockState.session = { access_token: 'test-token', user: { id: accountId } };
   jest.spyOn(supabase.auth, 'setSession').mockImplementation(async () => {
@@ -112,6 +115,11 @@ test.each([
   expect(end).toBeGreaterThan(start);
   let goalTouches = 0;
   let pendingGoalTap: (() => Promise<void>) | undefined;
+  let warningVisible: boolean = debugWarning;
+  let warningDismissals = 0;
+  const visible = (selector: string | { id: string }) => typeof selector === 'string'
+    ? new RegExp(selector).test('!, Open debugger to view warnings.') && warningVisible
+    : screen.queryByTestId(selector.id) !== null;
   // Replay the actual saved YAML segment through real screens and routing.
   async function replay(steps: Step[]): Promise<void> {
     for (const step of steps) {
@@ -120,11 +128,19 @@ test.each([
         await pendingGoalTap();
         pendingGoalTap = undefined;
       }
-      if (step.runFlow?.when && screen.queryByTestId(step.runFlow.when.visible.id)) await replay(step.runFlow.commands!);
+      if (step.runFlow?.when && visible(step.runFlow.when.visible)) await replay(step.runFlow.commands!);
       const link = step.openLink;
       if (link) await act(async () => { router.push(link.replace('com.fitsy.mobile://', '/') as never); });
-      if (typeof step.tapOn === 'object' && step.tapOn.id) {
+      if (typeof step.tapOn === 'object' && 'point' in step.tapOn) {
+        // The only point tap in this segment is the toast's close button.
+        expect(warningVisible).toBe(true);
+        expect(step.tapOn.point).toBe('93%,93%');
+        warningVisible = false;
+        warningDismissals++;
+      } else if (typeof step.tapOn === 'object' && step.tapOn.id) {
         const control = await screen.findByTestId(step.tapOn.id);
+        // A covered footer touch opens DevTools and never reaches Continue.
+        if (step.tapOn.id === 'welcome-continue' && warningVisible) continue;
         if (step.tapOn.id === 'welcome-continue' && screen.getPathname() === '/welcome/goal' && ++goalTouches <= cancelledTouches) {
           // A native touch can show press feedback without delivering onPress.
           await act(async () => { fireEvent(control, 'pressIn'); fireEvent(control, 'pressOut'); });
@@ -155,6 +171,7 @@ test.each([
     return;
   }
   await journey;
+  expect(warningDismissals).toBe(debugWarning ? 1 : 0);
   expect(goalTouches).toBe(lateNavigation ? 1 : cancelledTouches + 1);
   expect(screen.getPathname()).toBe('/welcome/tried');
   expect(mockState.session).toMatchObject({ user: { id: accountId } });
