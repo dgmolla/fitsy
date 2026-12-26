@@ -37,8 +37,6 @@ function PlanReadyScreen() {
     let cancelled = false;
     void Promise.all([getOnboardingData(), getMacroTargets(), getMacroTargetSource()]).then(([d, saved, source]) => {
       if (cancelled) return;
-      // Targets typed in an earlier release have no estimate to start from; collect the answers.
-      if (d.targetMode === 'known' && !saved) { router.replace('/welcome/height'); return; }
       setData(d);
       // Typed targets outlive changed answers; automatic ones follow the answers.
       const reusable = !!saved && (source === 'manual' || d.targetBasis === basisOf(d));

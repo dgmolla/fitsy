@@ -49,7 +49,6 @@ export async function getOnboardingResume(): Promise<`/welcome/${Step}` | '/macr
   // The old flow showed nutrition trust before targets; the new flow follows them.
   if (step === 'how-it-works' && !(await getMacroTargets())) return '/welcome/height';
   // Manual entry is gone: a checkpoint on the old empty-fields screen restarts at the questions.
-  if (step === 'tuning' && !(await getMacroTargets()) && (await getOnboardingData()).targetMode === 'known') return '/welcome/height';
   return step && STEPS.includes(step as Step) ? `/welcome/${step as Step}` : null;
 }
 export async function rememberGoalReturnTo(destination: GoalReturnTo): Promise<void> {
