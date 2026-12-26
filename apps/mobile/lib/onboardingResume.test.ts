@@ -95,12 +95,10 @@ it('repairs an old trust checkpoint that predates meal targets and preserves a c
   expect(await getOnboardingResume()).toBe('/welcome/how-it-works');
 });
 
-it('sends a manual-mode result checkpoint with no saved targets back to the questions', async () => {
+it('keeps a result checkpoint saved with the old manual choice on the result screen', async () => {
   await saveOnboardingField('goal', 'lose_fat');
   await saveOnboardingField('targetMode', 'known');
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'tuning');
-  expect(await getOnboardingResume()).toBe('/welcome/height');
-  await saveMacroTargets({ calories: '600', protein: '45', carbs: '60', fat: '20' });
   expect(await getOnboardingResume()).toBe('/welcome/tuning');
 });
 

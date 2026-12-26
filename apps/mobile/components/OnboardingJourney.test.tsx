@@ -164,13 +164,17 @@ it('keeps an automatic estimate saved and automatic when Back and Continue chang
   expect((await getOnboardingData()).goal).toBe('performance');
 });
 
-it('sends a resumed manual-mode result screen with no saved targets back to the questions', async () => {
+it('shows estimated targets for a result screen saved with the old manual choice and no targets', async () => {
   await saveOnboardingField('goal', 'lose_fat');
   await saveOnboardingField('targetMode', 'known');
   await AsyncStorage.setItem('@fitsy/onboardingStep', 'tuning');
-  expect(await getOnboardingResume()).toBe('/welcome/height');
   const screen = renderRouter(routes, { initialUrl: '/welcome/tuning' });
-  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/height'));
+  await waitFor(() => expect(screen.getByText('Estimated from your answers. Tap a number to change it.')).toBeTruthy());
+  expect(screen.getPathname()).toBe('/welcome/tuning');
+  await waitFor(() => expect(screen.getByTestId('welcome-continue').props.accessibilityState?.disabled).not.toBe(true));
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-continue')); });
+  await waitFor(() => expect(screen.getPathname()).toBe('/welcome/how-it-works'));
+  expect(await getMacroTargetSource()).toBe('automatic');
 });
 
 it('sends a missing-goal height link to goal choice, then returns to the questions', async () => {
