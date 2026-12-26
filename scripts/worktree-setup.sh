@@ -48,4 +48,5 @@ done < <(cd "$PRIMARY" && find . -name ".env*" ! -name "*.example" -not -path "*
 echo
 echo "Done - node_modules ready, $copied env file(s) copied."
 echo "Run the app from this worktree on a free port, e.g.:"
-echo "    (cd apps/mobile && npx expo start --dev-client --port 8082)"
+echo "    (cd apps/mobile && CHROME_PATH=/usr/bin/false npx expo start --dev-client --port 8082)"
+echo "CHROME_PATH=/usr/bin/false keeps React Native DevTools from opening in your Chrome; leave it out to debug."

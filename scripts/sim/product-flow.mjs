@@ -431,6 +431,14 @@ export async function assertPortFree(port) {
     });
   }
 }
+// React Native's dev middleware opens DevTools by starting the Chrome that chrome-launcher
+// finds, with --app and no profile flag, so it opens in the person's own default Chrome
+// profile. Unattended flows reach it whenever a tap lands on the Debug build's "Open debugger
+// to view warnings." toast. chrome-launcher takes CHROME_PATH as the browser; /usr/bin/false
+// exits 1, so Metro answers the app's request with HTTP 500 and logs "Error launching DevTools",
+// and the app ignores that answer. A person's own `expo start` keeps opening DevTools.
+export const metroEnvironment = (base = repoEnv()) => ({ ...base, CI: '1', EXPO_NO_DOTENV: '1', NODE_ENV: 'development',
+  EXPO_OFFLINE: '1', CHROME_PATH: '/usr/bin/false' });
 async function startMetroProcess(r, maxWorkers) {
   await stopMetro();
   // Refuse a busy port; never attach to or terminate another task's server.
@@ -438,8 +446,7 @@ async function startMetroProcess(r, maxWorkers) {
   const fd = openSync(join(buildDir, 'metro.log'), 'w');
   const child = spawn(process.execPath, [join(root, 'node_modules/expo/bin/cli'), 'start', '--dev-client', '--localhost', '--port', String(r.metroPort),
     ...(maxWorkers ? ['--max-workers', String(maxWorkers)] : [])], {
-    cwd: mobile, detached: true, stdio: ['ignore', fd, fd],
-    env: { ...repoEnv(), CI: '1', EXPO_NO_DOTENV: '1', NODE_ENV: 'development', EXPO_OFFLINE: '1' },
+    cwd: mobile, detached: true, stdio: ['ignore', fd, fd], env: metroEnvironment(),
   });
   closeSync(fd);
   await new Promise((ready, reject) => { child.once('spawn', ready); child.once('error', reject); });
