@@ -1,4 +1,5 @@
-import { jwtVerify, createRemoteJWKSet, type FlattenedJWSInput, type JWSHeaderParameters, type GetKeyFunction } from "jose";
+import { jwtVerify, createRemoteJWKSet, errors, type FlattenedJWSInput, type JWSHeaderParameters, type GetKeyFunction } from "jose";
+import { SigningKeysUnavailableError } from './authErrors';
 import { isDevelopmentEnvironment, REVIEWER_EMAIL } from './runtimeEnvironment';
 
 // ─── Config ───────────────────────────────────────────────────────────────────
@@ -18,6 +19,19 @@ function getJwks() {
     );
   }
   return _jwks;
+}
+
+// jose fetches the key set and picks the token's key in one call. A key id the set
+// lacks or an algorithm no key serves is the token's fault; any other failure here
+// (timeout, network error, non-200 or unreadable set) leaves the token unjudged.
+async function signingKey(header: JWSHeaderParameters, token: FlattenedJWSInput) {
+  try {
+    return await getJwks()(header, token);
+  } catch (error) {
+    if (error instanceof errors.JWKSNoMatchingKey || error instanceof errors.JWKSMultipleMatchingKeys ||
+        error instanceof errors.JOSENotSupported) throw error;
+    throw new SigningKeysUnavailableError("Supabase signing keys could not be loaded", { cause: error });
+  }
 }
 
 // ─── JWT helpers ──────────────────────────────────────────────────────────────
@@ -43,7 +57,7 @@ export interface VerifyTokenOptions {
  */
 export async function verifyToken(token: string, options: VerifyTokenOptions = {}): Promise<JwtPayload> {
   const supabaseUrl = getSupabaseUrl();
-  const { payload } = await jwtVerify(token, getJwks(), {
+  const { payload } = await jwtVerify(token, signingKey, {
     issuer: `${supabaseUrl}/auth/v1`,
     audience: "authenticated",
     requiredClaims: ["sub", "exp", "iat"],

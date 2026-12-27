@@ -37,8 +37,9 @@ const config = {
       },
     ],
   },
+  // These packages ship only ES modules, which Jest's CommonJS runtime cannot load untransformed.
   transformIgnorePatterns: [
-    "node_modules/(?!@t3-oss/)",
+    "node_modules/(?!@t3-oss/|jose/)",
   ],
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   collectCoverageFrom: [
