@@ -63,6 +63,10 @@ export function CoachMarks({ visible, steps, onDone, onStepShown, onStepLeaving,
   const insets = useSafeAreaInsets();
   const overlayRef = useRef<View>(null);
   const [overlayReady, setOverlayReady] = useState(false);
+  // iOS drops every touch while the Modal fades in (about half a second), so a
+  // Next tapped then did nothing. The tip and its buttons wait for onShow, which
+  // iOS sends once the fade has finished.
+  const [presented, setPresented] = useState(false);
   const moving = useRef(false);
   const [bubbleHeight, setBubbleHeight] = useState(BUBBLE_EST_H);
   const [visited, setVisited] = useState<number[]>([]);
@@ -73,6 +77,7 @@ export function CoachMarks({ visible, steps, onDone, onStepShown, onStepLeaving,
 
   useEffect(() => {
     if (visible) { setIndex(0); setVisited([]); }
+    else setPresented(false);
   }, [visible]);
 
   useEffect(() => {
@@ -164,7 +169,7 @@ export function CoachMarks({ visible, steps, onDone, onStepShown, onStepLeaving,
   }
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDone}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDone} onShow={() => setPresented(true)}>
       <View ref={overlayRef} collapsable={false} testID="coachmark-overlay" onLayout={() => setOverlayReady(true)} style={StyleSheet.absoluteFill} accessibilityViewIsModal>
         {cutout && rect && rect.width > 0 ? (
           <>
@@ -182,7 +187,7 @@ export function CoachMarks({ visible, steps, onDone, onStepShown, onStepLeaving,
           <View accessible={false} testID="coachmark-scrim" style={[s.scrim, StyleSheet.absoluteFill]} />
         )}
 
-        {bubbleStyle && arrowStyle && (
+        {presented && bubbleStyle && arrowStyle && (
           <>
             {rect && rect.width > 0 && <View pointerEvents="none" style={[s.arrow, arrowStyle]} />}
             {/* The overlay owns the modal boundary; a modal bubble hides its sibling highlight from iOS accessibility. */}
