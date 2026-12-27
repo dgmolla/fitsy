@@ -2,7 +2,7 @@ jest.unmock('react-native');
 
 import React from 'react';
 import * as Native from 'react-native';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { CoachMarks, relativeToOverlay, type CoachMarkStep } from './CoachMarks';
 
@@ -30,11 +30,21 @@ beforeEach(() => {
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
+// Native iOS sends onShow when the Modal's fade-in presentation has finished.
+function finishPresenting(screen: ReturnType<typeof render>) {
+  fireEvent(screen.UNSAFE_getByType(Modal), 'show');
+}
+
+function layOutOverlay(screen: ReturnType<typeof render>, overlayY = 0) {
+  const overlay = screen.UNSAFE_getAllByType(View).find(node => node.props.testID === 'coachmark-overlay')?.instance as View;
+  overlay.measureInWindow = cb => cb(0, overlayY, 393, 852);
+  fireEvent(screen.getByTestId('coachmark-overlay'), 'layout', { nativeEvent: { layout: { width: 393, height: 852 } } });
+}
+
 function attachOverlay(screen: ReturnType<typeof render>, overlayY = 0) {
   if (screen.queryByTestId('coachmark-overlay')) {
-    const overlay = screen.UNSAFE_getAllByType(View).find(node => node.props.testID === 'coachmark-overlay')?.instance as View;
-    overlay.measureInWindow = cb => cb(0, overlayY, 393, 852);
-    fireEvent(screen.getByTestId('coachmark-overlay'), 'layout', { nativeEvent: { layout: { width: 393, height: 852 } } });
+    layOutOverlay(screen, overlayY);
+    finishPresenting(screen);
   }
 }
 
@@ -93,6 +103,31 @@ describe('CoachMarks', () => {
     act(() => { jest.advanceTimersByTime(100); });
     await act(async () => { finishScroll(); });
     expect(screen.getByText('1 of 3')).toBeTruthy();
+  });
+
+  // onboarding-guided-preview stayed on its first tip after a Next tapped during
+  // the Modal's fade-in: iOS drops touches until the presentation has finished.
+  it('offers the tip buttons only once each presentation of its modal has finished', () => {
+    const props = { steps, onDone: jest.fn() };
+    const screen = render(<CoachMarks visible {...props} />);
+    layOutOverlay(screen);
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(screen.getByTestId('coachmark-ring')).toBeTruthy();
+    expect(screen.queryByLabelText('Next tip')).toBeNull();
+    expect(screen.queryByLabelText('Skip tour')).toBeNull();
+    finishPresenting(screen);
+    fireEvent.press(screen.getByLabelText('Next tip'));
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(screen.getByText('2 of 3')).toBeTruthy();
+
+    screen.rerender(<CoachMarks visible={false} {...props} />);
+    screen.rerender(<CoachMarks visible {...props} />);
+    layOutOverlay(screen);
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(screen.queryByLabelText('Next tip')).toBeNull();
+    finishPresenting(screen);
+    expect(screen.getByText('1 of 3')).toBeTruthy();
+    expect(screen.getByLabelText('Next tip')).toBeTruthy();
   });
 
   it('Skip ends the tour early', () => {
@@ -167,6 +202,7 @@ describe('CoachMarks', () => {
     const root = screen.UNSAFE_getAllByType(View).find(node => node.props.testID === 'coachmark-overlay')?.instance as View;
     root.measureInWindow = cb => cb(...overlay);
     fireEvent(screen.getByTestId('coachmark-overlay'), 'layout', { nativeEvent: { layout: { width, height } } });
+    finishPresenting(screen);
     await act(async () => { jest.advanceTimersByTime(100); });
     const ringBounds = () => StyleSheet.flatten(screen.getByTestId('coachmark-ring').props.style);
     const assertGeometry = () => {
