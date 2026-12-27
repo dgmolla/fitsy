@@ -7,7 +7,9 @@ jest.mock('@axiomhq/js', () => ({ Axiom: jest.fn(() => ({ ingest: mockIngest, fl
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { NextRequest } from 'next/server';
 
-const supabaseUrl = 'https://fixture-project.supabase.co';
+// A local Supabase stack's address: the runtime database guard refuses any other project
+// beside the local database the verify gate provides.
+const supabaseUrl = 'http://localhost:54321';
 const keySetUrl = `${supabaseUrl}/auth/v1/.well-known/jwks.json`;
 const originalEnv = process.env;
 let fetchSpy: jest.SpyInstance;
