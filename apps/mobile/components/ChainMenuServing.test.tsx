@@ -48,6 +48,34 @@ it.each(['first', 'next'])('a rejected %s menu page keeps sign-in recovery witho
   expect(screen.queryByTestId('menu-search')).toBeNull();
 });
 
+it('a menu 401 answering an older token keeps the refreshed session on the restaurant with Retry', async () => {
+  mockState.session = { access_token: 'expiring-token', user: { id: 'buyer' } };
+  let rejectOlderRead!: () => void;
+  let menuReads = 0;
+  global.fetch = jest.fn(withAccountProfile(async url => {
+    if (new URL(url).pathname === '/api/restaurants/seed-bowl/menu') {
+      menuReads += 1;
+      if (menuReads > 1) return response({ data: menu });
+      return new Promise<Response>(resolve => {
+        rejectOlderRead = () => resolve({ ...response({ error: 'Unauthorized' }), ok: false, status: 401 } as Response);
+      });
+    }
+    return response({ active: false, verdict: 'never_subscribed', synced: true, stale: false, lastRcVerifiedAt: new Date().toISOString() });
+  }));
+  const screen = renderJourney('/restaurant/seed-bowl', { ...routes, 'restaurant/[id]': () => <Restaurant /> });
+  await waitFor(() => expect(menuReads).toBe(1));
+  const refreshed = { access_token: 'refreshed-token', user: { id: 'buyer' } };
+  mockState.session = refreshed;
+  await act(async () => { rejectOlderRead(); });
+  await screen.findByTestId('menu-retry');
+  expect(screen.getByText('Could not load menu.')).toBeTruthy();
+  expect(screen.getPathname()).toBe('/restaurant/seed-bowl');
+  expect(mockState.session).toBe(refreshed);
+  await act(async () => { fireEvent.press(screen.getByTestId('menu-retry')); });
+  await screen.findByTestId('menu-search');
+  expect(menuReads).toBe(2);
+});
+
 it('the signed-in free chain journey reaches subscription plans with its selected restaurant', async () => {
   mockState.session = { access_token: 'test-token', user: { id: 'buyer' } };
   const packageOffer = { identifier: '$rc_annual', product: { identifier: 'annual', price: 59.99, priceString: '$59.99', currencyCode: 'USD', subscriptionPeriod: 'P1Y', introPrice: null } };

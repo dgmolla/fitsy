@@ -97,12 +97,20 @@ export default function RestaurantDetailScreen() {
     async function load() {
       if (!id) { setError('Invalid restaurant ID'); setLoading(false); return; }
       setLoading(true); setError(null);
-      // A menu 401 already clears the session and opens discovery sign-in.
-      // Stop before bookmarks can issue another 401 and replace that recovery.
       const [outcome, session, macroTargets] = await Promise.all([
         fetchMenuOutcome(id, { selectedItemId: params.selectedItemId }), supabase.auth.getSession().then((r) => r.data.session), getDiscoveryMacroTargets(),
       ]);
-      if (cancelled || outcome.error === 'unauthorized') return;
+      if (cancelled) return;
+      if (outcome.error === 'unauthorized') {
+        // A menu 401 that signed out has already opened discovery sign-in; stop
+        // before bookmarks can issue another 401 and replace that recovery. A 401
+        // for an older token keeps the newer session, so this screen offers Retry.
+        const { data: { session: kept } } = await supabase.auth.getSession();
+        if (cancelled || !kept) return;
+        setMenu(null); setError('Could not load menu.'); setLoading(false);
+        trackRestaurantDetailFailed({ restaurant_id: id });
+        return;
+      }
       const { data: { session: currentSession } } = await supabase.auth.getSession();
       if (cancelled || currentSession?.user.id !== session?.user.id) return;
       const savedResult = session ? await getSavedItems() : null;
