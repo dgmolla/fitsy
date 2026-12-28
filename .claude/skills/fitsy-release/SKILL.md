@@ -46,6 +46,6 @@ Read [the iOS release runbook](../../../docs/engineering/devops/ios-release-runb
 
 ## Never
 
-- Press App Store Release, submit for App Review or change production flags.
+- Submit a new version for App Review unless the captain asks, or change production flags.
 - Run two native builds at once or reuse a build number.
 - Print secrets such as `ASC_API_KEY_P8` or `EXPO_TOKEN`.

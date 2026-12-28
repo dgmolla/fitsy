@@ -496,7 +496,7 @@ Nothing else differs.
 | cloud routine: alert to incident | Slack alert or feedback Bug | routine files the `incident` issue with logs from the `logs` CLI and an attempted repro on the simulator (the "Benny" pattern); a second routine may open the fix PR |
 | hotfix | anyone | same PR path; the `tier:high` classification and the deploy workflow are the fast path. There is no bypass; the pipeline is the fast path. |
 
-**What stays human:** writing specs and acceptance criteria, product prioritization, App Store release clicks and Apple-account actions, spending decisions above the caps, reading the Monday scoreboard, and the `override-check` escape hatch (each use logged to L10).
+**What stays human:** writing specs and acceptance criteria, product prioritization, App Store review submissions and other Apple-account actions (the first mate releases each approved version), spending decisions above the caps, reading the Monday scoreboard, and the `override-check` escape hatch (each use logged to L10).
 **What stops being human:** review, merge, deploy, smoke, rollback, reminding agents of rules, running tests they could run, and being the only person who can boot a simulator.
 
 **Skill changes:**
