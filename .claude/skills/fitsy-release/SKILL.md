@@ -6,7 +6,7 @@ description: Cut a Fitsy TestFlight build or TestFlight-channel OTA from a green
 # Fitsy release
 
 Releases are TestFlight only.
-Only the captain presses App Store Release or submits a version for App Review; never do either.
+The first mate releases each approved version; only the captain asks for a new App Store version to be submitted for App Review, so never submit one unasked.
 Native EAS builds and TestFlight uploads are pre-approved by AGENTS.md when a change needs them, one at a time: hold `~/fitsy-wt/native-build.lock` for the whole build run, as described in AGENTS.md.
 Read [the iOS release runbook](../../../docs/engineering/devops/ios-release-runbook.md) and [the OTA baseline](../../../docs/engineering/devops/ios-ota-baseline.md) for the full contracts.
 

@@ -29,7 +29,7 @@ export const dynamic = "force-dynamic";
 function classify(state: string): { kind: string; emoji: string; text: string } | null {
   switch (state) {
     case "PENDING_DEVELOPER_RELEASE":
-      return { kind: "APPROVED", emoji: ":white_check_mark:", text: "*Fitsy was APPROVED* — waiting for you to manually release it." };
+      return { kind: "APPROVED", emoji: ":white_check_mark:", text: "*Fitsy was APPROVED* — the first mate releases each approved version." };
     case "PENDING_APPLE_RELEASE":
       return { kind: "APPROVED", emoji: ":white_check_mark:", text: "*Fitsy was APPROVED* — Apple will release it on your scheduled date." };
     case "READY_FOR_SALE":

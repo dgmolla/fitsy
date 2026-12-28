@@ -113,11 +113,11 @@ Account/declaration decisions and legal agreements remain explicit human/account
 
 Do not ask for submission approval until the concrete packet, native candidate, checks, artwork, review access and consequential answers are complete.
 Request explicit approval identifying exact source/build/hash, metadata/assets/answers and release mode before publishing metadata or clicking Submit for Review.
-Recommended mode is manual release after Apple acceptance, subject to the human's explicit choice and later release authority.
+Release mode is automatic release after Apple approval; the first mate releases each approved version.
 If source, binary or consequential answers change after approval, reconcile that approval with the human before submitting a materially different candidate.
 
 Only after the required approval, the authorized owner follows [Apple's current submission steps](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app/) using the supported ASC tools, selects the exact processed build and records the submission receipt/status.
 Adding a version for review is not the final Submit for Review action.
-Monitor and retain Apple acceptance/rejection separately from upload/processing, handle review feedback under the same ownership, then perform any separately authorized public release using the approved [release option](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/).
+Monitor and retain Apple acceptance/rejection separately from upload/processing, handle review feedback under the same ownership, then the first mate releases each approved version using the approved [release option](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option/).
 Verify the actual public listing/build and affected production behavior before reporting public release complete.
 Do not claim Apple acceptance from an upload, successful CI, private walkthrough or processed build.

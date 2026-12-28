@@ -125,7 +125,7 @@ Capture live localized price, billing period, introductory duration, eligibility
 
 | Submission answer | Proposed disposition and evidence still needed |
 | --- | --- |
-| Release mode | **Recommended:** manual release after Apple acceptance; human must explicitly approve the mode and any later public-release authorization, storefront availability, pricing or phased-release choice |
+| Release mode | Automatic release after Apple approval; the first mate releases each approved version. The human still approves storefront availability, pricing and any phased-release choice |
 | Encryption | Current config declares `ITSAppUsesNonExemptEncryption: false`; confirm final binary/SDKs use only exempt encryption before retaining the declaration, and let the authorized owner handle any required documentation |
 | Privacy / tracking / IDFA | Do not copy blanket “No” answers from the draft; audit [analytics](../../apps/mobile/lib/analytics.ts), account sync, RevenueCat, Supabase, location and notification practices, including third-party SDK manifests and required-reason APIs |
 | Privacy policy accuracy | Source policy calls analytics anonymized/aggregated, while `identifyUser` accepts account ID, email, goal/activity and macro properties; reconcile actual callers, consent and partner handling before signing privacy answers |
