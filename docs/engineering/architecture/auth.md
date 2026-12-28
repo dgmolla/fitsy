@@ -222,6 +222,7 @@ Every protected route calls `requireAuth(request)` at the top of its handler. Th
 3. Returns the decoded `JwtPayload` (`{ sub, email }`) on success, `503 { error: "Authentication provider unavailable" }` when Supabase's signing keys cannot be loaded, or a `NextResponse(401)` on any other failure.
 
 The mobile app signs out on a 401 from a data route, so a key-set timeout, network error, non-200 or unreadable key set answers 503 and never 401.
+A 401 for a token the session no longer holds, because the person signed in again or the token refreshed, fails only that request and keeps the session.
 A token naming a key the set lacks, or an algorithm no key serves, stays a 401.
 
 ```mermaid
