@@ -75,9 +75,15 @@ async function openSearch() {
   return screen;
 }
 
+// Native iOS sends onShow once the list's Modal has finished fading in; only then is the list drawn.
+async function openPrices(screen: Awaited<ReturnType<typeof openSearch>>, control: string) {
+  await act(async () => fireEvent.press(screen.getByTestId(control)));
+  await act(async () => fireEvent(screen.getByTestId('price-filter-modal'), 'show'));
+}
+
 async function choose(screen: Awaited<ReturnType<typeof openSearch>>, control: string, option: string) {
   const before = searches().length;
-  await act(async () => fireEvent.press(screen.getByTestId(control)));
+  await openPrices(screen, control);
   await act(async () => fireEvent.press(screen.getByTestId(option)));
   await waitFor(() => expect(searches().length).toBeGreaterThan(before));
 }
@@ -92,7 +98,7 @@ it('limits map, list, next page and Shuffle to the chosen price and shows each d
   // A dish with no listed price shows none.
   expect(within(screen.getByTestId('map-card-2')).queryByText(/\$/)).toBeNull();
 
-  await act(async () => fireEvent.press(screen.getByTestId('map-price')));
+  await openPrices(screen, 'map-price');
   const options = within(screen.getByTestId('price-filter-list')).getAllByRole('button');
   expect(options.map(option => option.props.accessibilityLabel)).toEqual(['Any price', 'Under $10', 'Under $15', 'Under $20', 'Under $25']);
   expect(options.map(option => option.props.accessibilityState.selected)).toEqual([true, false, false, false, false]);

@@ -9,20 +9,25 @@ import { s as map } from './DiscoveryMap.styles';
 export function PriceFilterButton({ testID }: { testID: string }) {
   const limit = usePriceLimit();
   const [open, setOpen] = useState(false);
+  // iOS drops every touch while the Modal fades in (about half a second), so a
+  // limit tapped then did nothing. The list waits for onShow, which iOS sends
+  // once the fade has finished; each opening waits for its own presentation.
+  const [presented, setPresented] = useState(false);
   const on = limit !== null;
   const label = on ? priceLimitLabel(limit) : 'Price';
   const pick = (next: PriceLimit) => { setOpen(false); setPriceLimit(next); };
   return <>
-    <Pressable style={[map.goals, on && s.buttonOn]} testID={testID} onPress={() => setOpen(true)}
+    <Pressable style={[map.goals, on && s.buttonOn]} testID={testID} onPress={() => { setPresented(false); setOpen(true); }}
       accessibilityRole="button" accessibilityLabel={on ? `Price limit: ${label}` : 'Price limit'} accessibilityState={{ selected: on }}>
       {/* "Under $N" carries its own sign; a second one truncates the map's location name. */}
       {!on && <Ionicons name="logo-usd" size={14} color={EDITORIAL.green} />}
       <Text style={[map.locationText, on && s.textOn]}>{label}</Text>
     </Pressable>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}
+      onShow={() => setPresented(true)} testID="price-filter-modal">
       <Pressable style={s.backdrop} onPress={() => setOpen(false)} testID="price-filter-close"
         accessibilityRole="button" accessibilityLabel="Close price limits" />
-      <View style={s.center} pointerEvents="box-none">
+      {presented && <View style={s.center} pointerEvents="box-none">
         <View style={s.card} testID="price-filter-list">
           <Text style={s.title} accessibilityRole="header">Price per dish</Text>
           {PRICE_LIMITS.map(option => {
@@ -34,7 +39,7 @@ export function PriceFilterButton({ testID }: { testID: string }) {
             </Pressable>;
           })}
         </View>
-      </View>
+      </View>}
     </Modal>
   </>;
 }
