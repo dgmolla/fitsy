@@ -33,9 +33,10 @@ The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not inc
 Run this every morning at 7 AM Pacific, from an up-to-date `main`:
 
 1. Run the refresh with the kept `axiom` secret, from one fixed checkout of `main` that the scheduled run owns and updates first, never a task worktree:
-   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom","REVENUECAT_CHARTS_KEY":"revenuecat-charts-read-key"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates and RevenueCat for new trials, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
+   From that checkout's root, run `infinitary-secrets-axi inject --env '{"AXIOM_TOKEN":"axiom","REVENUECAT_CHARTS_KEY":"revenuecat-charts-read-key","POSTHOG_FLAGS_KEY":"posthog-flags-read-key"}' --reason 'Daily read-only Fitsy metrics refresh: queries Axiom for request volume and error rates and RevenueCat for new trials, no cost' --id fitsy-metrics-refresh -- bash scripts/secrets/metrics-refresh.sh`.
    Inject refuses a reference that is not kept, so add `"META_ADS_TOKEN":"meta-ads-read"` to `--env` only once that token is kept in Secrets.
    The wrapper is the fixed file the Always allow covers, so keep the checkout path and the id the same for every run.
+   Without `posthog-flags-read-key` (a PostHog personal key with `feature_flag:read` only) the Feature flags section reads Not connected; the query key is refused by the flags endpoint (HTTP 403).
    Without the `axiom` secret the Backend panel reads Not connected, and without `revenuecat-charts-read-key` new trials and cost per trial show a dash.
    Always allowed is set only in Infinitary's own window on the Mac, never from the phone, which offers Only this time and Allow for this task.
    Set each secret the command names to Always allowed there, or each daily refresh asks again.
@@ -56,6 +57,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | Source | Status | How it connects |
 |--------|--------|-----------------|
 | PostHog | connected | `posthog-query.env`: `POSTHOG_QUERY_KEY`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST` |
+| Feature flags | needs the flags key | PostHog runtime flags (status, rollout) through `POSTHOG_FLAGS_KEY` and the project in `posthog-query.env`; Vercel `FLAG_*` variables through `vercel api` from the checkout's linked project (a plain `true` or `false` shows, anything else reads set); `EXPO_PUBLIC_FLAG_*` defaults from `apps/mobile/eas.json`. Read only, see [rollback](rollback.md) |
 | Axiom | needs a query token | `axiom.env`: `AXIOM_READ_TOKEN`, `AXIOM_ORG`; an `AXIOM_TOKEN` environment variable replaces both. The key file's token is refused for queries (HTTP 403) |
 | RevenueCat | connected with the charts key, partial without it | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` read the overview and gross revenue for 7, 28 and 90 complete days. New trials need a second key with Charts & metrics read only, the kept `revenuecat-charts-read-key` secret injected as `REVENUECAT_CHARTS_KEY`; the metrics key is refused by charts (HTTP 403). RevenueCat dates revenue and trials by UTC day |
 | Sentry | connected | `sentry.env`: `SENTRY_READ_TOKEN`, `SENTRY_ORG` |

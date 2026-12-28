@@ -289,6 +289,26 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     </section>`;
   }
 
+  function Flags({ data }) {
+    const flags = data.flags;
+    if (!flags) return html`<section><h2>Feature flags</h2><${Missing} source=${data.sources.flags}/></section>`;
+    const state = flag => (flag.active ? 'On' : 'Off');
+    return html`<section><h2>Feature flags</h2>
+      <div class="grid">
+        <${Panel} title="Runtime flags · PostHog">
+          ${flags.runtime.length ? html`<${Table} head=${['Flag', 'Status', 'Rollout']} rows=${flags.runtime.map(flag => [flag.key, state(flag), flag.active ? `${flag.rollout}%${flag.variants ? ` · ${flag.variants} variants` : ''}` : '-'])}/>` : html`<p class="muted">No runtime flags were read.</p>`}
+        <//>
+        <${Panel} title="API variables · Vercel FLAG_*">
+          ${flags.api.length ? html`<${Table} head=${['Variable', 'Value', 'Environments']} rows=${flags.api.map(flag => [flag.name, flag.value, flag.environments.join(', ')])}/>` : html`<p class="muted">None set, so every API flag is off.</p>`}
+        <//>
+        <${Panel} title="Mobile defaults · EXPO_PUBLIC_FLAG_*">
+          ${flags.mobile.length ? html`<${Table} head=${['Variable', 'Build profile', 'Default']} rows=${flags.mobile.map(flag => [flag.name, flag.profile, flag.value])}/>` : html`<p class="muted">None bundled, so every mobile default is off.</p>`}
+        <//>
+      </div>
+      <p class="note">${readNote(data.sources.flags)}</p>
+    </section>`;
+  }
+
   function Health({ data, range }) {
     const revenue = data.revenuecat, cost = data.cost, sentry = data.sentry, supabase = data.supabase;
     const history = data.history.slice(-range);
@@ -355,6 +375,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       <${Social} data=${data} range=${range}/>
       <${Product} data=${data} range=${range} all=${all}/>
       <${Backend} data=${data} range=${range}/>
+      <${Flags} data=${data}/>
       <${Health} data=${data} range=${range}/>
     <//>`;
   }

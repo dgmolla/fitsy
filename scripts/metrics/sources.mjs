@@ -1,6 +1,7 @@
 // Read-only readers for the metrics dashboard. Each returns a new object built field by field, so nothing a provider adds to a
 // response can reach the snapshot, which is published. An error message can quote a response body (a failed JSON parse does), so
 // whoever catches one must keep only its status or kind.
+import { execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -582,6 +583,75 @@ export async function readAppStoreInstalls({ keyId, issuerId, privateKey, vendor
   };
 }
 
+// --- Feature flags -----------------------------------------------------------
+
+/** The share of people a PostHog flag reaches: the widest condition group, where a group with no percentage reaches everyone. */
+const rolloutOf = flag => {
+  const groups = Array.isArray(flag.filters?.groups) ? flag.filters.groups : [];
+  if (!groups.length) return 100;
+  return Math.max(...groups.map(group => num(group.rollout_percentage) ?? 100));
+};
+
+/** Runtime flags from PostHog, read only. Needs a key with feature_flag:read, which the query key does not have. */
+export async function readPosthogFlags({ key, projectId, host, fetchImpl }) {
+  const flags = [];
+  let url = `${host}/api/projects/${encodeURIComponent(projectId)}/feature_flags/?limit=100`;
+  // The next link is followed only on the same host, so a response cannot point the key elsewhere.
+  for (let page = 0; url && page < 10; page += 1) {
+    const body = await json(fetchImpl, url, { headers: { authorization: `Bearer ${key}` } });
+    if (!Array.isArray(body.results)) throw new Error('PostHog returned no flags');
+    for (const flag of body.results) {
+      if (flag.deleted) continue;
+      flags.push({
+        key: text(flag.key, 80), name: text(flag.name), active: flag.active === true, rollout: rolloutOf(flag),
+        variants: Array.isArray(flag.filters?.multivariate?.variants) ? flag.filters.multivariate.variants.length : 0,
+      });
+    }
+    url = typeof body.next === 'string' && body.next.startsWith(`${host}/`) ? body.next : null;
+  }
+  return flags.sort((a, b) => String(a.key).localeCompare(String(b.key)));
+}
+
+/** FLAG_* variables on the API's Vercel project. Only the literal true or false of a plain variable is kept: any other value is "set". */
+export function readVercelFlags({ cwd, run }) {
+  const file = resolve(cwd, '.vercel/project.json');
+  if (!existsSync(file)) throw Object.assign(new Error('not linked'), { status: 404 });
+  const { projectId } = JSON.parse(readFileSync(file, 'utf8'));
+  if (!/^prj_\w+$/.test(projectId ?? '')) throw new Error('no project id');
+  const body = JSON.parse(run('vercel', 'api', `/v10/projects/${projectId}/env`));
+  return (body.envs ?? []).filter(env => /^FLAG_[A-Z0-9_]+$/.test(env.key)).map(env => ({
+    name: env.key, environments: Array.isArray(env.target) ? env.target.map(target => text(target, 20)) : [],
+    value: env.type === 'plain' && (env.value === 'true' || env.value === 'false') ? env.value : 'set',
+  })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** EXPO_PUBLIC_FLAG_* defaults the mobile build bundles, from the EAS profiles. */
+export function readMobileFlagDefaults({ file }) {
+  const profiles = JSON.parse(readFileSync(file, 'utf8')).build ?? {};
+  const found = [];
+  for (const [profile, config] of Object.entries(profiles)) {
+    for (const [name, value] of Object.entries(config.env ?? {})) {
+      if (/^EXPO_PUBLIC_FLAG_[A-Z0-9_]+$/.test(name)) found.push({ name, profile: text(profile, 40), value: value === 'true' ? 'true' : 'false' });
+    }
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.profile.localeCompare(b.profile));
+}
+
+export async function readFlags({ posthog, vercel, mobile }) {
+  const [runtime, api] = await Promise.all([
+    posthog ? readPosthogFlags(posthog) : null,
+    vercel ? Promise.resolve().then(() => readVercelFlags(vercel)).catch(() => null) : null,
+  ]);
+  const notes = [];
+  if (!runtime) notes.push('PostHog flags not read');
+  if (!api) notes.push('Vercel FLAG_* variables not read');
+  return {
+    status: runtime && api ? 'connected' : 'partial',
+    note: notes.length ? notes.join('; ') : 'PostHog runtime flags, Vercel FLAG_* variables and bundled EXPO_PUBLIC_FLAG_* defaults; read only',
+    data: { runtime: runtime ?? [], api: api ?? [], mobile: mobile ? readMobileFlagDefaults(mobile) : [] },
+  };
+}
+
 // --- Which sources exist -----------------------------------------------------
 
 export const SOURCES = {
@@ -592,6 +662,7 @@ export const SOURCES = {
   x: { label: 'X @fitsy_lyfe', needs: 'an X developer app (pay per read)' },
   installs: { label: 'App Store installs', needs: 'ASC_VENDOR_NUMBER, ASC_KEY_ID and ASC_ISSUER_ID in appstoreconnect.env, and that Sales key as ~/.appstoreconnect/AuthKey_<ASC_KEY_ID>.p8' },
   posthog: { label: 'PostHog', needs: 'POSTHOG_QUERY_KEY and POSTHOG_PROJECT_ID in posthog-query.env' },
+  flags: { label: 'Feature flags', needs: 'POSTHOG_FLAGS_KEY (a PostHog personal key with feature_flag:read only) and POSTHOG_PROJECT_ID' },
   axiom: { label: 'Axiom', needs: 'an Axiom token with Query permission on fitsy-pipeline' },
   revenuecat: { label: 'RevenueCat', needs: 'REVENUECAT_METRICS_READ_KEY and REVENUECAT_PROJECT_ID in revenuecat.env' },
   sentry: { label: 'Sentry', needs: 'SENTRY_READ_TOKEN and SENTRY_ORG in sentry.env' },
@@ -614,6 +685,14 @@ export function configure({ home, env = process.env, fetchImpl = fetch, now = ne
   const posthogHost = value('posthog-query.env', 'POSTHOG_HOST') ?? POSTHOG_HOSTS[0];
   if (posthogKey && posthogProject && POSTHOG_HOSTS.includes(posthogHost)) {
     readers.posthog = () => readPosthog({ key: posthogKey, projectId: posthogProject, host: posthogHost, fetchImpl, now });
+  }
+  if (env.POSTHOG_FLAGS_KEY) secrets.push(env.POSTHOG_FLAGS_KEY);
+  if (env.POSTHOG_FLAGS_KEY && posthogProject && POSTHOG_HOSTS.includes(posthogHost)) {
+    readers.flags = () => readFlags({
+      posthog: { key: env.POSTHOG_FLAGS_KEY, projectId: posthogProject, host: posthogHost, fetchImpl },
+      vercel: { cwd: process.cwd(), run: (...args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 }) },
+      mobile: { file: resolve(process.cwd(), 'apps/mobile/eas.json') },
+    });
   }
   // AXIOM_TOKEN supplies a query token without writing it to a key file.
   if (env.AXIOM_TOKEN) secrets.push(env.AXIOM_TOKEN);

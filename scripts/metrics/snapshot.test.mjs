@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { refresh } from './refresh.mjs';
-import { parseCsv, readAppStoreInstalls, readAxiom, readMeta, readPosthog, readRevenuecat } from './sources.mjs';
+import { parseCsv, readAppStoreInstalls, readAxiom, readMeta, readMobileFlagDefaults, readPosthog, readPosthogFlags, readRevenuecat, readVercelFlags } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const CHARTS_KEY = 'sk_fixture_charts_key_0987654321';
@@ -482,4 +482,71 @@ test('the refresh reads installs with the Sales key that appstoreconnect.env nam
     assert.equal(snapshot.sources.installs.status, 'connected');
     assert.equal(snapshot.installs.days.reduce((total, day) => total + day.downloads, 0), 1);
   }, { sales: day => day === '2026-12-18' ? salesReport(day, [{ ...APP_ROW, 'Product Type Identifier': '1', Units: '1' }]) : salesMissing(NO_SALES) });
+});
+
+// Intent: the dashboard lists PostHog runtime flags with status and rollout, Vercel FLAG_* variables and bundled mobile defaults.
+const FLAG_KEY = 'fixture-flags-read-key';
+const posthogFlag = (key, extra) => ({ id: 1, key, name: '', active: true, deleted: false, filters: { groups: [{ properties: [], rollout_percentage: 100 }] }, ...extra });
+
+test('posthog flags keep key, status and the widest rollout, skip deleted flags and follow only same-host next links', async () => {
+  const seen = [];
+  const pages = {
+    1: { results: [posthogFlag('shuffle', { filters: { groups: [{ rollout_percentage: 20 }, { rollout_percentage: 50 }] } }), posthogFlag('old', { deleted: true })], next: 'https://us.posthog.com/api/projects/361712/feature_flags/?limit=100&offset=100' },
+    2: { results: [posthogFlag('floating-nav'), posthogFlag('map-search', { active: false, filters: { groups: [{ rollout_percentage: null }], multivariate: { variants: [{}, {}] } } })], next: 'https://evil.example/steal' },
+  };
+  const fetchImpl = async (url, init) => {
+    seen.push([url, init.headers.authorization]);
+    return Response.json(pages[url.includes('offset=100') ? 2 : 1]);
+  };
+  const flags = await readPosthogFlags({ key: FLAG_KEY, projectId: '361712', host: 'https://us.posthog.com', fetchImpl });
+  assert.deepEqual(flags.map(flag => [flag.key, flag.active, flag.rollout, flag.variants]), [['floating-nav', true, 100, 0], ['map-search', false, 100, 2], ['shuffle', true, 50, 0]]);
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every(([url]) => url.startsWith('https://us.posthog.com/')));
+});
+
+test('vercel flag variables keep only a literal true or false of a plain variable', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vflags-'));
+  try {
+    mkdirSync(join(dir, '.vercel'));
+    writeFileSync(join(dir, '.vercel/project.json'), JSON.stringify({ projectId: 'prj_abc123' }));
+    const envs = [
+      { key: 'FLAG_NEW_SEARCH', type: 'plain', value: 'true', target: ['production', 'preview'] },
+      { key: 'FLAG_MOBILE_X', type: 'encrypted', value: 'true', target: ['production'] },
+      { key: 'FLAG_ODD', type: 'plain', value: 'yes', target: ['production'] },
+      { key: 'DATABASE_URL', type: 'encrypted', value: 'not-a-real-url', target: ['production'] },
+    ];
+    const calls = [];
+    const flags = readVercelFlags({ cwd: dir, run: (...args) => { calls.push(args); return JSON.stringify({ envs }); } });
+    assert.deepEqual(flags, [
+      { name: 'FLAG_MOBILE_X', environments: ['production'], value: 'set' },
+      { name: 'FLAG_NEW_SEARCH', environments: ['production', 'preview'], value: 'true' },
+      { name: 'FLAG_ODD', environments: ['production'], value: 'set' },
+    ]);
+    assert.deepEqual(calls[0], ['vercel', 'api', '/v10/projects/prj_abc123/env']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('mobile defaults come from EAS profile env and ignore other variables', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eas-'));
+  try {
+    const file = join(dir, 'eas.json');
+    writeFileSync(file, JSON.stringify({ build: { production: { env: { EXPO_PUBLIC_FLAG_NEW_SEARCH: 'true', EXPO_PUBLIC_API_URL: 'https://x' } }, preview: { env: { EXPO_PUBLIC_FLAG_NEW_SEARCH: '1' } } } }));
+    assert.deepEqual(readMobileFlagDefaults({ file }), [
+      { name: 'EXPO_PUBLIC_FLAG_NEW_SEARCH', profile: 'preview', value: 'false' },
+      { name: 'EXPO_PUBLIC_FLAG_NEW_SEARCH', profile: 'production', value: 'true' },
+    ]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the refresh reads flags with the injected key, and a refused key shows no flags and no key', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'metrics-'));
+  try {
+    mkdirSync(join(home, '.config/fitsy'), { recursive: true });
+    writeFileSync(join(home, '.config/fitsy/posthog-query.env'), 'POSTHOG_QUERY_KEY=query_fixture_key\nPOSTHOG_PROJECT_ID=361712\n');
+    const refused = async url => url.includes('/feature_flags/') ? new Response('{"detail":"fixture-flags-read-key"}', { status: 403 }) : new Response('{}', { status: 500 });
+    const { snapshot } = await refresh({ home, env: { POSTHOG_FLAGS_KEY: FLAG_KEY }, now: NOW, fetchImpl: refused });
+    assert.equal(snapshot.sources.flags.status, 'not_connected');
+    assert.equal('flags' in snapshot, false);
+    assert.equal(JSON.stringify(snapshot).includes(FLAG_KEY), false);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });
