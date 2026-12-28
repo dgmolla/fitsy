@@ -37,7 +37,15 @@ header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; 
 button { font: inherit; color: inherit; background: transparent; border: 0; padding: 6px 12px; cursor: pointer; }
 button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 label.switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; border-block: 1px solid var(--line); padding-block: 14px; }
+.heads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 28px; border-block: 1px solid var(--line); padding-block: 16px; }
+.head h3 { color: var(--fg-2); font-weight: 500; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+details > summary:has(h2) { margin-top: 0; list-style: none; cursor: pointer; color: var(--fg); }
+details > summary:has(h2)::-webkit-details-marker { display: none; }
+details > summary h2 { display: inline; margin: 0; }
+details > summary:has(h2)::before { content: '▸'; color: var(--fg-3); margin-right: 8px; }
+details[open] > summary:has(h2)::before { content: '▾'; }
+details[open] > summary:has(h2) { margin-bottom: 12px; }
 .tile strong { display: block; font-size: 24px; font-weight: 650; line-height: 1.2; }
 section { border-bottom: 1px solid var(--line); padding-block: 20px; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; }
@@ -65,9 +73,9 @@ td.title, .wrap td:first-child { white-space: normal; text-align: left; }
 .barrow div:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .barrow span:first-child { overflow-wrap: anywhere; }
 details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
-@media (max-width: 760px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .heads { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heads { grid-template-columns: minmax(0, 1fr); }
   .off { flex-wrap: wrap; } .off > span:last-child { padding-left: 15px; }
   th, td { padding-inline: 4px; }
 }
@@ -123,6 +131,12 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         ${hover !== null && html`<line x1=${x(shown)} x2=${x(shown)} y1=${top} y2=${height - bottom} stroke="var(--fg-3)"/>`}
       </svg>
     </div>`;
+  }
+
+  /** A category's detail, closed until opened; each fold remembers its own state on this device. */
+  function Fold({ id, title, children }) {
+    const key = `fold:${id}`;
+    return html`<section><details open=${stored(key, false)} onToggle=${event => remember(key, event.currentTarget.open)}><summary><h2>${title}</h2></summary>${children}</details></section>`;
   }
 
   const Panel = ({ title, note, children }) => html`<div><h3>${title}</h3>${children}${note && html`<p class="note">${note}</p>`}</div>`;
@@ -181,11 +195,11 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       return [...first(item), money(spend), count(impressions), count(linkClicks), percent(linkClicks, impressions), perClick(spend, linkClicks)];
     });
     const blended = html`<${Attribution} data=${data} range=${range}/>`;
-    if (!meta) return html`<section><h2>Meta ads</h2><${Missing} source=${data.sources.meta}/>${blended}</section>`;
+    if (!meta) return html`<${Fold} id="meta-ads" title="Meta ads"><${Missing} source=${data.sources.meta}/>${blended}<//>`;
     const days = meta.days.slice(-range);
     const spend = sum(days, 'spend'), impressions = sum(days, 'impressions'), clicks = sum(days, 'linkClicks');
     const tail = ['Spend', 'Impressions', 'Link clicks', 'CTR', 'Cost per link click'];
-    return html`<section><h2>Meta ads</h2>
+    return html`<${Fold} id="meta-ads" title="Meta ads">
       <${Facts} items=${[['Spend', money(spend)], ['Impressions', count(impressions)], ['Link clicks', count(clicks)], ['CTR', percent(clicks, impressions)], ['Cost per link click', perClick(spend, clicks)]]}/>
       <div style=${{ marginTop: 16, maxWidth: 500 }}>
         <${Panel} title="Spend per day"><${Chart} days=${days} kind="bar" format=${money} series=${[{ name: 'Spend', value: day => day.spend }]} label="Meta ad spend by day"/><//>
@@ -205,7 +219,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       </div>
       <p class="note">${readNote(data.sources.meta)} · complete days in ${meta.timeZone ?? 'the account time zone'}</p>
       ${blended}
-    </section>`;
+    <//>`;
   }
 
   function Social({ data, range }) {
@@ -213,7 +227,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     const since = Date.parse(data.refreshedAt) - range * 86400000;
     const recent = videos.filter(video => Date.parse(video.published) >= since);
     const history = data.history.slice(-range).filter(row => row.youtubeViews !== null);
-    return html`<section><h2>Social</h2>
+    return html`<${Fold} id="social" title="Social">
       ${data.youtube ? html`<div class="grid" style=${{ marginBottom: 12 }}>
         <${Panel} title="YouTube @fitsylyfe" note=${`Partly connected. ${readNote(data.sources.youtube)}`}>
           <${Facts} items=${[[`Uploads, last ${range} days`, count(recent.length)], ['Their views', count(sum(recent, 'views'))], [`Views, latest ${videos.length} uploads`, count(sum(videos, 'views'))]]}/>
@@ -226,11 +240,11 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         <//>
       </div>` : html`<${Missing} source=${data.sources.youtube}/>`}
       ${['instagram', 'tiktok', 'x'].map(id => html`<${Missing} key=${id} source=${data.sources[id]}/>`)}
-    </section>`;
+    <//>`;
   }
 
   function Product({ data, range, all }) {
-    if (!data.posthog) return html`<section><h2>Product</h2><${Missing} source=${data.sources.posthog}/></section>`;
+    if (!data.posthog) return html`<${Fold} id="product" title="Product"><${Missing} source=${data.sources.posthog}/><//>`;
     const scope = all ? 'all' : 'real';
     const key = name => all ? `${name}All` : name;
     const days = data.posthog.days.slice(-range);
@@ -239,7 +253,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     const cohorts = data.posthog.retention[scope].slice(-Math.ceil(range / 7) - 1);
     const habit = data.posthog.returning[scope].slice(-Math.ceil(range / 7));
     const columns = Math.max(0, ...cohorts.map(cohort => cohort.weeks.length));
-    return html`<section><h2>Product · PostHog</h2>
+    return html`<${Fold} id="product" title="Product · PostHog">
       <div class="grid">
         <${Panel} title="Daily and weekly active people">
           <${Chart} days=${days} series=${[{ name: 'DAU', value: day => day[key('dau')] }, { name: 'WAU', value: day => day[key('wau')] }]} label="Active people by day"/>
@@ -266,15 +280,15 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       <details><summary>Daily numbers</summary><${Table} head=${['Day', 'DAU', 'WAU', 'Signups', 'Searches']}
         rows=${[...days].reverse().map(day => [shortDay(day.date), count(day[key('dau')]), count(day[key('wau')]), count(day[key('signups')]), count(day[key('searches')])])}/></details>
       <p class="note">${all ? 'Every event, including test accounts and development builds.' : 'Real people only: TestFlight and App Store builds, test accounts left out.'} ${readNote(data.sources.posthog)}</p>
-    </section>`;
+    <//>`;
   }
 
   function Backend({ data, range }) {
-    if (!data.axiom) return html`<section><h2>Backend</h2><${Missing} source=${data.sources.axiom}/></section>`;
+    if (!data.axiom) return html`<${Fold} id="backend" title="Backend"><${Missing} source=${data.sources.axiom}/><//>`;
     const days = data.axiom.days.slice(-range);
     const total = data.axiom.ranges[range];
     const hasLogs = days.some(day => day.logErrors !== null);
-    return html`<section><h2>Backend · Axiom</h2>
+    return html`<${Fold} id="backend" title="Backend · Axiom">
       <${Facts} items=${[['Requests', count(total.requests)], ['Server errors (5xx)', count(total.errors5xx)], ['Rejected (4xx)', count(total.errors4xx)], ['p95 latency', ms(total.p95)]]}/>
       <div class="grid" style=${{ marginTop: 16 }}>
         <${Panel} title="Requests per day"><${Chart} days=${days} kind="bar" series=${[{ name: 'Requests', value: day => day.requests }]} label="API requests by day"/><//>
@@ -286,14 +300,14 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         ${hasLogs && html`<${Panel} title="Vercel error log lines per day"><${Chart} days=${days} kind="bar" series=${[{ name: 'Error lines', value: day => day.logErrors }]} label="Error log lines by day"/><//>`}
       </div>
       <p class="note">${readNote(data.sources.axiom)}</p>
-    </section>`;
+    <//>`;
   }
 
   function Flags({ data }) {
     const flags = data.flags;
-    if (!flags) return html`<section><h2>Feature flags</h2><${Missing} source=${data.sources.flags}/></section>`;
+    if (!flags) return html`<${Fold} id="feature-flags" title="Feature flags"><${Missing} source=${data.sources.flags}/><//>`;
     const state = flag => (flag.active ? 'On' : 'Off');
-    return html`<section><h2>Feature flags</h2>
+    return html`<${Fold} id="feature-flags" title="Feature flags">
       <div class="grid">
         <${Panel} title="Runtime flags · PostHog">
           ${flags.runtime.length ? html`<${Table} head=${['Flag', 'Status', 'Rollout']} rows=${flags.runtime.map(flag => [flag.key, state(flag), flag.active ? `${flag.rollout}%${flag.variants ? ` · ${flag.variants} variants` : ''}` : '-'])}/>` : html`<p class="muted">No runtime flags were read.</p>`}
@@ -306,20 +320,28 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         <//>
       </div>
       <p class="note">${readNote(data.sources.flags)}</p>
-    </section>`;
+    <//>`;
   }
 
-  function Health({ data, range }) {
-    const revenue = data.revenuecat, cost = data.cost, sentry = data.sentry, supabase = data.supabase;
+  function Revenue({ data, range }) {
+    const revenue = data.revenuecat;
     const history = data.history.slice(-range);
-    const errors = sentry?.days.slice(-range) ?? [];
-    return html`<section><h2>Other health</h2>
+    return html`<${Fold} id="revenue" title="Revenue · RevenueCat">
       <div class="grid">
         ${revenue ? html`<${Panel} title="Subscriptions and revenue · RevenueCat" note=${readNote(data.sources.revenuecat)}>
           <${Facts} items=${[['Active subscriptions', count(revenue.activeSubscriptions)], ['Active trials', count(revenue.activeTrials)], ['MRR', usd(revenue.mrr)], ['Revenue, 28 days', usd(revenue.revenue28d)], ['New customers, 28 days', count(revenue.newCustomers28d)]]}/>
           ${history.length > 1 ? html`<${Chart} days=${history} series=${[{ name: 'Trials', value: row => row.activeTrials }, { name: 'Subscriptions', value: row => row.activeSubscriptions }]} label="Trials and subscriptions by day"/>`
             : html`<p class="note">The trend starts after the second daily refresh.</p>`}
         <//>` : html`<${Missing} source=${data.sources.revenuecat}/>`}
+      </div>
+    <//>`;
+  }
+
+  function Health({ data, range }) {
+    const cost = data.cost, sentry = data.sentry, supabase = data.supabase;
+    const errors = sentry?.days.slice(-range) ?? [];
+    return html`<${Fold} id="health-and-costs" title="Health and costs">
+      <div class="grid">
         ${sentry ? html`<${Panel} title="App and API errors · Sentry" note=${readNote(data.sources.sentry)}>
           <${Facts} items=${[[`Errors, last ${range} days`, count(sum(errors, 'errors'))]]}/>
           <${Chart} days=${errors} kind="bar" series=${[{ name: 'Errors', value: day => day.errors }]} label="Sentry errors by day"/>
@@ -332,24 +354,56 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
           <div class="wrap"><${Table} head=${['Service', 'Projected']} rows=${cost.services.map(service => [html`${service.name}<span class="basis">${service.basis}</span>`, usd(service.projectedUsd)])}/></div>
         <//>` : html`<${Missing} source=${data.sources.cost}/>`}
       </div>
-    </section>`;
+    <//>`;
   }
 
-  function Tiles({ data, range, all }) {
+  /** Headline numbers for each category; the folds below carry the detail. A missing source reads Not connected, never zero. */
+  function Headlines({ data, range, all }) {
     const scope = name => all ? `${name}All` : name;
     const product = data.posthog?.days.slice(-range);
     const api = data.axiom?.ranges[range];
     const who = all ? '' : 'Real ';
-    const tiles = [
-      [`${who}DAU, average`, product && oneDecimal(sum(product, scope('dau')) / product.length), 'posthog'],
-      [all ? 'Signups' : 'Real signups', product && count(sum(product, scope('signups'))), 'posthog'],
-      [all ? 'Searches' : 'Real searches', product && count(sum(product, scope('searches'))), 'posthog'],
-      ['API 5xx rate', api && percent(api.errors5xx, api.requests), 'axiom'],
-      ['p95 latency', api && ms(api.p95), 'axiom'],
-      ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
+    const meta = data.meta?.days.slice(-range);
+    const metaSpend = meta && sum(meta, 'spend'), metaClicks = meta && sum(meta, 'linkClicks');
+    const metaMoney = value => value === null || value === undefined ? '—' : value.toLocaleString('en-US', { style: 'currency', currency: data.meta.currency ?? 'USD' });
+    const since = Date.parse(data.refreshedAt) - range * 86400000;
+    const videos = data.youtube?.videos.filter(video => Date.parse(video.published) >= since);
+    const errors = data.sentry?.days.slice(-range);
+    const flags = data.flags;
+    const groups = [
+      ['Product', [
+        [`${who}DAU, average`, product && oneDecimal(sum(product, scope('dau')) / product.length), 'posthog'],
+        [all ? 'Signups' : 'Real signups', product && count(sum(product, scope('signups'))), 'posthog'],
+        [all ? 'Searches' : 'Real searches', product && count(sum(product, scope('searches'))), 'posthog'],
+      ]],
+      ['Revenue', [
+        ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
+        ['Active subscriptions', data.revenuecat && count(data.revenuecat.activeSubscriptions), 'revenuecat'],
+        [`New trials, ${range} days`, data.revenuecat?.trials?.[range] != null ? count(data.revenuecat.trials[range]) : null, 'revenuecat'],
+      ]],
+      ['Meta ads', [
+        [`Spend, ${range} days`, meta && metaMoney(metaSpend), 'meta'],
+        ['Link clicks', meta && count(metaClicks), 'meta'],
+        ['Cost per link click', meta && (metaClicks ? metaMoney(metaSpend / metaClicks) : '—'), 'meta'],
+      ]],
+      ['Social', [
+        [`YouTube uploads, ${range} days`, videos && count(videos.length), 'youtube'],
+        ['Their views', videos && count(sum(videos, 'views')), 'youtube'],
+      ]],
+      ['Backend, health and costs', [
+        ['API 5xx rate', api && percent(api.errors5xx, api.requests), 'axiom'],
+        ['p95 latency', api && ms(api.p95), 'axiom'],
+        [`App and API errors, ${range} days`, errors && count(sum(errors, 'errors')), 'sentry'],
+        ['Projected cost, month', data.cost && usd(data.cost.projectedUsd), 'cost'],
+      ]],
+      ['Feature flags', [
+        ['Runtime flags on', flags && `${flags.runtime.filter(flag => flag.active).length} of ${flags.runtime.length}`, 'flags'],
+        ['API FLAG_* set', flags && count(flags.api.length), 'flags'],
+        ['Mobile defaults', flags && count(flags.mobile.length), 'flags'],
+      ]],
     ];
-    return html`<div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
-      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source].status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div>`;
+    return html`<div class="heads">${groups.map(([title, tiles]) => html`<div class="head" key=${title}><h3>${title}</h3><div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
+      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source].status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div></div>`)}</div>`;
   }
 
   function Dashboard({ data }) {
@@ -370,13 +424,14 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
           <label class="switch"><input type="checkbox" checked=${all} onChange=${event => { setAll(event.target.checked); remember('includeTest', event.target.checked); }}/> Include test users</label>
         </div>
       </header>
-      <${Tiles} data=${data} range=${range} all=${all}/>
+      <${Headlines} data=${data} range=${range} all=${all}/>
+      <${Product} data=${data} range=${range} all=${all}/>
+      <${Revenue} data=${data} range=${range}/>
       <${MetaAds} data=${data} range=${range}/>
       <${Social} data=${data} range=${range}/>
-      <${Product} data=${data} range=${range} all=${all}/>
       <${Backend} data=${data} range=${range}/>
-      <${Flags} data=${data}/>
       <${Health} data=${data} range=${range}/>
+      <${Flags} data=${data}/>
     <//>`;
   }
 

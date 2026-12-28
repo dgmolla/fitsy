@@ -24,6 +24,9 @@ The script also writes no snapshot or page if one of the dashboard's own provide
   It loads React from cdnjs, so it needs a network connection.
 - If the page finds no snapshot, choose `snapshot.json` with its file button.
 
+The top of the page shows headline numbers for six categories: product, revenue, Meta ads, social, backend with health and costs, and feature flags.
+Below them each category has a fold with its full metrics; a fold stays closed until opened, and the browser remembers which ones you opened.
+
 The header shows when the snapshot was made and warns once it is more than 26 hours old.
 The 7, 28 and 90 day ranges cover complete Los Angeles days, so today is not included.
 "Include test users" changes the PostHog numbers only.
