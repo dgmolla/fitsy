@@ -51,6 +51,7 @@ Run this every morning at 7 AM Pacific, from an up-to-date `main`:
    Before the run, refresh the Meta export while there is no `meta-ads-read` token: ask Grok Bot (`ask_grok_bot`) to export Ads Manager in the signed-in Fitsy Chrome profile (Profile 2) to `~/.config/fitsy/meta-ads-export.csv`, then check the file's modified time.
    The export is the ad-level table broken down by day for the last 90 days, with columns Day, Campaign name, Ad name, Delivery, Amount spent, Impressions and Link clicks, plus Campaign delivery when shown.
    It needs no Facebook sign-in, password or passkey, and the reader marks the data older than 36 hours.
+   After a subscription renews, ask Grok Bot to read the new charge from its billing page and update `~/.config/fitsy/cost-billed.json`, described under [Saved charges](#saved-charges).
 2. Publish the new snapshot to the same link.
    Copy `snapshot.json` to the session's scratch folder, read the artifact at the saved link, then publish `scripts/metrics/dashboard.html` to that `url` with `files: {"snapshot.json": <the copy>}`.
    For the first publish, omit `url` and save the returned link to `artifact-url`.
@@ -72,7 +73,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | RevenueCat | connected with the charts key, partial without it | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` read the overview and gross revenue for 7, 28 and 90 complete days. New trials need a second key with Charts & metrics read only, the kept `revenuecat-charts-read-key` secret injected as `REVENUECAT_CHARTS_KEY`; the metrics key is refused by charts (HTTP 403). RevenueCat dates revenue and trials by UTC day |
 | Sentry | connected | `sentry.env`: `SENTRY_READ_TOKEN`, `SENTRY_ORG` |
 | Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
-| Cost summary | connected | `cost-snapshot.json` from the cost collector. Each service's figure is labelled measured (a provider usage read), estimated (a list price, a pricing rule, free-tier status or a hand-entered figure from `cost-manual.json`) or unknown |
+| Cost summary | connected | `cost-snapshot.json` from the cost collector. Each service's figure is labelled measured (a provider usage read), billed (a saved charge, with its charge date), estimated (a list price, a pricing rule, free-tier status or a hand-entered figure from `cost-manual.json`) or unknown |
 | YouTube @fitsylyfe | partial | The public channel feed, latest 15 uploads with views. Likes, comments and subscribers need a YouTube Data API key |
 | Meta ads | partial from a browser export, connected with the API token | Either route fills the same section: spend, impressions, link clicks, CTR, cost per link click and status for 7, 28 and 90 complete Los Angeles days. Clicks are link clicks, and ad spend stays out of the cost summary. **API route:** the kept `meta-ads-read` secret, injected as `META_ADS_TOKEN`, a never-expiring `ads_read` system-user token; Meta's HTTP 400 with code 190 reads as a refused key. **Browser route:** `~/.config/fitsy/meta-ads-export.csv`, an Ads Manager export described below; it shows partial because budgets are not in it. The token wins when both exist |
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
@@ -90,15 +91,32 @@ MRR is a run rate, so nothing is subtracted from it.
   Proceeds in another currency are listed but not converted, so they leave the figure incomplete.
 - Costs are the cost summary's services plus Meta ad spend, which is not in the cost summary, so it counts once.
 - Measured usage counts as the provider reports it for the month so far.
-- Plan prices, list-price estimates and hand-entered figures are monthly amounts and count for the share of the month's days the period covers.
-- An annual fee, such as the Apple Developer Program, is in the inventory as a twelfth a month.
-- A service with no read path, a failed read, or usage measured before this month is listed as missing and never counted as zero.
+- Billed charges, plan prices, list-price estimates and hand-entered figures are monthly amounts and count for the share of the month's days the period covers.
+- An annual fee or charge counts as a twelfth a month.
+- A service with no read path, a failed read, usage measured before this month, or a charge older than its billing cycle is listed as missing and never counted as zero.
 
-The status is measured when every part was read, estimated when a cost is an estimate, and incomplete while anything is missing.
+The status is measured when every part was read from a provider or a saved charge, estimated when a cost is an estimate, and incomplete while anything is missing.
 There is no figure on the 1st, before the month has a complete day, or when the proceeds or the cost summary were not read at all.
 
-`data.json` has `version`, `refreshedAt`, `currency` (always `USD`), `period`, then `netProfit` (`usd`, `status`, `gaps`), `revenue` (`usd`, `status`, `source`, `gaps`) and `costs` (`usd`, `measuredUsd`, `estimatedUsd`, `status`, `lines`, `missing`, `treatment`).
+`data.json` has `version`, `refreshedAt`, `currency` (always `USD`), `period`, then `netProfit` (`usd`, `status`, `gaps`), `revenue` (`usd`, `status`, `source`, `gaps`) and `costs` (`usd`, `measuredUsd`, `billedUsd`, `estimatedUsd`, `status`, `lines`, `missing`, `treatment`).
 `period` has `from`, `through`, `days`, `monthDays`, `timeZone` and a `label` that names those days for people.
+
+### Saved charges
+
+Subscriptions with no billing API, such as the Claude and Grok plans, take their cost from the charge itself.
+Grok Bot reads each charge from the billing page and keeps it in `~/.config/fitsy/cost-billed.json`, which never goes into the repository.
+The file maps an inventory name to its latest charge:
+
+```json
+{ "Vercel": { "usd": 20, "chargedOn": "2026-12-01", "cycle": "month", "fitsyShare": 1 } }
+```
+
+- `usd` is the amount charged, tax included, and `chargedOn` is its date.
+- `cycle` is `month` or `year`, and a yearly charge counts as a twelfth a month.
+- `fitsyShare`, from 0 to 1, is the part of the account that serves Fitsy, for an account that also pays for other work; it defaults to 1.
+
+A saved charge replaces a list price, pricing rule or hand-entered figure, but never a provider's measured usage read.
+A monthly charge stays current for 35 days after its date, and a yearly one for 370, so a renewal that was not read yet shows as missing.
 
 ## Blended CPI, cost per trial and ROAS
 

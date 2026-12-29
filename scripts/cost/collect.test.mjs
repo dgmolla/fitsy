@@ -24,11 +24,13 @@ test('collect writes a snapshot and a page, alerts on a near-full quota, and com
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'cost-manual.json'), JSON.stringify({ Supabase: { used: 450, limit: 500, unit: 'MB', spendUsd: 0, projectedSpendUsd: 0 } }));
+    writeFileSync(join(config, 'cost-billed.json'), JSON.stringify({ Slack: { usd: 8.75, chargedOn: '2026-11-20' } }));
     const first = await collect({ home, now: new Date('2026-11-23T00:00:00Z') });
     assert.deepEqual(first.alerts, ['Supabase is at 90% of its MB limit']);
     const snapshot = JSON.parse(readFileSync(join(config, 'cost-snapshot.json'), 'utf8'));
     assert.equal(snapshot.services.find(row => row.name === 'Supabase').basis, 'estimated (hand-entered)');
     assert.equal(snapshot.services.find(row => row.name === 'Vercel').status, 'manual/unknown');
+    assert.equal(snapshot.services.find(row => row.name === 'Slack').basis, 'billed (2026-11-20)', 'charges come from cost-billed.json');
     const page = readFileSync(join(config, 'cost-page/index.html'), 'utf8');
     assert.ok(page.includes('Supabase is at 90%'));
     assert.ok(!/sk_|Bearer/.test(readFileSync(join(config, 'cost-snapshot.json'), 'utf8')));

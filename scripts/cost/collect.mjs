@@ -19,6 +19,13 @@ export function manualReaders(file) {
   return Object.fromEntries(Object.entries(figures).map(([name, reading]) => [name, async () => ({ ...reading, estimate: 'hand-entered' })]));
 }
 
+// Charges read from billing pages: { "Vercel": { "usd": 20, "chargedOn": "2026-12-01", "cycle": "month", "fitsyShare": 1 } }.
+// The file stays in ~/.config/fitsy beside the snapshot, never in the repository.
+export function savedCharges(file) {
+  if (!existsSync(file)) return {};
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error('cost-billed.json is not valid JSON'); }
+}
+
 function atomicWrite(file, text) {
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
@@ -32,7 +39,8 @@ export async function collect({ home = process.env.HOME, now = new Date(), extra
   const previous = existsSync(snapshotFile) ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : null;
   // Provider readers (registered only when their key file exists) win over hand-entered figures for the same service.
   const readers = { ...manualReaders(resolve(dir, 'cost-manual.json')), ...defaultReaders({ home }), ...extraReaders };
-  const snapshot = await buildSnapshot({ services: loadInventory(root), readers, now });
+  const charges = savedCharges(resolve(dir, 'cost-billed.json'));
+  const snapshot = await buildSnapshot({ services: loadInventory(root), readers, charges, now });
   const alerts = evaluateAlerts(snapshot, previous);
   atomicWrite(snapshotFile, `${JSON.stringify(snapshot)}\n`);
   atomicWrite(resolve(dir, 'cost-page/index.html'), renderPage(snapshot, alerts));
@@ -43,6 +51,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { snapshot, alerts } = await collect({ extraReaders: { Vercel: vercelPlanReader() } });
   const withData = snapshot.services.filter(row => row.status === 'ok').length;
   const estimated = snapshot.services.filter(row => row.basis.startsWith('estimated')).length;
-  process.stdout.write(`cost snapshot: ${withData} of ${snapshot.services.length} services with data, ${estimated} estimated, projected $${snapshot.totalProjectedUsd} measured, $${snapshot.totalProjectedWithEstimatesUsd} with estimates\n`);
+  const billed = snapshot.services.filter(row => row.status === 'billed').length;
+  process.stdout.write(`cost snapshot: ${withData} of ${snapshot.services.length} services with data, ${estimated} estimated, ${billed} billed, projected $${snapshot.totalProjectedUsd} measured, $${snapshot.totalProjectedWithEstimatesUsd} with estimates and charges\n`);
   for (const alert of alerts) process.stdout.write(`ALERT ${alert}\n`);
 }

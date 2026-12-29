@@ -6,10 +6,15 @@ import { addDays, dayOf, TIME_ZONE } from './sources.mjs';
 const cents = value => Math.round(value * 100) / 100;
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const dayNumber = day => Number(day.slice(8, 10));
+// Dates people read in the gaps, such as Dec 25: a 2026-12-25 date breaks across lines at its hyphens.
+const shortDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const short = day => shortDay.format(new Date(`${day}T12:00:00Z`));
 
-export const COST_TREATMENT = 'Measured usage counts as each provider reports it for the month so far. Plan prices, list-price estimates and'
-  + ' hand-entered figures are monthly amounts and count for the share of the month\'s days the period covers; an annual fee counts as a'
-  + ' twelfth a month. Meta ad spend is not in the cost summary, so it counts once.';
+export const COST_TREATMENT = 'Measured usage counts as each provider reports it for the month so far. Billed charges, plan prices,'
+  + ' list-price estimates and hand-entered figures are monthly amounts and count for the share of the month\'s days the period covers;'
+  + ' an annual fee or charge counts as a twelfth a month. Meta ad spend is not in the cost summary, so it counts once.';
+// A charge covers the cycle that starts on its date, so one older than that plus a few days for a late charge is out of date.
+const CHARGE_VALID_DAYS = { month: 35, year: 370 };
 
 /** The complete Los Angeles days of the current month: from the 1st through yesterday, so the 1st itself has none yet. */
 export function monthToDate(now) {
@@ -34,7 +39,7 @@ function revenueOf(snapshot, period) {
   const gaps = [];
   // A snapshot from before proceeds were read has days without them, which are as unknown as a report Apple has not made yet.
   const late = days.filter(day => !day.proceeds).map(day => day.date);
-  if (late.length) gaps.push(`Apple has no proceeds yet for ${late.join(', ')}`);
+  if (late.length) gaps.push(`Apple has no proceeds yet for ${late.map(short).join(', ')}`);
   const other = {};
   let usd = 0;
   for (const day of days) {
@@ -56,7 +61,7 @@ function costsOf(snapshot, period) {
   else {
     const spend = meta.days.filter(day => inPeriod(period, day.date)).reduce((total, day) => total + day.spend, 0);
     lines.push({ name: 'Meta ads', usd: cents(spend), basis: 'measured' });
-    if (period.days && meta.through && meta.through < period.through) missing.push({ name: 'Meta ads', why: `spend after ${meta.through} is not read yet` });
+    if (period.days && meta.through && meta.through < period.through) missing.push({ name: 'Meta ads', why: `spend after ${short(meta.through)} is not read yet` });
   }
 
   const cost = snapshot.cost;
@@ -69,7 +74,13 @@ function costsOf(snapshot, period) {
     for (const service of cost.services) {
       const basis = service.basis ?? 'unknown';
       if (basis === 'measured' && service.spendUsd !== null && sameMonth) lines.push({ name: service.name, usd: cents(service.spendUsd), basis });
-      else if (basis === 'measured') missing.push({ name: service.name, why: service.spendUsd === null ? 'no spend figure' : readDay ? `read ${readDay}, before this month` : 'read at an unknown time' });
+      else if (basis === 'measured') missing.push({ name: service.name, why: service.spendUsd === null ? 'no spend figure' : readDay ? `read ${short(readDay)}, before this month` : 'read at an unknown time' });
+      else if (basis.startsWith('billed') && service.spendUsd !== null) {
+        const validDays = CHARGE_VALID_DAYS[service.cycle] ?? CHARGE_VALID_DAYS.month;
+        const dated = /^\d{4}-\d{2}-\d{2}$/.test(service.chargedOn ?? '');
+        if (dated && (!period.through || addDays(service.chargedOn, validDays) >= period.through)) lines.push({ name: service.name, usd: cents(service.spendUsd * share), basis });
+        else missing.push({ name: service.name, why: dated ? `last charged ${short(service.chargedOn)}; the renewal is not read yet` : 'the charge has no date' });
+      }
       else if (basis.startsWith('estimated') && service.spendUsd !== null) lines.push({ name: service.name, usd: cents(service.spendUsd * share), basis });
       else missing.push({ name: service.name, why: service.status === 'error' ? 'the last read failed' : 'no read path yet' });
     }
@@ -77,8 +88,9 @@ function costsOf(snapshot, period) {
   const total = basis => cents(lines.filter(line => basis(line.basis)).reduce((sum, line) => sum + line.usd, 0));
   return {
     usd: cost ? total(() => true) : null,
-    measuredUsd: total(basis => basis === 'measured'), estimatedUsd: total(basis => basis !== 'measured'),
-    status: missing.length ? 'incomplete' : lines.some(line => line.basis !== 'measured') ? 'estimated' : 'measured',
+    measuredUsd: total(basis => basis === 'measured'), billedUsd: total(basis => basis.startsWith('billed')),
+    estimatedUsd: total(basis => basis.startsWith('estimated')),
+    status: missing.length ? 'incomplete' : lines.some(line => line.basis.startsWith('estimated')) ? 'estimated' : 'measured',
     lines: lines.sort((a, b) => b.usd - a.usd), missing, treatment: COST_TREATMENT,
   };
 }

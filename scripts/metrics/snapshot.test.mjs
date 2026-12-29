@@ -520,7 +520,8 @@ const COST_FILE = JSON.stringify({
   version: 2, refreshedAt: '2026-12-21T14:00:00.000Z', totalSpendUsd: 4.13, totalProjectedUsd: 6, totalProjectedWithEstimatesUsd: 37,
   services: [
     { name: 'Anthropic API', basis: 'measured', status: 'ok', spendUsd: 4.13, projectedSpendUsd: 6 },
-    { name: 'Claude subscription', basis: 'estimated (list price)', status: 'unconfirmed', spendUsd: 31, projectedSpendUsd: 31 },
+    { name: 'Vercel', basis: 'estimated (list price)', status: 'estimated', spendUsd: 31, projectedSpendUsd: 31 },
+    { name: 'Supabase', basis: 'billed (2026-12-05)', status: 'billed', spendUsd: 15.5, projectedSpendUsd: 15.5, chargedOn: '2026-12-05', cycle: 'month' },
   ],
 });
 test('data.json carries the snapshot\'s net profit first, with the same period and refresh time as the dashboard', async () => {
@@ -534,8 +535,8 @@ test('data.json carries the snapshot\'s net profit first, with the same period a
     assert.equal(widget.period.label, 'Dec 1–20');
     assert.deepEqual(widget.period, snapshot.profit.period);
     assert.equal(widget.revenue.usd, 20.99);
-    assert.deepEqual(widget.costs.lines.map(line => [line.name, line.usd]), [['Claude subscription', 20], ['Anthropic API', 4.13]], 'the $31 monthly figure counts for 20 of 31 days');
-    assert.equal(widget.netProfit.usd, -3.14);
+    assert.deepEqual(widget.costs.lines.map(line => [line.name, line.usd]), [['Vercel', 20], ['Supabase', 10], ['Anthropic API', 4.13]], 'monthly figures count for 20 of 31 days');
+    assert.equal(widget.netProfit.usd, -13.14);
     assert.equal(widget.netProfit.status, 'incomplete', 'Meta ads were not read');
     assert.deepEqual(widget.netProfit, snapshot.profit.netProfit);
   }, {

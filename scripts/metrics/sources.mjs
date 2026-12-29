@@ -264,7 +264,7 @@ export async function readCost({ file }) {
       projectedWithEstimatesUsd: num(snapshot.totalProjectedWithEstimatesUsd),
       services: (snapshot.services ?? []).map(service => ({
         name: text(service.name, 60), spendUsd: num(service.spendUsd), projectedUsd: num(service.projectedSpendUsd),
-        basis: text(service.basis, 40), status: text(service.status, 20),
+        basis: text(service.basis, 40), status: text(service.status, 20), chargedOn: text(service.chargedOn, 10), cycle: text(service.cycle, 5),
       })),
     },
   };

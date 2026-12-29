@@ -132,18 +132,29 @@
     {
       "name": "Claude subscription",
       "envPrefixes": [],
-      "plan": "Claude Max, tier unconfirmed",
+      "plan": "Claude Max, billed monthly",
       "pricing": "https://claude.com/pricing",
       "watch": "plan tier and usage limits",
-      "monitor": "none; subscriptions have no billing API",
-      "estimate": {
-        "basis": "list price",
-        "monthlyUsd": 100,
-        "limit": "Max 5x $100 a month, Max 20x $200 a month",
-        "note": "Max at $100 a month per costs.md, tier unconfirmed",
-        "unconfirmed": true
-      },
-      "fixedMonthlyUsd": 100
+      "monitor": "saved charge in ~/.config/fitsy/cost-billed.json",
+      "note": "Its cost is the saved charge; without one it is unknown."
+    },
+    {
+      "name": "Grok subscription",
+      "envPrefixes": [],
+      "plan": "X subscription with Grok, billed monthly",
+      "pricing": "https://grok.com/plans",
+      "watch": "plan tier and renewal",
+      "monitor": "saved charge in ~/.config/fitsy/cost-billed.json",
+      "note": "Its cost is the saved charge; without one it is unknown."
+    },
+    {
+      "name": "Infinitary",
+      "envPrefixes": [],
+      "plan": "free, open source app; agents use the Claude and Grok subscriptions above",
+      "pricing": "https://getinfinitary.com",
+      "watch": "any charge of its own",
+      "monitor": "none yet",
+      "note": "Whether it bills anything of its own is unconfirmed, so its cost is unknown rather than $0."
     },
     {
       "name": "Jina",

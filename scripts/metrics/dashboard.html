@@ -335,7 +335,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     const paid = costs.lines.filter(line => line.usd > 0);
     const free = costs.lines.length - paid.length;
     const status = {
-      measured: 'Measured: every part was read from a provider.',
+      measured: 'Measured: every part was read from a provider or a saved charge.',
       estimated: `Estimated: ${usd(costs.estimatedUsd)} of the costs are list prices, pricing rules or hand-entered figures.`,
       incomplete: 'Incomplete: the parts below were not read, so net profit leaves them out.',
     }[netProfit.status];

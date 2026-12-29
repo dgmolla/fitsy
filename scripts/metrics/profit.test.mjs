@@ -55,16 +55,33 @@ test('a part that was not read is listed as missing and marks net profit incompl
   snapshot.meta.through = '2026-12-25';
   snapshot.cost.services.push(service('Brave Search API', 'unknown', null, 'manual/unknown'), service('PostHog', 'unknown', null, 'error'), service('Resend', 'measured', null));
   const { netProfit: profit, revenue, costs } = netProfit(snapshot, NOW);
-  assert.deepEqual(revenue.gaps, ['Apple has no proceeds yet for 2026-12-27', 'proceeds of 3.49 EUR are not converted to USD']);
+  assert.deepEqual(revenue.gaps, ['Apple has no proceeds yet for Dec 27', 'proceeds of 3.49 EUR are not converted to USD']);
   assert.equal(revenue.usd, 6.99);
   assert.deepEqual(costs.missing, [
-    { name: 'Meta ads', why: 'spend after 2026-12-25 is not read yet' },
+    { name: 'Meta ads', why: 'spend after Dec 25 is not read yet' },
     { name: 'Brave Search API', why: 'no read path yet' },
     { name: 'PostHog', why: 'the last read failed' },
     { name: 'Resend', why: 'no spend figure' },
   ]);
   assert.equal(costs.lines.some(line => ['Brave Search API', 'PostHog', 'Resend'].includes(line.name)), false);
   assert.deepEqual([profit.usd, profit.status, profit.gaps.length], [-114.88, 'incomplete', 6]);
+});
+
+// Intent: the Dec 29 billing relay, which asked to prefer actual charges over list prices and to label them with their charge date.
+test('a saved charge counts as a monthly amount until a newer one is due, and does not make the figure an estimate', () => {
+  const snapshot = complete();
+  snapshot.cost.services = [
+    service('Anthropic API', 'measured', 4.1),
+    { ...service('Supabase', 'billed (2026-12-25)', 34.35, 'billed'), chargedOn: '2026-12-25', cycle: 'month' },
+    { ...service('Domain', 'billed (2026-03-01)', 1, 'billed'), chargedOn: '2026-03-01', cycle: 'year' },
+    { ...service('Claude subscription', 'billed (2026-11-09)', 213.2, 'billed'), chargedOn: '2026-11-09', cycle: 'month' },
+  ];
+  const { costs } = netProfit(snapshot, NOW);
+  assert.deepEqual(costs.lines.filter(line => line.basis.startsWith('billed')).map(line => [line.name, line.usd]), [['Supabase', 31.03], ['Domain', 0.9]]);
+  assert.deepEqual(costs.missing, [{ name: 'Claude subscription', why: 'last charged Nov 9; the renewal is not read yet' }]);
+  assert.equal(costs.billedUsd, 31.93);
+  snapshot.cost.services.pop();
+  assert.equal(netProfit(snapshot, NOW).costs.status, 'measured');
 });
 
 test('without proceeds or a cost summary there is no net profit figure, only the reasons', () => {
@@ -81,7 +98,7 @@ test('usage measured in another month is missing, while monthly figures still co
   const snapshot = complete();
   snapshot.cost.refreshedAt = '2026-11-30T23:00:00.000Z';
   const { costs } = netProfit(snapshot, NOW);
-  assert.deepEqual(costs.missing, [{ name: 'Anthropic API', why: 'read 2026-11-30, before this month' }]);
+  assert.deepEqual(costs.missing, [{ name: 'Anthropic API', why: 'read Nov 30, before this month' }]);
   assert.equal(costs.lines.find(line => line.name === 'Claude subscription').usd, 90.32);
 });
 
