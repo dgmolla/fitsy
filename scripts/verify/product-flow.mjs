@@ -206,10 +206,11 @@ export function changedPaths(base, cwd = root) {
 }
 
 // #999: code the native flows never run must not void an in-flight run when it merges to main: release, on-call, delivery,
-// GitHub and data-pipeline tooling. The sim harness, planner, fixtures and what they import (env-manifest, the external
-// config check) stay in the hash, so evidence is still bound to everything a run can depend on.
+// GitHub, data-pipeline, content, metrics, cost, reel, PostHog, secret-wrapper, scaffolding and security tooling.
+// The sim harness, planner, fixtures and what they import (env-manifest, the external config check) stay in the hash,
+// so evidence is still bound to everything a run can depend on.
 export const unrelatedToolingPath = path =>
-  /^scripts\/(?:oncall|delivery|github|eval|eval-v2|pipeline-v2|maintenance|perf)\//.test(path)
+  /^scripts\/(?:oncall|delivery|github|eval|eval-v2|pipeline-v2|maintenance|perf|content|metrics|cost|reels|posthog|secrets|gen|security|cache)\//.test(path)
   || /^scripts\/deploy\/(?!env-manifest\.)/.test(path)
   || /^scripts\/dev\/(?!check-external-config\.mjs$|write-local-env\.sh$)/.test(path)
   || /^scripts\/[^/]+\.(?:ts|py)$/.test(path);
