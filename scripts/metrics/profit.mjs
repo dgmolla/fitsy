@@ -1,6 +1,7 @@
 // Net profit for the month so far: Apple proceeds (after Apple's commission and refunds) minus every collected cost. It is built
 // from one finished snapshot, so the dashboard and the widget feed show the same figure for the same period and refresh time.
 // A part that was not read is listed as missing and never counted as zero.
+import { isDay } from '../cost/snapshot.mjs';
 import { addDays, dayOf, TIME_ZONE } from './sources.mjs';
 
 const cents = value => Math.round(value * 100) / 100;
@@ -77,12 +78,17 @@ function costsOf(snapshot, period) {
       else if (basis === 'measured') missing.push({ name: service.name, why: service.spendUsd === null ? 'no spend figure' : readDay ? `read ${short(readDay)}, before this month` : 'read at an unknown time' });
       else if (basis.startsWith('billed') && service.spendUsd !== null) {
         const validDays = CHARGE_VALID_DAYS[service.cycle] ?? CHARGE_VALID_DAYS.month;
-        const dated = /^\d{4}-\d{2}-\d{2}$/.test(service.chargedOn ?? '');
+        const dated = isDay(service.chargedOn);
         if (dated && (!period.through || addDays(service.chargedOn, validDays) >= period.through)) lines.push({ name: service.name, usd: cents(service.spendUsd * share), basis });
-        else missing.push({ name: service.name, why: dated ? `last charged ${short(service.chargedOn)}; the renewal is not read yet` : 'the charge has no date' });
+        else missing.push({ name: service.name, why: dated ? `last charged ${short(service.chargedOn)}; the renewal is not read yet` : 'the charge has no valid date' });
       }
       else if (basis.startsWith('estimated') && service.spendUsd !== null) lines.push({ name: service.name, usd: cents(service.spendUsd * share), basis });
       else missing.push({ name: service.name, why: service.status === 'error' ? 'the last read failed' : 'no read path yet' });
+    }
+    // A failed cost run keeps the previous file: its usage counts as read so far, like Meta spend, and the later days stay a gap.
+    const measured = cost.services.some(service => service.basis === 'measured' && service.spendUsd !== null);
+    if (measured && sameMonth && period.through && readDay < period.through) {
+      missing.push({ name: 'Cost summary', why: `read ${short(readDay)}; measured usage after that is not read yet` });
     }
   }
   const total = basis => cents(lines.filter(line => basis(line.basis)).reduce((sum, line) => sum + line.usd, 0));

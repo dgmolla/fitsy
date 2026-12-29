@@ -117,7 +117,8 @@ test('a saved charge replaces a list price or hand-entered figure with Fitsy\'s 
   assert.deepEqual([byName.Measured.basis, byName.Measured.spendUsd], ['measured', 3]);
   assert.equal(byName.Sentry.basis, 'estimated (free tier)', 'a charge without a calendar date is ignored');
   assert.deepEqual([snapshot.totalSpendUsd, snapshot.totalBilledUsd, snapshot.totalProjectedWithEstimatesUsd], [3, 39.35, 48.35]);
-  for (const charge of [{ usd: 5, chargedOn: '2026-12-01', fitsyShare: 1.5 }, { usd: 5, chargedOn: '2026-12-01', cycle: 'week' }, { usd: -5, chargedOn: '2026-12-01' }]) {
+  for (const charge of [{ usd: 5, chargedOn: '2026-12-01', fitsyShare: 1.5 }, { usd: 5, chargedOn: '2026-12-01', cycle: 'week' }, { usd: -5, chargedOn: '2026-12-01' },
+    { usd: 5, chargedOn: '2026-13-01' }, { usd: 5, chargedOn: '2026-02-30' }]) {
     assert.equal(sanitizeCharge(charge), null, JSON.stringify(charge));
   }
 });

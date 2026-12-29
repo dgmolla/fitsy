@@ -94,6 +94,7 @@ MRR is a run rate, so nothing is subtracted from it.
 - Billed charges, plan prices, list-price estimates and hand-entered figures are monthly amounts and count for the share of the month's days the period covers.
 - An annual fee or charge counts as a twelfth a month.
 - A service with no read path, a failed read, usage measured before this month, or a charge older than its billing cycle is listed as missing and never counted as zero.
+- When a failed cost run leaves a cost file read before yesterday, its measured usage counts as read and the later days are listed as missing.
 
 The status is measured when every part was read from a provider or a saved charge, estimated when a cost is an estimate, and incomplete while anything is missing.
 There is no figure on the 1st, before the month has a complete day, or when the proceeds or the cost summary were not read at all.

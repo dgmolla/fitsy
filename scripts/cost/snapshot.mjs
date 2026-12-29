@@ -38,10 +38,16 @@ function sanitizeEstimate(estimate) {
   };
 }
 
+// Date.parse rolls a day past the month's end into the next month (2026-02-30 reads as Mar 2), so only a round trip proves a real day.
+export function isDay(day) {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? Date.parse(`${day}T12:00:00Z`) : NaN;
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day;
+}
+
 // A saved charge, read from a billing page: { usd, chargedOn: 'YYYY-MM-DD', cycle?: 'month' | 'year', fitsyShare?: 0 to 1 }.
 // The share is the part of an account that serves Fitsy, for an account that also pays for other work.
 export function sanitizeCharge(charge) {
-  if (!charge || !Number.isFinite(charge.usd) || charge.usd < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(charge.chargedOn ?? '')) return null;
+  if (!charge || !Number.isFinite(charge.usd) || charge.usd < 0 || !isDay(charge.chargedOn)) return null;
   if (![undefined, 'month', 'year'].includes(charge.cycle)) return null;
   const share = charge.fitsyShare ?? 1;
   if (!Number.isFinite(share) || share < 0 || share > 1) return null;

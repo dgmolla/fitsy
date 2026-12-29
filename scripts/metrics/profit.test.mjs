@@ -84,6 +84,15 @@ test('a saved charge counts as a monthly amount until a newer one is due, and do
   assert.equal(netProfit(snapshot, NOW).costs.status, 'measured');
 });
 
+// Intent: a charge date that is not a real day is listed missing instead of stopping the refresh (pull request review, Dec 29).
+test('a saved charge dated on a day that does not exist is listed missing instead of stopping the figure', () => {
+  const snapshot = complete();
+  snapshot.cost.services.push({ ...service('Grok subscription', 'billed (2026-13-01)', 70, 'billed'), chargedOn: '2026-13-01', cycle: 'month' });
+  const result = netProfit(snapshot, NOW);
+  assert.deepEqual(result.costs.missing, [{ name: 'Grok subscription', why: 'the charge has no valid date' }]);
+  assert.equal(result.netProfit.status, 'incomplete');
+});
+
 test('without proceeds or a cost summary there is no net profit figure, only the reasons', () => {
   const noRevenue = netProfit({ ...complete(), installs: undefined, sources: { installs: { note: 'Needs an App Store Connect Sales key' } } }, NOW);
   assert.deepEqual([noRevenue.netProfit.usd, noRevenue.netProfit.status], [null, 'incomplete']);
@@ -100,6 +109,19 @@ test('usage measured in another month is missing, while monthly figures still co
   const { costs } = netProfit(snapshot, NOW);
   assert.deepEqual(costs.missing, [{ name: 'Anthropic API', why: 'read Nov 30, before this month' }]);
   assert.equal(costs.lines.find(line => line.name === 'Claude subscription').usd, 90.32);
+});
+
+// Intent: a cost file kept from an earlier day this month, after a failed cost run, leaves the figure incomplete instead of
+// counting the later days silently as zero (pull request review, Dec 29).
+test('a cost file read earlier this month counts its usage so far and lists the later days as missing', () => {
+  const snapshot = complete();
+  snapshot.cost.refreshedAt = '2026-12-09T20:00:00.000Z';
+  const result = netProfit(snapshot, NOW);
+  assert.equal(result.costs.lines.find(line => line.name === 'Anthropic API').usd, 4.1);
+  assert.deepEqual(result.costs.missing, [{ name: 'Cost summary', why: 'read Dec 9; measured usage after that is not read yet' }]);
+  assert.equal(result.netProfit.status, 'incomplete');
+  snapshot.cost.refreshedAt = '2026-12-28T20:00:00.000Z';
+  assert.deepEqual(netProfit(snapshot, NOW).costs.missing, [], 'a file read yesterday covers the period');
 });
 
 test('on the 1st there is no complete day, so there is no figure yet', () => {
