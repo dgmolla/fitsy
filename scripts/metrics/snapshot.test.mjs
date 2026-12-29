@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { refresh } from './refresh.mjs';
-import { parseCsv, readAppStoreInstalls, readAxiom, readMeta, readMobileFlagDefaults, readPosthog, readPosthogFlags, readRevenuecat, readVercelFlags } from './sources.mjs';
+import { parseCsv, readAppStoreInstalls, readAxiom, readMeta, readFlags, readMobileFlagDefaults, readPosthog, readPosthogFlags, readRevenuecat, readVercelFlags } from './sources.mjs';
 
 const KEY = 'sk_fixture_read_key_1234567890';
 const CHARTS_KEY = 'sk_fixture_charts_key_0987654321';
@@ -549,4 +549,14 @@ test('the refresh reads flags with the injected key, and a refused key shows no 
     assert.equal('flags' in snapshot, false);
     assert.equal(JSON.stringify(snapshot).includes(FLAG_KEY), false);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('a failed Vercel read leaves the API variables unknown, never an empty list', async () => {
+  const flags = await readFlags({
+    posthog: { key: FLAG_KEY, projectId: '361712', host: 'https://us.posthog.com', fetchImpl: async () => Response.json({ results: [posthogFlag('shuffle')] }) },
+    vercel: { cwd: join(tmpdir(), 'not-a-linked-checkout'), run: () => '{}' },
+  });
+  assert.equal(flags.status, 'partial');
+  assert.equal(flags.data.api, null);
+  assert.deepEqual(flags.data.runtime.map(flag => flag.key), ['shuffle']);
 });

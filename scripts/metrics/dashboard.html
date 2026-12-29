@@ -133,6 +133,8 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     </div>`;
   }
 
+  const NO_FLAGS = { label: 'Feature flags', status: 'not_connected', note: 'This snapshot was written before flags were added; refresh it' };
+
   /** A category's detail, closed until opened; each fold remembers its own state on this device. */
   function Fold({ id, title, children }) {
     const key = `fold:${id}`;
@@ -305,7 +307,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
 
   function Flags({ data }) {
     const flags = data.flags;
-    if (!flags) return html`<${Fold} id="feature-flags" title="Feature flags"><${Missing} source=${data.sources.flags}/><//>`;
+    if (!flags) return html`<${Fold} id="feature-flags" title="Feature flags"><${Missing} source=${data.sources.flags ?? NO_FLAGS}/><//>`;
     const state = flag => (flag.active ? 'On' : 'Off');
     return html`<${Fold} id="feature-flags" title="Feature flags">
       <div class="grid">
@@ -313,7 +315,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
           ${flags.runtime.length ? html`<${Table} head=${['Flag', 'Status', 'Rollout']} rows=${flags.runtime.map(flag => [flag.key, state(flag), flag.active ? `${flag.rollout}%${flag.variants ? ` · ${flag.variants} variants` : ''}` : '-'])}/>` : html`<p class="muted">No runtime flags were read.</p>`}
         <//>
         <${Panel} title="API variables · Vercel FLAG_*">
-          ${flags.api.length ? html`<${Table} head=${['Variable', 'Value', 'Environments']} rows=${flags.api.map(flag => [flag.name, flag.value, flag.environments.join(', ')])}/>` : html`<p class="muted">None set, so every API flag is off.</p>`}
+          ${!flags.api ? html`<p class="muted">Not read: the Vercel variables could not be listed, so their state is unknown.</p>` : flags.api.length ? html`<${Table} head=${['Variable', 'Value', 'Environments']} rows=${flags.api.map(flag => [flag.name, flag.value, flag.environments.join(', ')])}/>` : html`<p class="muted">None set, so every API flag is off.</p>`}
         <//>
         <${Panel} title="Mobile defaults · EXPO_PUBLIC_FLAG_*">
           ${flags.mobile.length ? html`<${Table} head=${['Variable', 'Build profile', 'Default']} rows=${flags.mobile.map(flag => [flag.name, flag.profile, flag.value])}/>` : html`<p class="muted">None bundled, so every mobile default is off.</p>`}
@@ -379,7 +381,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       ['Revenue', [
         ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
         ['Active subscriptions', data.revenuecat && count(data.revenuecat.activeSubscriptions), 'revenuecat'],
-        [`New trials, ${range} days`, data.revenuecat?.trials?.[range] != null ? count(data.revenuecat.trials[range]) : null, 'revenuecat'],
+        [`New trials, ${range} days`, data.revenuecat && count(data.revenuecat.trials?.[range] ?? null), 'revenuecat'],
       ]],
       ['Meta ads', [
         [`Spend, ${range} days`, meta && metaMoney(metaSpend), 'meta'],
@@ -398,12 +400,12 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
       ]],
       ['Feature flags', [
         ['Runtime flags on', flags && `${flags.runtime.filter(flag => flag.active).length} of ${flags.runtime.length}`, 'flags'],
-        ['API FLAG_* set', flags && count(flags.api.length), 'flags'],
+        ['API FLAG_* set', flags?.api ? count(flags.api.length) : null, 'flags'],
         ['Mobile defaults', flags && count(flags.mobile.length), 'flags'],
       ]],
     ];
     return html`<div class="heads">${groups.map(([title, tiles]) => html`<div class="head" key=${title}><h3>${title}</h3><div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
-      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source].status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div></div>`)}</div>`;
+      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source]?.status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div></div>`)}</div>`;
   }
 
   function Dashboard({ data }) {

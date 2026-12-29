@@ -648,7 +648,7 @@ export async function readFlags({ posthog, vercel, mobile }) {
   return {
     status: runtime && api ? 'connected' : 'partial',
     note: notes.length ? notes.join('; ') : 'PostHog runtime flags, Vercel FLAG_* variables and bundled EXPO_PUBLIC_FLAG_* defaults; read only',
-    data: { runtime: runtime ?? [], api: api ?? [], mobile: mobile ? readMobileFlagDefaults(mobile) : [] },
+    data: { runtime: runtime ?? [], api, mobile: mobile ? readMobileFlagDefaults(mobile) : [] },
   };
 }
 
