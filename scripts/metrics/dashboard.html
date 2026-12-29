@@ -1,5 +1,5 @@
 <title>Fitsy metrics</title>
-<meta name="claude:search" content="A dashboard of Fitsy's product, backend, social, subscription and cost numbers with 7, 28 and 90 day ranges. It reads a snapshot file published beside it.">
+<meta name="claude:search" content="A dashboard of Fitsy's product, backend, social, subscription, cost and month-to-date net profit numbers with 7, 28 and 90 day ranges. It reads a snapshot file published beside it.">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -32,6 +32,7 @@ a { color: inherit; }
 header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; }
 .muted { color: var(--fg-2); font-size: 13px; }
 .stale { color: var(--warn); font-weight: 600; }
+.warn { color: var(--warn); }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .ranges { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 button { font: inherit; color: inherit; background: transparent; border: 0; padding: 6px 12px; cursor: pointer; }
@@ -325,11 +326,35 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
     <//>`;
   }
 
+  const PROFIT_STATUS = { estimated: 'Estimated', incomplete: 'Incomplete' };
+
+  /** Net profit and what it is made of. A part that was not read is named under it and never counted as zero. */
+  function Profit({ profit }) {
+    if (!profit) return html`<p class="muted">Net profit: this snapshot was written before net profit was added; refresh it.</p>`;
+    const { period, netProfit, revenue, costs } = profit;
+    const paid = costs.lines.filter(line => line.usd > 0);
+    const free = costs.lines.length - paid.length;
+    const status = {
+      measured: 'Measured: every part was read from a provider.',
+      estimated: `Estimated: ${usd(costs.estimatedUsd)} of the costs are list prices, pricing rules or hand-entered figures.`,
+      incomplete: 'Incomplete: the parts below were not read, so net profit leaves them out.',
+    }[netProfit.status];
+    return html`<${Panel} title=${`Net profit · month to date, ${period.label}`} note=${`${costs.treatment} ${revenue.source}.`}>
+      <${Facts} items=${[['Net profit', usd(netProfit.usd)], ['Apple proceeds', usd(revenue.usd)], ['Costs', usd(costs.usd)]]}/>
+      <p class=${netProfit.status === 'measured' ? 'note' : 'note warn'}>${status}</p>
+      ${revenue.gaps.map(gap => html`<div class="off" key=${gap}><span class="dot"></span><b>Apple proceeds</b><span>${gap}</span></div>`)}
+      ${costs.missing.map(line => html`<div class="off" key=${`${line.name} ${line.why}`}><span class="dot"></span><b>${line.name}</b><span>Not counted · ${line.why}</span></div>`)}
+      ${paid.length ? html`<div class="wrap" style=${{ marginTop: 8 }}><${Table} head=${['Cost', 'Month to date']} rows=${paid.map(line => [html`${line.name}<span class="basis">${line.basis}</span>`, usd(line.usd)])}/></div>` : null}
+      ${free ? html`<p class="note">${free} more ${free === 1 ? 'service' : 'services'} at $0.00 this month.</p>` : null}
+    <//>`;
+  }
+
   function Revenue({ data, range }) {
     const revenue = data.revenuecat;
     const history = data.history.slice(-range);
-    return html`<${Fold} id="revenue" title="Revenue · RevenueCat">
+    return html`<${Fold} id="revenue" title="Profit and revenue">
       <div class="grid">
+        <${Profit} profit=${data.profit}/>
         ${revenue ? html`<${Panel} title="Subscriptions and revenue · RevenueCat" note=${readNote(data.sources.revenuecat)}>
           <${Facts} items=${[['Active subscriptions', count(revenue.activeSubscriptions)], ['Active trials', count(revenue.activeTrials)], ['MRR', usd(revenue.mrr)], ['Revenue, 28 days', usd(revenue.revenue28d)], ['New customers, 28 days', count(revenue.newCustomers28d)]]}/>
           ${history.length > 1 ? html`<${Chart} days=${history} series=${[{ name: 'Trials', value: row => row.activeTrials }, { name: 'Subscriptions', value: row => row.activeSubscriptions }]} label="Trials and subscriptions by day"/>`
@@ -378,7 +403,8 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         [all ? 'Signups' : 'Real signups', product && count(sum(product, scope('signups'))), 'posthog'],
         [all ? 'Searches' : 'Real searches', product && count(sum(product, scope('searches'))), 'posthog'],
       ]],
-      ['Revenue', [
+      ['Profit and revenue', [
+        [`Net profit, ${data.profit?.period.label ?? 'month to date'}`, data.profit && usd(data.profit.netProfit.usd), 'profit', PROFIT_STATUS[data.profit?.netProfit.status]],
         ['MRR, now', data.revenuecat && usd(data.revenuecat.mrr), 'revenuecat'],
         ['Active subscriptions', data.revenuecat && count(data.revenuecat.activeSubscriptions), 'revenuecat'],
         [`New trials, ${range} days`, data.revenuecat && count(data.revenuecat.trials?.[range] ?? null), 'revenuecat'],
@@ -396,7 +422,7 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         ['API 5xx rate', api && percent(api.errors5xx, api.requests), 'axiom'],
         ['p95 latency', api && ms(api.p95), 'axiom'],
         [`App and API errors, ${range} days`, errors && count(sum(errors, 'errors')), 'sentry'],
-        ['Projected cost, month', data.cost && usd(data.cost.projectedUsd), 'cost'],
+        ['Projected cost incl. estimates', data.cost && usd(data.cost.projectedWithEstimatesUsd), 'cost'],
       ]],
       ['Feature flags', [
         ['Runtime flags on', flags && `${flags.runtime.filter(flag => flag.active).length} of ${flags.runtime.length}`, 'flags'],
@@ -404,8 +430,8 @@ details summary { cursor: pointer; color: var(--fg-2); margin-top: 12px; }
         ['Mobile defaults', flags && count(flags.mobile.length), 'flags'],
       ]],
     ];
-    return html`<div class="heads">${groups.map(([title, tiles]) => html`<div class="head" key=${title}><h3>${title}</h3><div class="tiles">${tiles.map(([name, value, source]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
-      ? html`<strong>${value}</strong>` : html`<p class="muted">${data.sources[source]?.status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div></div>`)}</div>`;
+    return html`<div class="heads">${groups.map(([title, tiles]) => html`<div class="head" key=${title}><h3>${title}</h3><div class="tiles">${tiles.map(([name, value, source, hint]) => html`<div class="tile" key=${name}><span class="muted">${name}</span>${value
+      ? html`<strong>${value}</strong>${hint && html`<span class="muted warn">${hint}</span>`}` : html`<p class="muted">${data.sources[source]?.status === 'error' ? 'Not read' : 'Not connected'}</p>`}</div>`)}</div></div>`)}</div>`;
   }
 
   function Dashboard({ data }) {

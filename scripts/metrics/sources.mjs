@@ -264,7 +264,7 @@ export async function readCost({ file }) {
       projectedWithEstimatesUsd: num(snapshot.totalProjectedWithEstimatesUsd),
       services: (snapshot.services ?? []).map(service => ({
         name: text(service.name, 60), spendUsd: num(service.spendUsd), projectedUsd: num(service.projectedSpendUsd),
-        basis: text(service.basis, 40),
+        basis: text(service.basis, 40), status: text(service.status, 20),
       })),
     },
   };
@@ -404,7 +404,7 @@ export async function readMeta({ token, fetchImpl, now }) {
     status: partial ? 'partial' : 'connected',
     note: capped ? 'Meta returned more pages than one refresh reads, so totals may be low' : partial ? 'This token sees more than one ad account; the first is shown' : 'Read-only ads_read token',
     data: {
-      currency: text(account.currency, 8), timeZone: text(account.timezone_name, 60),
+      currency: text(account.currency, 8), timeZone: text(account.timezone_name, 60), through: days[days.length - 1],
       days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),
       campaigns, ads,
     },
@@ -522,7 +522,8 @@ export function readMetaExport({ file, now }) {
     status: 'partial',
     note: stale ? `Ads Manager export only runs to ${last}; budgets are not in the export` : 'Read from an Ads Manager export; budgets are not in the export',
     data: {
-      currency, timeZone: TIME_ZONE,
+      // The last day the export holds completely; later days read as zero spend but are unknown.
+      currency, timeZone: TIME_ZONE, through: last,
       days: days.map(date => ({ date, spend: Math.round(byDay.get(date).spend * 100) / 100, impressions: byDay.get(date).impressions, linkClicks: byDay.get(date).linkClicks })),
       campaigns, ads,
     },
@@ -532,9 +533,12 @@ export function readMetaExport({ file, now }) {
 // --- App Store installs --------------------------------------------------------
 
 export const APP_STORE_ID = '6763851364';
+// In-app purchase and subscription rows name the app by its SKU in Parent Identifier, not by its Apple ID.
+export const APP_SKU = 'fitsy-ios-001';
 // Sales report product types for a first download of an iOS app on iPhone, as a universal app and on iPad: Apple's App Units.
 // Redownloads (3, 3F, 3T) and updates (7, 7F, 7T) are left out.
 const FIRST_DOWNLOADS = new Set(['1', '1F', '1T']);
+const cents = value => Math.round(value * 100) / 100;
 const SALES_READS_AT_ONCE = 10;
 
 /** A ten-minute App Store Connect token. JOSE's ES256 wants the raw r||s signature, not Node's default DER. */
@@ -546,8 +550,12 @@ function ascToken({ keyId, issuerId, privateKey }) {
 }
 
 /**
- * Fitsy's first-time downloads for each complete day, from the daily Sales summary report. Apple bases the report on Pacific Time
- * days, the same days as the Meta spend. Only counts leave this function.
+ * Fitsy's first-time downloads and proceeds for each complete day, from the daily Sales summary report. Apple bases the report on
+ * Pacific Time days, the same days as the Meta spend. Only counts and per-currency sums leave this function.
+ *
+ * Developer Proceeds is what Apple pays per unit after its commission and taxes. A refund row has negative Units and, in Apple's
+ * samples, positive proceeds, so each row adds Units times the proceeds' size: a refund then subtracts whatever sign Apple uses.
+ * Proceeds stay in the currency Apple reports them in; nothing here converts currencies.
  */
 export async function readAppStoreInstalls({ keyId, issuerId, privateKey, vendorNumber, fetchImpl, now }) {
   const days = completeDays(now);
@@ -562,24 +570,36 @@ export async function readAppStoreInstalls({ keyId, issuerId, privateKey, vendor
     // report Apple has not made yet stays unknown. Any other 404 is a failed read.
     if (response.status === 404) {
       const detail = String((await response.json().catch(() => null))?.errors?.[0]?.detail ?? '');
-      if (/no sales for the date/i.test(detail)) return 0;
-      if (/not available yet/i.test(detail)) return null;
+      if (/no sales for the date/i.test(detail)) return { downloads: 0, proceeds: {} };
+      if (/not available yet/i.test(detail)) return { downloads: null, proceeds: null };
     }
     if (!response.ok) throw new ProviderError(response.status);
     const [header = [], ...rows] = gunzipSync(Buffer.from(await response.arrayBuffer())).toString('utf8').split(/\r?\n/).filter(Boolean).map(line => line.split('\t'));
-    const [type, units, app] = ['Product Type Identifier', 'Units', 'Apple Identifier'].map(name => header.indexOf(name));
-    if (type < 0 || units < 0 || app < 0) throw new Error('Sales report is missing a column');
-    return rows.filter(row => row[app] === APP_STORE_ID && FIRST_DOWNLOADS.has(row[type])).reduce((total, row) => total + (num(row[units]) ?? 0), 0);
+    const [type, units, app, parent, perUnit, currency] = ['Product Type Identifier', 'Units', 'Apple Identifier', 'Parent Identifier', 'Developer Proceeds', 'Currency of Proceeds'].map(name => header.indexOf(name));
+    if ([type, units, app, parent, perUnit, currency].some(column => column < 0)) throw new Error('Sales report is missing a column');
+    const fitsy = rows.filter(row => row[app] === APP_STORE_ID || row[parent] === APP_SKU);
+    const proceeds = {};
+    for (const row of fitsy) {
+      const amount = (num(row[units]) ?? 0) * Math.abs(num(row[perUnit]) ?? 0);
+      // A free download has no proceeds and may leave the currency blank.
+      if (!amount) continue;
+      const code = /^[A-Z]{3}$/.test(row[currency]?.trim() ?? '') ? row[currency].trim() : 'unknown currency';
+      proceeds[code] = cents((proceeds[code] ?? 0) + amount);
+    }
+    return {
+      downloads: fitsy.filter(row => row[app] === APP_STORE_ID && FIRST_DOWNLOADS.has(row[type])).reduce((total, row) => total + (num(row[units]) ?? 0), 0),
+      proceeds,
+    };
   };
-  const downloads = [];
+  const reads = [];
   for (let start = 0; start < days.length; start += SALES_READS_AT_ONCE) {
-    downloads.push(...await Promise.all(days.slice(start, start + SALES_READS_AT_ONCE).map(readDay)));
+    reads.push(...await Promise.all(days.slice(start, start + SALES_READS_AT_ONCE).map(readDay)));
   }
-  const late = days.filter((day, index) => downloads[index] === null);
+  const late = days.filter((day, index) => reads[index].downloads === null);
   return {
     status: late.length ? 'partial' : 'connected',
-    note: `First-time downloads from every source, from App Store Connect Sales reports by Pacific Time day${late.length ? `; Apple has no report yet for ${late.join(', ')}` : ''}`,
-    data: { days: days.map((date, index) => ({ date, downloads: downloads[index] })) },
+    note: `First-time downloads and proceeds from App Store Connect Sales reports by Pacific Time day${late.length ? `; Apple has no report yet for ${late.join(', ')}` : ''}`,
+    data: { days: days.map((date, index) => ({ date, ...reads[index] })) },
   };
 }
 

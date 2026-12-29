@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collect, manualReaders } from './collect.mjs';
 
-test('hand-entered figures become readings, a missing file means none, bad JSON is reported', async () => {
+// Intent: a figure copied from a console is labelled hand-entered, never measured (Dec 29 net profit brief).
+test('hand-entered figures become readings labelled hand-entered, a missing file means none, bad JSON is reported', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cost-'));
   try {
     const file = join(dir, 'manual.json');
     assert.deepEqual(manualReaders(file), {});
     writeFileSync(file, JSON.stringify({ Supabase: { used: 90, limit: 100, unit: 'MB', spendUsd: 0 } }));
-    assert.deepEqual(await manualReaders(file).Supabase(), { used: 90, limit: 100, unit: 'MB', spendUsd: 0 });
+    assert.deepEqual(await manualReaders(file).Supabase(), { used: 90, limit: 100, unit: 'MB', spendUsd: 0, estimate: 'hand-entered' });
     writeFileSync(file, '{ nope');
     assert.throws(() => manualReaders(file), /not valid JSON/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -26,15 +27,14 @@ test('collect writes a snapshot and a page, alerts on a near-full quota, and com
     const first = await collect({ home, now: new Date('2026-11-23T00:00:00Z') });
     assert.deepEqual(first.alerts, ['Supabase is at 90% of its MB limit']);
     const snapshot = JSON.parse(readFileSync(join(config, 'cost-snapshot.json'), 'utf8'));
-    assert.equal(snapshot.services.find(row => row.name === 'Supabase').status, 'ok');
+    assert.equal(snapshot.services.find(row => row.name === 'Supabase').basis, 'estimated (hand-entered)');
     assert.equal(snapshot.services.find(row => row.name === 'Vercel').status, 'manual/unknown');
     const page = readFileSync(join(config, 'cost-page/index.html'), 'utf8');
     assert.ok(page.includes('Supabase is at 90%'));
     assert.ok(!/sk_|Bearer/.test(readFileSync(join(config, 'cost-snapshot.json'), 'utf8')));
-    writeFileSync(join(config, 'cost-manual.json'), JSON.stringify({ Supabase: { spendUsd: 10, projectedSpendUsd: 10 } }));
-    await collect({ home, now: new Date('2026-11-23T01:00:00Z') });
-    writeFileSync(join(config, 'cost-manual.json'), JSON.stringify({ Supabase: { spendUsd: 10, projectedSpendUsd: 20 } }));
-    const third = await collect({ home, now: new Date('2026-11-23T02:00:00Z') });
+    // The comparison uses measured projections, so a provider reader stands in for the hand-entered figure here.
+    await collect({ home, now: new Date('2026-11-23T01:00:00Z'), extraReaders: { Supabase: async () => ({ spendUsd: 10, projectedSpendUsd: 10 }) } });
+    const third = await collect({ home, now: new Date('2026-11-23T02:00:00Z'), extraReaders: { Supabase: async () => ({ spendUsd: 10, projectedSpendUsd: 20 }) } });
     assert.deepEqual(third.alerts, ['projected month-end spend rose from $10 to $20 (over 50%)']);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

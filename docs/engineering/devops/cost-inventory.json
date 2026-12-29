@@ -119,6 +119,33 @@
       "monitor": "none yet"
     },
     {
+      "name": "OpenRouter",
+      "envPrefixes": [
+        "OPENROUTER"
+      ],
+      "plan": "prepaid credits, usage based",
+      "pricing": "https://openrouter.ai/pricing",
+      "watch": "credits used per month (reel narration, model evals)",
+      "monitor": "none yet",
+      "note": "No cost reader yet, so its cost is unknown."
+    },
+    {
+      "name": "Claude subscription",
+      "envPrefixes": [],
+      "plan": "Claude Max, tier unconfirmed",
+      "pricing": "https://claude.com/pricing",
+      "watch": "plan tier and usage limits",
+      "monitor": "none; subscriptions have no billing API",
+      "estimate": {
+        "basis": "list price",
+        "monthlyUsd": 100,
+        "limit": "Max 5x $100 a month, Max 20x $200 a month",
+        "note": "Max at $100 a month per costs.md, tier unconfirmed",
+        "unconfirmed": true
+      },
+      "fixedMonthlyUsd": 100
+    },
+    {
       "name": "Jina",
       "envPrefixes": [
         "JINA"
@@ -155,32 +182,22 @@
       "envPrefixes": [
         "BRAVE"
       ],
-      "plan": "prepaid credits",
+      "plan": "prepaid credits, $5 per 1K requests when used",
       "pricing": "https://brave.com/search/api/",
       "watch": "queries per month",
       "monitor": "none yet",
-      "estimate": {
-        "basis": "list price",
-        "monthlyUsd": 0,
-        "limit": "prepaid credits, $5 per 1K requests when used",
-        "note": "usage unmeasured"
-      }
+      "note": "Usage is unmeasured, so its cost is unknown rather than $0."
     },
     {
       "name": "Google Places",
       "envPrefixes": [
         "GOOGLE"
       ],
-      "plan": "usage based",
+      "plan": "usage based; 1,000 free photo events per month, then $7 per 1K",
       "pricing": "https://mapsplatform.google.com/pricing/",
       "watch": "requests per month",
       "monitor": "none yet",
-      "estimate": {
-        "basis": "list price",
-        "monthlyUsd": 0,
-        "limit": "1,000 free photo events per month, then $7 per 1K",
-        "note": "usage unmeasured, photo fallback only"
-      }
+      "note": "Photo fallback only. Usage is unmeasured, so its cost is unknown rather than $0."
     },
     {
       "name": "Slack",
@@ -208,6 +225,22 @@
         "note": "renewal date unread"
       },
       "fixedMonthlyUsd": 8.25
+    },
+    {
+      "name": "fitsy.org domain",
+      "envPrefixes": [],
+      "plan": "annual .org registration, registrar unconfirmed",
+      "pricing": "https://pir.org/",
+      "watch": "renewal date",
+      "monitor": "none yet",
+      "estimate": {
+        "basis": "list price",
+        "monthlyUsd": 1,
+        "limit": "about $12 a year",
+        "note": "about $12 a year per costs.md, unconfirmed",
+        "unconfirmed": true
+      },
+      "fixedMonthlyUsd": 1
     },
     {
       "name": "GitHub Actions",

@@ -15,7 +15,8 @@ export function manualReaders(file) {
   if (existsSync(file)) {
     try { figures = JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error('cost-manual.json is not valid JSON'); }
   }
-  return Object.fromEntries(Object.entries(figures).map(([name, reading]) => [name, async () => reading]));
+  // A figure copied from a console is not a provider read, so it is labelled hand-entered rather than measured.
+  return Object.fromEntries(Object.entries(figures).map(([name, reading]) => [name, async () => ({ ...reading, estimate: 'hand-entered' })]));
 }
 
 function atomicWrite(file, text) {

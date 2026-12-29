@@ -86,7 +86,7 @@ export function vercelPlanReader({ run = (...args) => execFileSync(args[0], args
     if (typeof plan !== 'string') throw new Error('vercel team plan not readable');
     const price = VERCEL_LIST_PRICE_USD[plan];
     return {
-      used: null, limit: null, unit: null, spendUsd: price ?? null, projectedSpendUsd: price ?? null,
+      used: null, limit: null, unit: null, spendUsd: price ?? null, projectedSpendUsd: price ?? null, estimate: 'list price',
       note: price === undefined ? `plan ${plan}: no list price recorded, manual` : `plan ${plan}, list price (est.) $${price}/seat/month x 1 seat, vercel.com/pricing`,
     };
   };
@@ -104,7 +104,7 @@ export function revenuecatReader({ key, projectId, fetchImpl = fetch, host = 'ht
     const revenue = (body.metrics ?? []).find(metric => metric.id === 'revenue')?.value;
     if (!Number.isFinite(revenue)) throw new Error('revenuecat overview has no revenue metric');
     const spend = Math.round(Math.max(0, revenue - REVENUECAT_FREE_REVENUE_USD) * 0.01 * 100) / 100;
-    return { used: revenue, limit: REVENUECAT_FREE_REVENUE_USD, unit: 'USD revenue, last 28 days', spendUsd: spend, projectedSpendUsd: spend, note: '1% above $2,500, estimate' };
+    return { used: revenue, limit: REVENUECAT_FREE_REVENUE_USD, unit: 'USD revenue, last 28 days', spendUsd: spend, projectedSpendUsd: spend, note: '1% above $2,500, estimate', estimate: 'pricing' };
   };
 }
 
@@ -135,22 +135,36 @@ export function firecrawlReader({ key, fetchImpl = fetch, host = 'https://api.fi
   };
 }
 
+// The key each reader below reads, by key file and variable. Project ids and org names are not secret and stay out.
+const COST_KEYS = {
+  posthog: ['posthog-read.env', 'POSTHOG_READ_KEY'], anthropic: ['anthropic.env', 'ANTHROPIC_ADMIN_KEY'],
+  supabase: ['supabase.env', 'SUPABASE_ACCESS_TOKEN'], revenuecat: ['revenuecat.env', 'REVENUECAT_METRICS_READ_KEY'],
+  sentry: ['sentry.env', 'SENTRY_READ_TOKEN'], firecrawl: ['firecrawl.env', 'FIRECRAWL_API_KEY'],
+};
+const costKey = (dir, id) => keyFromEnvFile(resolve(dir, COST_KEYS[id][0]), COST_KEYS[id][1]);
+
+/** Every key value the cost readers read, so a file built from their figures can be checked against each one. */
+export function costKeys({ home = process.env.HOME } = {}) {
+  const dir = resolve(home, '.config/fitsy');
+  return Object.keys(COST_KEYS).map(id => costKey(dir, id)).filter(Boolean);
+}
+
 export function defaultReaders({ home = process.env.HOME, fetchImpl = fetch } = {}) {
   const dir = resolve(home, '.config/fitsy');
   const readers = {};
-  const posthogKey = keyFromEnvFile(resolve(dir, 'posthog-read.env'), 'POSTHOG_READ_KEY');
+  const posthogKey = costKey(dir, 'posthog');
   if (posthogKey) readers.PostHog = posthogReader({ key: posthogKey, fetchImpl });
-  const anthropicKey = keyFromEnvFile(resolve(dir, 'anthropic.env'), 'ANTHROPIC_ADMIN_KEY');
+  const anthropicKey = costKey(dir, 'anthropic');
   if (anthropicKey) readers['Anthropic API'] = anthropicReader({ key: anthropicKey, fetchImpl });
-  const supabaseKey = keyFromEnvFile(resolve(dir, 'supabase.env'), 'SUPABASE_ACCESS_TOKEN');
+  const supabaseKey = costKey(dir, 'supabase');
   if (supabaseKey) readers.Supabase = supabaseReader({ key: supabaseKey, fetchImpl });
-  const revenuecatKey = keyFromEnvFile(resolve(dir, 'revenuecat.env'), 'REVENUECAT_METRICS_READ_KEY');
+  const revenuecatKey = costKey(dir, 'revenuecat');
   const revenuecatProject = keyFromEnvFile(resolve(dir, 'revenuecat.env'), 'REVENUECAT_PROJECT_ID');
   if (revenuecatKey && revenuecatProject) readers.RevenueCat = revenuecatReader({ key: revenuecatKey, projectId: revenuecatProject, fetchImpl });
-  const sentryToken = keyFromEnvFile(resolve(dir, 'sentry.env'), 'SENTRY_READ_TOKEN');
+  const sentryToken = costKey(dir, 'sentry');
   const sentryOrg = keyFromEnvFile(resolve(dir, 'sentry.env'), 'SENTRY_ORG');
   if (sentryToken && sentryOrg) readers.Sentry = sentryReader({ key: sentryToken, org: sentryOrg, fetchImpl });
-  const firecrawlKey = keyFromEnvFile(resolve(dir, 'firecrawl.env'), 'FIRECRAWL_API_KEY');
+  const firecrawlKey = costKey(dir, 'firecrawl');
   if (firecrawlKey) readers.Firecrawl = firecrawlReader({ key: firecrawlKey, fetchImpl });
   return readers;
 }

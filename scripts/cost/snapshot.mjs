@@ -12,7 +12,9 @@ export function loadInventory(root) {
   return JSON.parse(readFileSync(resolve(root, 'docs/engineering/devops/cost-inventory.json'), 'utf8')).services;
 }
 
-// A reading: { used, limit, unit, spendUsd?, projectedSpendUsd?, note? }. Anything else is dropped so no id or key can ride along.
+// A reading: { used, limit, unit, spendUsd?, projectedSpendUsd?, note?, estimate? }. Anything else is dropped so no id or key can
+// ride along. `estimate` names how a reader that measures nothing got its figure, so the figure is never labelled measured.
+const READING_ESTIMATES = new Set(['list price', 'pricing', 'hand-entered']);
 export function sanitizeReading(reading) {
   if (!reading) return null;
   const number = value => (Number.isFinite(value) ? Number(value) : null);
@@ -22,6 +24,7 @@ export function sanitizeReading(reading) {
     percent: used !== null && limit ? Math.round((used / limit) * 1000) / 10 : null,
     spendUsd: number(reading.spendUsd), projectedSpendUsd: number(reading.projectedSpendUsd),
     note: typeof reading.note === 'string' ? reading.note.slice(0, 160) : null,
+    estimate: READING_ESTIMATES.has(reading.estimate) ? reading.estimate : null,
   };
 }
 
@@ -50,7 +53,8 @@ export async function buildSnapshot({ services, readers, now = new Date() }) {
         spendUsd: estimate.monthlyUsd, projectedSpendUsd: estimate.monthlyUsd, limitText: estimate.limit,
         note: [estimate.note, reading.note].filter(Boolean).join('; ').slice(0, 160) || null,
       });
-    } else if (reading) rows.push({ ...base, status: 'ok', basis: 'measured', error: null, ...reading });
+    } else if (reading?.estimate) rows.push({ ...base, ...reading, status: 'estimated', basis: `estimated (${reading.estimate})`, error: null });
+    else if (reading) rows.push({ ...base, status: 'ok', basis: 'measured', error: null, ...reading });
     else if (estimate) {
       rows.push({
         ...base, status: estimate.unconfirmed ? 'unconfirmed' : 'estimated', basis: `estimated (${estimate.basis})`, error: null,
@@ -180,7 +184,7 @@ export function renderPage(snapshot, alerts = []) {
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitsy costs</title>
 <style>${STYLE}</style></head><body><main>
-<h1>Fitsy cost monitor</h1><p class="sub">Refreshed ${escapeHtml(fresh)}. Measured figures come from provider reads; estimated rows use list prices or free-tier status.</p>
+<h1>Fitsy cost monitor</h1><p class="sub">Refreshed ${escapeHtml(fresh)}. Measured figures come from provider usage reads; estimated rows use list prices, pricing rules, free-tier status or hand-entered figures.</p>
 ${alerts.map(text => `<div class="alert">${escapeHtml(text)}</div>`).join('\n')}
 <div class="kpis">${kpis}</div>
 <h2>Spend by service</h2><div class="panel">${chart}<div class="legend">Solid bars are measured, striped bars are estimated (list price).</div></div>
