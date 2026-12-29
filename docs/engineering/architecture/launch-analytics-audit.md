@@ -153,7 +153,7 @@ Stored ingestion metadata can differ from this client allowlist, as the live pro
 | `$set` | Filter permits SDK identity updates; no direct application `setPersonProperties` call. | Only valid `email` in top-level `$set`; **0 events**. |
 | Alias / `$create_alias` | No app or backend alias calls; the privacy filter rejects `$create_alias`. | None. |
 | `resetAnalyticsSession` | [Reset call](../../../apps/mobile/lib/analytics.ts#L58) from [SIGNED_OUT](../../../apps/mobile/lib/useAuthAnalytics.ts#L19); clears identity. | A local SDK reset, not an application `$reset` capture event. |
-| `$feature_flag_called` | SDK flag reads in [floating nav](../../../apps/mobile/lib/useFloatingNavFlag.ts#L14), [shuffle](../../../apps/mobile/lib/useShuffleFlag.ts#L11), and [development iOS map](../../../apps/mobile/lib/useMapSearchFlag.ts#L14). | `$feature_flag`, `$feature_flag_response`, common SDK fields; **17 events, 10 people**. |
+| `$feature_flag_called` | SDK flag reads in [shuffle](../../../apps/mobile/lib/useShuffleFlag.ts#L11) and [development iOS map](../../../apps/mobile/lib/useMapSearchFlag.ts#L14); floating nav read its flag until it became the default. | `$feature_flag`, `$feature_flag_response`, common SDK fields; **17 events, 10 people**. |
 | Lifecycle / screen / touch / replay | Disabled in current setup; other `$` events are rejected except `$identify`, `$set`, `$feature_flag_called`. | Historical W data: `Application Backgrounded` **50**, `Application Became Active` **51**, `Application Opened` **27**, each for one person. |
 
 There are no application person properties for staff/test status, LA cohort, signup/install source, or analytics consent.

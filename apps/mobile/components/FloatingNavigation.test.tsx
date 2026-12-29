@@ -72,23 +72,15 @@ function open(url = '/search', bottom = 34, search = () => <Search />) {
   return renderJourney(url, routeMap);
 }
 
-it.each([undefined, false, 'true', 'control'])('keeps the current bar and original content spacing when the flag is %s', async value => {
+// Product decision: the floating bar is the main app's default navigation, whatever the retired flag says.
+it.each([undefined, false, true, 'control'])('shows the floating bar in release builds when PostHog returns %s for floating-nav', async value => {
   flag = value;
   const screen = open();
   await screen.findByTestId('discovery-map');
-  expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(0);
-  await act(async () => fireEvent.press(screen.getByTestId('map-search-entry')));
-  await screen.findByTestId('discovery-list');
-  expect(screen.queryByTestId('floating-tab-bar')).toBeNull();
-  expect(screen.getByText('SAVED')).toBeTruthy();
-  expect(screen.getByText('PROFILE')).toBeTruthy();
-  expect(StyleSheet.flatten(screen.getByTestId('discovery-list').props.contentContainerStyle).paddingBottom).toBe(28);
-  await act(async () => fireEvent.press(screen.getByTestId('tab-saved')));
-  await screen.findByText('Rice bowl');
-  expect(StyleSheet.flatten(screen.getByTestId('saved-content').props.contentContainerStyle).paddingBottom).toBe(32);
-  await act(async () => fireEvent.press(screen.getByTestId('tab-profile')));
-  await screen.findByTestId('profile-scroll');
-  expect(StyleSheet.flatten(screen.getByTestId('profile-scroll').props.contentContainerStyle).paddingBottom).toBe(100);
+  expect(screen.getByTestId('floating-tab-bar')).toBeTruthy();
+  expect(screen.queryByText('SAVED')).toBeNull();
+  expect(screen.queryByText('PROFILE')).toBeNull();
+  expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(64 + 8 + 34);
 });
 
 it.each([0, 21, 34])('keeps every tab reachable and its last content above the capsule with a %spt safe area', async bottom => {
@@ -133,74 +125,64 @@ it.each([0, 21, 34])('keeps every tab reachable and its last content above the c
   expect(screen.getPathname()).toBe('/profile');
 });
 
-it('switches the bar and clearance together when remote flags arrive or are disabled', async () => {
+it('keeps the floating bar and its clearance when remote flags arrive or change', async () => {
   flag = undefined;
   const screen = open();
   await screen.findByTestId('discovery-map');
-  expect(screen.queryByTestId('floating-tab-bar')).toBeNull();
-  expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(0);
-  await act(async () => { flag = true; listeners.forEach(update => update()); });
   expect(screen.getByTestId('floating-tab-bar')).toBeTruthy();
   expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(106);
   await act(async () => { flag = false; listeners.forEach(update => update()); });
-  expect(screen.queryByTestId('floating-tab-bar')).toBeNull();
-  expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(0);
+  expect(screen.getByTestId('floating-tab-bar')).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId('map-tray').props.style).marginBottom).toBe(106);
   await act(async () => fireEvent.press(screen.getByTestId('map-search-entry')));
   await screen.findByTestId('discovery-list');
-  expect(StyleSheet.flatten(screen.getByTestId('discovery-list').props.contentContainerStyle).paddingBottom).toBe(28);
   await act(async () => { flag = true; listeners.forEach(update => update()); });
+  await act(async () => { flag = false; listeners.forEach(update => update()); });
   expect(screen.getByTestId('floating-tab-bar')).toBeTruthy();
   expect(StyleSheet.flatten(screen.getByTestId('discovery-list').props.contentContainerStyle).paddingBottom).toBe(134);
-  await act(async () => { flag = false; listeners.forEach(update => update()); });
-  expect(screen.queryByTestId('floating-tab-bar')).toBeNull();
-  expect(StyleSheet.flatten(screen.getByTestId('discovery-list').props.contentContainerStyle).paddingBottom).toBe(28);
   expect(screen.getPathname()).toBe('/search');
 });
 
-it('fails closed on flag errors and removes the SDK listener on unmount', () => {
+it('keeps the floating bar when flag reads fail', () => {
   flagError = true;
-  const { result, unmount } = renderHook(() => useFloatingNavFlag());
-  expect(result.current).toBe(false);
-  act(() => { flagError = false; listeners.forEach(update => update()); });
+  const { result } = renderHook(() => useFloatingNavFlag());
   expect(result.current).toBe(true);
-  act(() => { flagError = true; listeners.forEach(update => update()); });
-  expect(result.current).toBe(false);
-  unmount();
-  expect(listeners.size).toBe(0);
 });
 
-it('fails closed when the SDK cannot initialize', () => {
+it('keeps the floating bar when the analytics SDK cannot initialize', () => {
   jest.mocked(PostHog).mockImplementation(() => { throw new Error('SDK unavailable'); });
   const { result } = renderHook(() => useFloatingNavFlag());
-  expect(result.current).toBe(false);
+  expect(result.current).toBe(true);
 });
 
 it.each(['0', '1'])('ignores the local capture parameter in release mode (%s)', value => {
-  flag = value === '0';
+  flag = false;
   const { result } = renderHook(() => useFloatingNavFlag(value));
-  expect(result.current).toBe(flag);
+  expect(result.current).toBe(true);
 });
 
-it.each(['true', '', 'false', '01'])('rejects an invalid Debug capture parameter (%s)', value => {
+it.each(['true', '', 'false', '01'])('keeps the floating bar for an invalid Debug capture parameter (%s)', value => {
   Object.defineProperty(globalThis, '__DEV__', { value: true, configurable: true });
   flag = false;
   const { result } = renderHook(() => useFloatingNavFlag(value));
-  expect(result.current).toBe(false);
+  expect(result.current).toBe(true);
 });
 
-it('keeps the Debug opt-in across tab switches and allows an explicit off capture', async () => {
+it('keeps the Debug off capture across tab switches and the floating bar for an explicit on capture', async () => {
   Object.defineProperty(globalThis, '__DEV__', { value: true, configurable: true });
-  flag = false;
-  const screen = open('/search?floatingNavDebug=1');
-  await screen.findByTestId('floating-tab-bar');
-  await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Profile' })));
-  await screen.findByTestId('profile-scroll');
-  expect(screen.getByTestId('floating-tab-bar')).toBeTruthy();
-  screen.unmount();
   flag = true;
   const off = open('/search?floatingNavDebug=0');
   await off.findByTestId('discovery-list');
   expect(off.queryByTestId('floating-tab-bar')).toBeNull();
+  expect(StyleSheet.flatten(off.getByTestId('discovery-list').props.contentContainerStyle).paddingBottom).toBe(28);
+  await act(async () => fireEvent.press(off.getByTestId('tab-profile')));
+  await off.findByTestId('profile-scroll');
+  expect(off.queryByTestId('floating-tab-bar')).toBeNull();
+  expect(off.getByText('SAVED')).toBeTruthy();
+  off.unmount();
+  flag = false;
+  const on = open('/search?floatingNavDebug=1');
+  await on.findByTestId('floating-tab-bar');
 });
 
 it('honors a prevented tab press and still supports tab long presses', async () => {

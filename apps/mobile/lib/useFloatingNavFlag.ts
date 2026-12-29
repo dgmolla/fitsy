@@ -1,27 +1,16 @@
 import { useEffect, useState } from 'react';
-import { getPostHogClient } from './analytics';
 
-/** Only the boolean true enables release builds; local captures never change PostHog. */
+/**
+ * The floating bar is the default for every build and no longer reads the PostHog `floating-nav` flag.
+ * Only an explicit Debug selection of '0' brings back the previous bar, for side-by-side captures.
+ */
 export function useFloatingNavFlag(debugOverride?: string): boolean {
-  const [enabled, setEnabled] = useState(false);
   const [localOverride, setLocalOverride] = useState<boolean>();
-  useEffect(() => {
-    try {
-      const client = getPostHogClient();
-      const update = () => {
-        try { setEnabled(client.getFeatureFlag?.('floating-nav') === true); }
-        catch { setEnabled(false); }
-      };
-      const unsubscribe = client.onFeatureFlags?.(update);
-      update();
-      return unsubscribe;
-    } catch { setEnabled(false); }
-  }, []);
   useEffect(() => {
     // Keep an explicit Debug selection across tab switches, until layout unmount.
     if (__DEV__ && (debugOverride === '1' || debugOverride === '0')) {
       setLocalOverride(debugOverride === '1');
     }
   }, [debugOverride]);
-  return __DEV__ && localOverride !== undefined ? localOverride : enabled;
+  return __DEV__ && localOverride !== undefined ? localOverride : true;
 }
