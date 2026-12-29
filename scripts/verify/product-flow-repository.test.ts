@@ -46,19 +46,25 @@ test('a test-only split retains product acceptance while a flow edit invalidates
   expect(afterJs.acceptance).not.toBe(afterFlow.acceptance);
 });
 
+// #999, and main's content, metrics and reel tooling commits that voided two passing native runs.
 test('tooling the native flows never run does not void acceptance, while the sim harness still does', () => {
   fixtureGit(['init', '-q', dir]);
-  for (const path of ['apps/mobile/lib/paywall.tsx', 'scripts/sim/product-flow.mjs', 'scripts/oncall/trigger.mjs', 'scripts/deploy/ota.sh',
-    'scripts/dev/cleanup-worktrees.mjs', 'scripts/dev/check-external-config.mjs', 'scripts/deploy/env-manifest.mjs', 'scripts/phase1-run.ts']) {
+  const tooling = ['scripts/oncall/trigger.mjs', 'scripts/deploy/ota.sh', 'scripts/dev/cleanup-worktrees.mjs', 'scripts/phase1-run.ts',
+    'scripts/content/menu-posts.py', 'scripts/content/fonts/TikTokSans.ttf', 'scripts/metrics/sources.mjs', 'scripts/metrics/dashboard.html',
+    'scripts/cost/collect.mjs', 'scripts/reels/dish-candidates.ts', 'scripts/posthog/launch-dashboard.mjs', 'scripts/secrets/reel-voice.sh',
+    'scripts/gen/route.sh', 'scripts/security/supabase-audit.sql', 'scripts/cache/ue-discovered-urls.json'];
+  const harness = ['scripts/sim/product-flow.mjs', 'scripts/dev/check-external-config.mjs', 'scripts/deploy/env-manifest.mjs',
+    'apps/mobile/lib/paywall.tsx'];
+  for (const path of [...tooling, ...harness]) {
     mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), 'v1');
   }
   fixtureGit(['-C', dir, 'add', '.']);
   const hash = () => evaluate(`gate.inputHash(${JSON.stringify(dir)})`).stdout;
   const base = hash();
-  for (const path of ['scripts/oncall/trigger.mjs', 'scripts/deploy/ota.sh', 'scripts/dev/cleanup-worktrees.mjs', 'scripts/phase1-run.ts']) {
+  for (const path of tooling) {
     writeFileSync(join(dir, path), 'v2'); expect(hash()).toBe(base);
   }
-  for (const path of ['scripts/sim/product-flow.mjs', 'scripts/dev/check-external-config.mjs', 'scripts/deploy/env-manifest.mjs', 'apps/mobile/lib/paywall.tsx']) {
+  for (const path of harness) {
     const before = hash(); writeFileSync(join(dir, path), 'v2'); expect(hash()).not.toBe(before);
   }
 });
