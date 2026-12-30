@@ -7,7 +7,7 @@ describeIfDb('server-only application data (real Postgres)', () => {
   const prisma = new PrismaClient();
   afterAll(() => prisma.$disconnect());
 
-  test('all application models have RLS and no PUBLIC, anon or authenticated table grants', async () => {
+  test('every non-extension public table has RLS and no PUBLIC, anon or authenticated table grants', async () => {
     const models = Prisma.dmmf.datamodel.models.map(model => model.dbName ?? model.name);
     const rows = await prisma.$queryRaw<{ name: string; rls: boolean; clientGrants: bigint }[]>`
       SELECT c.relname AS name, c.relrowsecurity AS rls,
@@ -15,10 +15,11 @@ describeIfDb('server-only application data (real Postgres)', () => {
           LEFT JOIN pg_roles r ON r.oid = acl.grantee
           WHERE acl.grantee = 0 OR r.rolname IN ('anon', 'authenticated')) AS "clientGrants"
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind = 'r'`;
-    for (const model of models) {
-      expect(rows.find(row => row.name === model)).toEqual({ name: model, rls: true, clientGrants: 0n });
-    }
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+        AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e')`;
+    expect(rows.map(row => row.name)).toEqual(expect.arrayContaining(models));
+    // Covers raw-SQL tables outside schema.prisma too; extension-owned tables are outside the project's control.
+    for (const row of rows) expect(row).toEqual({ name: row.name, rls: true, clientGrants: 0n });
     // The server connection still reads the same data after RLS is enabled.
     await expect(prisma.restaurant.count()).resolves.toBeGreaterThanOrEqual(0);
   });
