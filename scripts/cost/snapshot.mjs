@@ -12,7 +12,9 @@ export function loadInventory(root) {
   return JSON.parse(readFileSync(resolve(root, 'docs/engineering/devops/cost-inventory.json'), 'utf8')).services;
 }
 
-// A reading: { used, limit, unit, spendUsd?, projectedSpendUsd?, note? }. Anything else is dropped so no id or key can ride along.
+// A reading: { used, limit, unit, spendUsd?, projectedSpendUsd?, note?, estimate? }. Anything else is dropped so no id or key can
+// ride along. `estimate` names how a reader that measures nothing got its figure, so the figure is never labelled measured.
+const READING_ESTIMATES = new Set(['list price', 'pricing', 'hand-entered']);
 export function sanitizeReading(reading) {
   if (!reading) return null;
   const number = value => (Number.isFinite(value) ? Number(value) : null);
@@ -22,6 +24,7 @@ export function sanitizeReading(reading) {
     percent: used !== null && limit ? Math.round((used / limit) * 1000) / 10 : null,
     spendUsd: number(reading.spendUsd), projectedSpendUsd: number(reading.projectedSpendUsd),
     note: typeof reading.note === 'string' ? reading.note.slice(0, 160) : null,
+    estimate: READING_ESTIMATES.has(reading.estimate) ? reading.estimate : null,
   };
 }
 
@@ -35,7 +38,23 @@ function sanitizeEstimate(estimate) {
   };
 }
 
-export async function buildSnapshot({ services, readers, now = new Date() }) {
+// Date.parse rolls a day past the month's end into the next month (2026-02-30 reads as Mar 2), so only a round trip proves a real day.
+export function isDay(day) {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? Date.parse(`${day}T12:00:00Z`) : NaN;
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day;
+}
+
+// A saved charge, read from a billing page: { usd, chargedOn: 'YYYY-MM-DD', cycle?: 'month' | 'year', fitsyShare?: 0 to 1 }.
+// The share is the part of an account that serves Fitsy, for an account that also pays for other work.
+export function sanitizeCharge(charge) {
+  if (!charge || !Number.isFinite(charge.usd) || charge.usd < 0 || !isDay(charge.chargedOn)) return null;
+  if (![undefined, 'month', 'year'].includes(charge.cycle)) return null;
+  const share = charge.fitsyShare ?? 1;
+  if (!Number.isFinite(share) || share < 0 || share > 1) return null;
+  return { usd: Number(charge.usd), chargedOn: charge.chargedOn, cycle: charge.cycle ?? 'month', fitsyShare: Number(share) };
+}
+
+export async function buildSnapshot({ services, readers, charges = {}, now = new Date() }) {
   const rows = [];
   for (const service of services) {
     let reading = null, error = null;
@@ -50,7 +69,8 @@ export async function buildSnapshot({ services, readers, now = new Date() }) {
         spendUsd: estimate.monthlyUsd, projectedSpendUsd: estimate.monthlyUsd, limitText: estimate.limit,
         note: [estimate.note, reading.note].filter(Boolean).join('; ').slice(0, 160) || null,
       });
-    } else if (reading) rows.push({ ...base, status: 'ok', basis: 'measured', error: null, ...reading });
+    } else if (reading?.estimate) rows.push({ ...base, ...reading, status: 'estimated', basis: `estimated (${reading.estimate})`, error: null });
+    else if (reading) rows.push({ ...base, status: 'ok', basis: 'measured', error: null, ...reading });
     else if (estimate) {
       rows.push({
         ...base, status: estimate.unconfirmed ? 'unconfirmed' : 'estimated', basis: `estimated (${estimate.basis})`, error: null,
@@ -58,15 +78,30 @@ export async function buildSnapshot({ services, readers, now = new Date() }) {
         limitText: estimate.limit, note: estimate.note,
       });
     } else rows.push({ ...base, status: 'manual/unknown', basis: 'unknown', error: null });
+    const charge = sanitizeCharge(charges[service.name]);
+    const row = rows[rows.length - 1];
+    // What was billed replaces a price-list, pricing or hand-entered figure. A provider's usage read stays, since it counts usage
+    // a charge made earlier in the month does not cover yet.
+    if (charge && row.basis !== 'measured') {
+      const monthly = round2((charge.cycle === 'year' ? charge.usd / 12 : charge.usd) * charge.fitsyShare);
+      Object.assign(row, {
+        status: 'billed', basis: `billed (${charge.chargedOn})`, error: null, spendUsd: monthly, projectedSpendUsd: monthly,
+        chargedUsd: charge.usd, chargedOn: charge.chargedOn, cycle: charge.cycle, fitsyShare: charge.fitsyShare,
+        note: `$${charge.usd.toFixed(2)} charged ${charge.chargedOn}${charge.cycle === 'year' ? ' for a year' : ''}, Fitsy share ${Math.round(charge.fitsyShare * 100)}%`,
+      });
+    }
   }
   const measured = rows.filter(row => row.basis === 'measured');
   const estimated = rows.filter(row => row.basis.startsWith('estimated'));
+  const billed = rows.filter(row => row.basis.startsWith('billed'));
   const totalSpend = measured.reduce((sum, row) => sum + (row.spendUsd ?? 0), 0);
   const totalProjected = measured.reduce((sum, row) => sum + (row.projectedSpendUsd ?? row.spendUsd ?? 0), 0);
   const totalEstimated = estimated.reduce((sum, row) => sum + (row.spendUsd ?? 0), 0);
+  const totalBilled = billed.reduce((sum, row) => sum + row.spendUsd, 0);
   return {
     version: 2, refreshedAt: now.toISOString(), totalSpendUsd: round2(totalSpend), totalProjectedUsd: round2(totalProjected),
-    totalEstimatedUsd: round2(totalEstimated), totalProjectedWithEstimatesUsd: round2(totalProjected + totalEstimated),
+    totalEstimatedUsd: round2(totalEstimated), totalBilledUsd: round2(totalBilled),
+    totalProjectedWithEstimatesUsd: round2(totalProjected + totalEstimated + totalBilled),
     fixedMonthlyUsd: round2(rows.reduce((sum, row) => sum + row.fixedMonthlyUsd, 0)),
     freeTierCount: rows.filter(row => row.basis !== 'unknown' && (row.projectedSpendUsd ?? row.spendUsd) === 0).length,
     services: rows,
@@ -92,6 +127,7 @@ const pillFor = row => {
     if (row.percent >= 100) return { label: 'over', tone: 'red' };
     if (row.percent >= 80) return { label: 'near limit', tone: 'orange' };
   }
+  if (row.status === 'billed') return { label: 'billed', tone: 'green' };
   return row.status === 'estimated' ? { label: 'estimated', tone: 'blue' } : { label: 'ok', tone: 'green' };
 };
 
@@ -143,7 +179,7 @@ export function renderPage(snapshot, alerts = []) {
   const kpis = [
     kpi('Spend this month (measured)', money(snapshot.totalSpendUsd), 'from provider reads'),
     kpi('Projected month end (measured)', money(snapshot.totalProjectedUsd), 'measured services only'),
-    kpi('Projected incl. estimates', money(snapshot.totalProjectedWithEstimatesUsd ?? snapshot.totalProjectedUsd), `${money(snapshot.totalEstimatedUsd ?? 0)} of it estimated`),
+    kpi('Projected incl. estimates and charges', money(snapshot.totalProjectedWithEstimatesUsd ?? snapshot.totalProjectedUsd), `${money(snapshot.totalEstimatedUsd ?? 0)} estimated, ${money(snapshot.totalBilledUsd ?? 0)} billed`),
     kpi('Fixed monthly commitments', money(snapshot.fixedMonthlyUsd ?? 0), 'plans and annual fees'),
     kpi('Services at $0', String(snapshot.freeTierCount ?? 0), `of ${snapshot.services.length} services`),
     kpi('Data freshness', freshShort, freshHint, true),
@@ -152,7 +188,7 @@ export function renderPage(snapshot, alerts = []) {
   const spendRows = snapshot.services.filter(row => (row.spendUsd ?? 0) > 0).sort((a, b) => (b.spendUsd ?? 0) - (a.spendUsd ?? 0));
   const maxSpend = Math.max(...spendRows.map(row => row.spendUsd), 0.01);
   const chart = spendRows.length === 0 ? '<p class="empty">No service has a spend above $0 yet.</p>' : spendRows.map(row => {
-    const kind = row.basis === 'measured' ? 'measured' : 'estimated';
+    const kind = row.basis === 'measured' || row.status === 'billed' ? 'measured' : 'estimated';
     return `<div class="row"><div class="name" title="${escapeHtml(row.name)}">${escapeHtml(row.name)}</div><div class="track"><div class="fill ${kind}" style="width:${Math.max(2, Math.round((row.spendUsd / maxSpend) * 100))}%"></div></div><div class="num">${money(row.spendUsd)}</div></div>`;
   }).join('\n');
 
@@ -180,10 +216,10 @@ export function renderPage(snapshot, alerts = []) {
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fitsy costs</title>
 <style>${STYLE}</style></head><body><main>
-<h1>Fitsy cost monitor</h1><p class="sub">Refreshed ${escapeHtml(fresh)}. Measured figures come from provider reads; estimated rows use list prices or free-tier status.</p>
+<h1>Fitsy cost monitor</h1><p class="sub">Refreshed ${escapeHtml(fresh)}. Measured figures come from provider usage reads and billed rows from saved charges; estimated rows use list prices, pricing rules, free-tier status or hand-entered figures.</p>
 ${alerts.map(text => `<div class="alert">${escapeHtml(text)}</div>`).join('\n')}
 <div class="kpis">${kpis}</div>
-<h2>Spend by service</h2><div class="panel">${chart}<div class="legend">Solid bars are measured, striped bars are estimated (list price).</div></div>
+<h2>Spend by service</h2><div class="panel">${chart}<div class="legend">Solid bars are measured or billed, striped bars are estimated.</div></div>
 <h2>Quota usage</h2><div class="panel">${quotas}</div>
 <h2>All services</h2><div class="scroll"><table id="services"><thead><tr><th>Service</th><th>Plan</th><th>Basis</th><th>Monthly cost</th><th>Usage vs limit</th><th>Source</th><th>Status</th></tr></thead><tbody>
 ${tableRows}

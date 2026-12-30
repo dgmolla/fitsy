@@ -119,6 +119,44 @@
       "monitor": "none yet"
     },
     {
+      "name": "OpenRouter",
+      "envPrefixes": [
+        "OPENROUTER"
+      ],
+      "plan": "prepaid credits, usage based",
+      "pricing": "https://openrouter.ai/pricing",
+      "watch": "credits used per month (reel narration, model evals)",
+      "monitor": "none yet",
+      "note": "No cost reader yet, so its cost is unknown."
+    },
+    {
+      "name": "Claude subscription",
+      "envPrefixes": [],
+      "plan": "Claude Max, billed monthly",
+      "pricing": "https://claude.com/pricing",
+      "watch": "plan tier and usage limits",
+      "monitor": "saved charge in ~/.config/fitsy/cost-billed.json",
+      "note": "Its cost is the saved charge; without one it is unknown."
+    },
+    {
+      "name": "Grok subscription",
+      "envPrefixes": [],
+      "plan": "X subscription with Grok, billed monthly",
+      "pricing": "https://grok.com/plans",
+      "watch": "plan tier and renewal",
+      "monitor": "saved charge in ~/.config/fitsy/cost-billed.json",
+      "note": "Its cost is the saved charge; without one it is unknown."
+    },
+    {
+      "name": "Infinitary",
+      "envPrefixes": [],
+      "plan": "free, open source app; agents use the Claude and Grok subscriptions above",
+      "pricing": "https://getinfinitary.com",
+      "watch": "any charge of its own",
+      "monitor": "none yet",
+      "note": "Whether it bills anything of its own is unconfirmed, so its cost is unknown rather than $0."
+    },
+    {
       "name": "Jina",
       "envPrefixes": [
         "JINA"
@@ -155,32 +193,22 @@
       "envPrefixes": [
         "BRAVE"
       ],
-      "plan": "prepaid credits",
+      "plan": "prepaid credits, $5 per 1K requests when used",
       "pricing": "https://brave.com/search/api/",
       "watch": "queries per month",
       "monitor": "none yet",
-      "estimate": {
-        "basis": "list price",
-        "monthlyUsd": 0,
-        "limit": "prepaid credits, $5 per 1K requests when used",
-        "note": "usage unmeasured"
-      }
+      "note": "Usage is unmeasured, so its cost is unknown rather than $0."
     },
     {
       "name": "Google Places",
       "envPrefixes": [
         "GOOGLE"
       ],
-      "plan": "usage based",
+      "plan": "usage based; 1,000 free photo events per month, then $7 per 1K",
       "pricing": "https://mapsplatform.google.com/pricing/",
       "watch": "requests per month",
       "monitor": "none yet",
-      "estimate": {
-        "basis": "list price",
-        "monthlyUsd": 0,
-        "limit": "1,000 free photo events per month, then $7 per 1K",
-        "note": "usage unmeasured, photo fallback only"
-      }
+      "note": "Photo fallback only. Usage is unmeasured, so its cost is unknown rather than $0."
     },
     {
       "name": "Slack",
@@ -208,6 +236,22 @@
         "note": "renewal date unread"
       },
       "fixedMonthlyUsd": 8.25
+    },
+    {
+      "name": "fitsy.org domain",
+      "envPrefixes": [],
+      "plan": "annual .org registration, registrar unconfirmed",
+      "pricing": "https://pir.org/",
+      "watch": "renewal date",
+      "monitor": "none yet",
+      "estimate": {
+        "basis": "list price",
+        "monthlyUsd": 1,
+        "limit": "about $12 a year",
+        "note": "about $12 a year per costs.md, unconfirmed",
+        "unconfirmed": true
+      },
+      "fixedMonthlyUsd": 1
     },
     {
       "name": "GitHub Actions",

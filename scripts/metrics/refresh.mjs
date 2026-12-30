@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Writes the metrics dashboard snapshot from read-only provider reads. Outputs live in ~/.config/fitsy/metrics, never in the
-// repository: snapshot.json (published beside the page), history.jsonl (one line a day for point-in-time numbers) and
-// fitsy-metrics.html (the page with the snapshot inlined, for opening without claude.ai). See
-// docs/engineering/devops/metrics-dashboard.md.
+// repository: snapshot.json (published beside the page), data.json (the metrics widget's feed, cut from the same snapshot),
+// history.jsonl (one line a day for point-in-time numbers) and fitsy-metrics.html (the page with the snapshot inlined, for opening
+// without claude.ai). See docs/engineering/devops/metrics-dashboard.md.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect } from '../cost/collect.mjs';
-import { vercelPlanReader } from '../cost/readers.mjs';
+import { costKeys, vercelPlanReader } from '../cost/readers.mjs';
+import { netProfit, widgetData } from './profit.mjs';
 import { configure, dayOf, SOURCES } from './sources.mjs';
 
 export const SNAPSHOT_SLOT = '<script id="inline-snapshot" type="application/json"></script>';
@@ -81,14 +82,19 @@ export async function refresh({ home = process.env.HOME, env = process.env, now 
   const history = [...readHistory(historyFile).filter(row => row.date !== day), historyRow(snapshot, day)];
   // Rows come back from disk, so they pass the same field list as a new one.
   snapshot.history = history.slice(-90).map(row => Object.fromEntries(Object.keys(historyRow({}, day)).map(key => [key, row[key] ?? null])));
+  snapshot.profit = netProfit(snapshot, now);
 
   const published = JSON.stringify(snapshot);
+  const widget = JSON.stringify(widgetData(snapshot));
   const page = inlinePage(readFileSync(PAGE, 'utf8'), snapshot);
-  if (secrets.some(secret => published.includes(secret) || page.includes(secret))) {
+  // The cost collector's keys count too: its figures reach the snapshot through cost-snapshot.json.
+  const keys = [...secrets, ...costKeys({ home })];
+  if (keys.some(secret => published.includes(secret) || widget.includes(secret) || page.includes(secret))) {
     throw new Error('A key value reached the snapshot; nothing was written');
   }
   atomicWrite(historyFile, `${history.map(row => JSON.stringify(row)).join('\n')}\n`);
   atomicWrite(resolve(dir, 'snapshot.json'), `${published}\n`);
+  atomicWrite(resolve(dir, 'data.json'), `${widget}\n`);
   atomicWrite(resolve(dir, 'fitsy-metrics.html'), page);
   return { snapshot, dir };
 }
@@ -105,5 +111,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const source of Object.values(snapshot.sources)) {
     process.stdout.write(`${source.label}: ${source.status}${source.status === 'connected' ? '' : ` (${source.note})`}\n`);
   }
-  process.stdout.write(`wrote ${dir}/snapshot.json, history.jsonl and fitsy-metrics.html\n`);
+  const { netProfit: profit, period } = snapshot.profit;
+  process.stdout.write(`Net profit, ${period.label}: ${profit.status}${profit.gaps.length ? ` (${profit.gaps.length} gaps)` : ''}\n`);
+  process.stdout.write(`wrote ${dir}/snapshot.json, data.json, history.jsonl and fitsy-metrics.html\n`);
 }

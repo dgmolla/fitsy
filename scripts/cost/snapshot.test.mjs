@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSnapshot, evaluateAlerts, renderPage, sanitizeReading } from './snapshot.mjs';
+import { buildSnapshot, evaluateAlerts, renderPage, sanitizeCharge, sanitizeReading } from './snapshot.mjs';
 
 const services = [
   { name: 'Upstash Redis', plan: 'pay as you go', pricing: 'https://upstash.com/pricing/redis', watch: 'daily commands' },
@@ -10,7 +10,8 @@ const services = [
 
 test('readings are sanitized so extra fields such as keys or ids cannot ride along', () => {
   const clean = sanitizeReading({ used: 90, limit: 100, unit: 'commands', apiKey: 'sk_secret', accountId: 'acct_123', note: 'ok' });
-  assert.deepEqual(Object.keys(clean).sort(), ['limit', 'note', 'percent', 'projectedSpendUsd', 'spendUsd', 'unit', 'used']);
+  assert.deepEqual(Object.keys(clean).sort(), ['estimate', 'limit', 'note', 'percent', 'projectedSpendUsd', 'spendUsd', 'unit', 'used']);
+  assert.equal(sanitizeReading({ spendUsd: 1, estimate: 'sk_secret' }).estimate, null);
   assert.equal(clean.percent, 90);
   assert.equal(JSON.stringify(clean).includes('sk_secret'), false);
 });
@@ -94,6 +95,49 @@ test('estimated rows are labelled, kept out of measured totals and replaced by a
   assert.deepEqual(evaluateAlerts(snapshot, { totalProjectedUsd: 9 }), [], 'estimates never raise the projection alert');
   const replaced = await buildSnapshot({ services: inventory, readers: { Sentry: async () => ({ used: 10, limit: 5000, unit: 'errors', spendUsd: 0 }) } });
   assert.equal(replaced.services.find(row => row.name === 'Sentry').basis, 'measured');
+});
+
+// Intent: the Dec 29 billing relay, which asked to prefer actual charges, label them with their charge date and count a per-item Fitsy
+// share. The amounts are made up.
+test('a saved charge replaces a list price or hand-entered figure with Fitsy\'s share of the bill, never a measured read', async () => {
+  const snapshot = await buildSnapshot({
+    services: inventory,
+    readers: { Measured: async () => ({ spendUsd: 3, projectedSpendUsd: 9 }), Supabase: async () => ({ used: 52, unit: 'API requests' }) },
+    charges: {
+      Measured: { usd: 99, chargedOn: '2026-12-01' },
+      Supabase: { usd: 34.35, chargedOn: '2026-12-25' },
+      Nothing: { usd: 120, chargedOn: '2026-03-01', cycle: 'year', fitsyShare: 0.5 },
+      Sentry: { usd: 5, chargedOn: 'Dec 9' },
+    },
+  });
+  const byName = Object.fromEntries(snapshot.services.map(row => [row.name, row]));
+  assert.deepEqual([byName.Supabase.basis, byName.Supabase.status, byName.Supabase.spendUsd, byName.Supabase.used], ['billed (2026-12-25)', 'billed', 34.35, 52]);
+  assert.equal(byName.Supabase.note, '$34.35 charged 2026-12-25, Fitsy share 100%');
+  assert.deepEqual([byName.Nothing.basis, byName.Nothing.spendUsd], ['billed (2026-03-01)', 5], 'a twelfth of $120, half of it Fitsy\'s');
+  assert.deepEqual([byName.Measured.basis, byName.Measured.spendUsd], ['measured', 3]);
+  assert.equal(byName.Sentry.basis, 'estimated (free tier)', 'a charge without a calendar date is ignored');
+  assert.deepEqual([snapshot.totalSpendUsd, snapshot.totalBilledUsd, snapshot.totalProjectedWithEstimatesUsd], [3, 39.35, 48.35]);
+  for (const charge of [{ usd: 5, chargedOn: '2026-12-01', fitsyShare: 1.5 }, { usd: 5, chargedOn: '2026-12-01', cycle: 'week' }, { usd: -5, chargedOn: '2026-12-01' },
+    { usd: 5, chargedOn: '2026-13-01' }, { usd: 5, chargedOn: '2026-02-30' }]) {
+    assert.equal(sanitizeCharge(charge), null, JSON.stringify(charge));
+  }
+});
+
+// Intent: a figure worked out from a price list or copied by hand is labelled estimated, never measured (Dec 29 net profit brief).
+test('a reading worked out from pricing or entered by hand is labelled estimated and kept out of measured totals', async () => {
+  const snapshot = await buildSnapshot({
+    services: inventory,
+    readers: {
+      Measured: async () => ({ spendUsd: 20, projectedSpendUsd: 20, estimate: 'list price' }),
+      Nothing: async () => ({ used: 3, unit: 'GB', spendUsd: 0.5, estimate: 'hand-entered' }),
+    },
+  });
+  const byName = Object.fromEntries(snapshot.services.map(row => [row.name, row]));
+  assert.equal(byName.Measured.basis, 'estimated (list price)');
+  assert.equal(byName.Measured.status, 'estimated');
+  assert.equal(byName.Nothing.basis, 'estimated (hand-entered)');
+  assert.equal(byName.Nothing.used, 3);
+  assert.equal(snapshot.totalSpendUsd, 0);
 });
 
 test('the dashboard shows KPI cards, a spend chart, quota bars, a sortable table with pills and the unconfirmed notes', async () => {

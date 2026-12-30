@@ -37,12 +37,13 @@ const feed = title => `<?xml version="1.0" encoding="UTF-8"?>
 // A Sales key of the same kind as App Store Connect's: a P-256 key in a PKCS #8 PEM, made for the tests.
 const SALES_PEM = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 
-async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)), env = {}, meta = () => new Response('{}', { status: 500 }), sales = null } = {}) {
+async function withHome(run, { title = 'What&#39;s in this drunken noodles from Pho VT? | East Hollywood eats #3', revenue = () => Response.json(revenuecat()), youtube = () => new Response(feed(title)), env = {}, meta = () => new Response('{}', { status: 500 }), sales = null, files = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'metrics-'));
   try {
     const config = join(home, '.config/fitsy');
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, 'revenuecat.env'), `REVENUECAT_METRICS_READ_KEY=${KEY}\nREVENUECAT_PROJECT_ID=proj1\n`);
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(config, name), content);
     if (sales) {
       writeFileSync(join(config, 'appstoreconnect.env'), 'ASC_VENDOR_NUMBER=80000001\nASC_KEY_ID=H9R7DK4G6Y\nASC_ISSUER_ID=issuer-1\n');
       mkdirSync(join(home, '.appstoreconnect'));
@@ -57,7 +58,7 @@ async function withHome(run, { title = 'What&#39;s in this drunken noodles from 
   } finally { rmSync(home, { recursive: true, force: true }); }
 }
 
-const written = out => ['snapshot.json', 'history.jsonl', 'fitsy-metrics.html'].map(name => readFileSync(join(out, name), 'utf8')).join('\n');
+const written = out => ['snapshot.json', 'data.json', 'history.jsonl', 'fitsy-metrics.html'].map(name => readFileSync(join(out, name), 'utf8')).join('\n');
 
 test('a source with no key file is not connected and carries no numbers', async () => {
   await withHome(async ({ out, start }) => {
@@ -98,13 +99,17 @@ test('a refused read of the keyless YouTube feed is a failed read, not a refused
   }, { youtube: () => new Response('denied', { status: 403 }) });
 });
 
-test('nothing is written when a read key turns up in a published field', async () => {
+// Intent: the Dec 29 brief's "Extend the secret check to data.json and to the cost collector's keys".
+const ANTHROPIC_ADMIN_KEY = 'sk-ant-admin01-fixture-cost-key-1234567890';
+test('nothing is written when a read key or a cost collector key turns up in a published field', async () => {
   const salesKeyLine = SALES_PEM.split('\n')[2];
-  for (const [key, options] of [[KEY, {}], [CHARTS_KEY, { env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY } }], [salesKeyLine, { sales: () => salesMissing(NO_SALES) }]]) {
+  for (const [key, options] of [
+    [KEY, {}], [CHARTS_KEY, { env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY } }], [salesKeyLine, { sales: () => salesMissing(NO_SALES) }],
+    [ANTHROPIC_ADMIN_KEY, { files: { 'anthropic.env': `ANTHROPIC_ADMIN_KEY=${ANTHROPIC_ADMIN_KEY}\n` } }],
+  ]) {
     await withHome(async ({ out, start }) => {
       await assert.rejects(start(), /key value reached the snapshot/);
-      assert.equal(existsSync(join(out, 'snapshot.json')), false);
-      assert.equal(existsSync(join(out, 'fitsy-metrics.html')), false);
+      for (const name of ['snapshot.json', 'data.json', 'fitsy-metrics.html']) assert.equal(existsSync(join(out, name)), false, name);
     }, { title: `Leaked ${key}`, ...options });
   }
 });
@@ -471,6 +476,31 @@ test('first-time downloads count only Fitsy first downloads, a day with no sales
   assert.equal(verify('sha256', Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url')), true);
 });
 
+// Intent: the captain's Dec 29 ask for a net profit number, counting what Apple pays after its commission and refunds. The purchase
+// and refund rows follow Apple's Sales report field meanings (a refund has negative Units); the amounts are made up.
+const YEARLY_ROW = { ...TRIAL_ROW, 'Promo Code': ' ', 'Order Type': ' ', 'Developer Proceeds': '20.99', 'Customer Price': '29.99' };
+test('proceeds add up per day and currency, a refund subtracts, another app is left out and a day without its report stays unknown', async () => {
+  const reports = {
+    '2026-12-18': [YEARLY_ROW, { ...YEARLY_ROW, SKU: 'other.yearly', 'Apple Identifier': '6700000001', 'Parent Identifier': 'other-ios-001' }],
+    '2026-12-19': [
+      { ...YEARLY_ROW, SKU: 'com.fitsy.mobile.monthly', 'Apple Identifier': '6778323034', Units: '2', 'Developer Proceeds': '3.49', 'Currency of Proceeds': 'EUR' },
+      { ...YEARLY_ROW, Units: '-1', 'Customer Price': '-29.99', Subscription: ' ' },
+    ],
+    '2026-12-17': [{ ...APP_ROW, 'Product Type Identifier': '1', Units: '1', 'Currency of Proceeds': ' ' }],
+  };
+  const fetchImpl = async url => {
+    const day = new URL(url).searchParams.get('filter[reportDate]');
+    return reports[day] ? salesReport(day, reports[day]) : salesMissing(day === '2026-12-20' ? NOT_YET : NO_SALES);
+  };
+  const { data } = await readAppStoreInstalls({ keyId: 'H9R7DK4G6Y', issuerId: 'issuer-1', privateKey: SALES_PEM, vendorNumber: '80000001', fetchImpl, now: NOW });
+  const byDay = Object.fromEntries(data.days.map(day => [day.date, day.proceeds]));
+  assert.deepEqual(byDay['2026-12-18'], { USD: 20.99 });
+  assert.deepEqual(byDay['2026-12-19'], { EUR: 6.98, USD: -20.99 });
+  assert.deepEqual(byDay['2026-12-17'], {}, 'a free download has no proceeds');
+  assert.deepEqual(byDay['2026-12-16'], {}, 'a day with no sales has no proceeds');
+  assert.equal(byDay['2026-12-20'], null);
+});
+
 test('a Sales report 404 that is neither no sales nor not yet made is a failed read', async () => {
   const fetchImpl = async () => salesMissing('The vendor number is not valid.');
   await assert.rejects(readAppStoreInstalls({ keyId: 'H9R7DK4G6Y', issuerId: 'issuer-1', privateKey: SALES_PEM, vendorNumber: '80000001', fetchImpl, now: NOW }), { status: 404 });
@@ -482,6 +512,37 @@ test('the refresh reads installs with the Sales key that appstoreconnect.env nam
     assert.equal(snapshot.sources.installs.status, 'connected');
     assert.equal(snapshot.installs.days.reduce((total, day) => total + day.downloads, 0), 1);
   }, { sales: day => day === '2026-12-18' ? salesReport(day, [{ ...APP_ROW, 'Product Type Identifier': '1', Units: '1' }]) : salesMissing(NO_SALES) });
+});
+
+// Intent: the captain's Dec 29 ask that the refresh feed the metrics widget "net profit / bottom line" first, from the same snapshot as
+// the dashboard. The cost file has the shape the cost collector writes; its figures are made up.
+const COST_FILE = JSON.stringify({
+  version: 2, refreshedAt: '2026-12-21T14:00:00.000Z', totalSpendUsd: 4.13, totalProjectedUsd: 6, totalProjectedWithEstimatesUsd: 37,
+  services: [
+    { name: 'Anthropic API', basis: 'measured', status: 'ok', spendUsd: 4.13, projectedSpendUsd: 6 },
+    { name: 'Vercel', basis: 'estimated (list price)', status: 'estimated', spendUsd: 31, projectedSpendUsd: 31 },
+    { name: 'Supabase', basis: 'billed (2026-12-05)', status: 'billed', spendUsd: 15.5, projectedSpendUsd: 15.5, chargedOn: '2026-12-05', cycle: 'month' },
+  ],
+});
+test('data.json carries the snapshot\'s net profit first, with the same period and refresh time as the dashboard', async () => {
+  await withHome(async ({ out, start }) => {
+    await start();
+    const widget = JSON.parse(readFileSync(join(out, 'data.json'), 'utf8'));
+    const snapshot = JSON.parse(readFileSync(join(out, 'snapshot.json'), 'utf8'));
+    assert.deepEqual(Object.keys(widget), ['version', 'refreshedAt', 'currency', 'period', 'netProfit', 'revenue', 'costs']);
+    assert.equal(widget.refreshedAt, '2026-12-21T15:00:00.000Z');
+    assert.equal(widget.refreshedAt, snapshot.refreshedAt);
+    assert.equal(widget.period.label, 'Dec 1–20');
+    assert.deepEqual(widget.period, snapshot.profit.period);
+    assert.equal(widget.revenue.usd, 20.99);
+    assert.deepEqual(widget.costs.lines.map(line => [line.name, line.usd]), [['Vercel', 20], ['Supabase', 10], ['Anthropic API', 4.13]], 'monthly figures count for 20 of 31 days');
+    assert.equal(widget.netProfit.usd, -13.14);
+    assert.equal(widget.netProfit.status, 'incomplete', 'Meta ads were not read');
+    assert.deepEqual(widget.netProfit, snapshot.profit.netProfit);
+  }, {
+    sales: day => day === '2026-12-18' ? salesReport(day, [YEARLY_ROW]) : salesMissing(NO_SALES),
+    files: { 'cost-snapshot.json': COST_FILE },
+  });
 });
 
 // Intent: the dashboard lists PostHog runtime flags with status and rollout, Vercel FLAG_* variables and bundled mobile defaults.
