@@ -305,15 +305,24 @@ const expoFree = {
   billingUrl: 'https://expo.dev/accounts/example-owner/settings/billing',
 };
 
-test('the Expo reader runs eas account:usage and reports builds against the plan and Expo\'s estimated bill', async () => {
+// The stand-in answers as eas-cli 18.7.0 does: whoami prints the username, then the email, and account:usage --json without an account
+// name exits non-zero.
+const eas = usage => (...args) => {
+  if (args[1] === 'whoami') return 'example-owner\nowner@example.com\n';
+  if (args[1] === 'account:usage' && args[2] === 'example-owner' && args[3] === '--json') return JSON.stringify(usage);
+  throw new Error(`Command failed: ${args.join(' ')}`);
+};
+
+test('the Expo reader names the signed-in account to eas account:usage and reports builds against the plan and Expo\'s estimated bill', async () => {
   const calls = [];
-  const reading = await expoUsageReader({ run: (...args) => { calls.push(args); return JSON.stringify(expoFree); } })();
-  assert.deepEqual(calls, [['eas', 'account:usage', '--json']]);
+  const reading = await expoUsageReader({ run: (...args) => { calls.push(args); return eas(expoFree)(...args); } })();
+  assert.deepEqual(calls, [['eas', 'whoami'], ['eas', 'account:usage', 'example-owner', '--json']]);
   assert.deepEqual(reading, { used: 7, limit: 30, unit: 'builds this billing period', spendUsd: 0, projectedSpendUsd: 0, note: 'plan Free, bill so far for 2026-12-01 to 2027-01-01' });
   const starter = { ...expoFree, account: { ...expoFree.account, plan: 'Starter' }, billing: { addons: [], estimated: { recurringCents: 1900, overageCents: 450, totalCents: 2350 } } };
-  assert.equal((await expoUsageReader({ run: () => JSON.stringify(starter) })()).spendUsd, 23.5, '$19 plan plus $4.50 overage');
+  assert.equal((await expoUsageReader({ run: eas(starter) })()).spendUsd, 23.5, '$19 plan plus $4.50 overage');
   assert.equal(JSON.stringify(reading).includes('example-owner'), false, 'the account name stays out');
-  await assert.rejects(expoUsageReader({ run: () => JSON.stringify({ builds: expoFree.builds }) })(), /no estimated bill/);
+  await assert.rejects(expoUsageReader({ run: eas({ builds: expoFree.builds }) })(), /no estimated bill/);
+  await assert.rejects(expoUsageReader({ run: () => 'Not logged in\n' })(), error => error.message === 'eas whoami named no account', 'whoami output that is not a username is not passed on');
 });
 
 // The Resend reply is the documented GET /usage response (resend.com/docs/api-reference/usage/retrieve-usage).

@@ -208,12 +208,17 @@ export function braveUsageReader({ key, fetchImpl = fetch, now = () => new Date(
   };
 }
 
-// Expo EAS: `eas account:usage --json` through the sign-in the eas CLI keeps. Usage is this billing period's builds against the plan's
-// included builds. The spend is Expo's own estimate of the period's bill, the plan's recurring price plus any overage so far. The CLI
-// leaves null fields out of its JSON, so an absent build limit reads as no limit.
+// Expo EAS: `eas account:usage <account> --json` through the sign-in the eas CLI keeps. Usage is this billing period's builds against
+// the plan's included builds. The spend is Expo's own estimate of the period's bill, the plan's recurring price plus any overage so far.
+// The CLI leaves null fields out of its JSON, so an absent build limit reads as no limit.
+// --json runs the command non-interactively, and then it refuses to run without an account name, so the name comes from `eas whoami`,
+// whose first line is the signed-in username. app.config.ts sets no owner, so Expo keeps Fitsy under that user's personal account; a
+// project moved to an organization would need that organization's name here instead.
 export function expoUsageReader({ run = runCli } = {}) {
   return async () => {
-    const body = JSON.parse(run('eas', 'account:usage', '--json'));
+    const account = run('eas', 'whoami').split('\n')[0].trim();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(account)) throw new Error('eas whoami named no account');
+    const body = JSON.parse(run('eas', 'account:usage', account, '--json'));
     const totalCents = body.billing?.estimated?.totalCents;
     if (!Number.isFinite(totalCents)) throw new Error('expo usage has no estimated bill');
     const builds = body.builds?.plan ?? {};
