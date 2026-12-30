@@ -12,6 +12,7 @@ function lintScript(code: string) {
     [eslint, "--config", "eslint.config.mjs", "--no-warn-ignored", "--format", "json", "--stdin", "--stdin-filename", "scripts/cost/collect.mjs"],
     { cwd: root, input: code, encoding: "utf8" },
   );
+  if (!result.stdout) throw new Error(`eslint printed no report: ${result.stderr}`);
   const [file] = JSON.parse(result.stdout) as [{ messages: { ruleId: string | null; message: string }[] }];
   return { status: result.status, messages: file.messages };
 }
