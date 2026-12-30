@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { collect, manualReaders } from './collect.mjs';
 
 // Intent: a figure copied from a console is labelled hand-entered, never measured (Dec 29 net profit brief).
@@ -73,5 +75,23 @@ test('a figure typed for Upstash, Resend, Slack or Expo EAS is ignored, so witho
     const { snapshot } = await collect({ home, now: new Date('2026-12-29T15:00:00Z') });
     const basis = Object.fromEntries(snapshot.services.filter(row => ['Upstash Redis', 'Resend', 'Slack', 'Expo EAS'].includes(row.name)).map(row => [row.name, row.basis]));
     assert.deepEqual(basis, { 'Upstash Redis': 'billed (2026-12-01)', Resend: 'unknown', Slack: 'unknown', 'Expo EAS': 'unknown' });
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+// Intent: the hourly on-call check runs `node scripts/cost/collect.mjs`, so its entry point must register the command-line readers
+// (a missing import once made it throw before writing anything). Stand-in vercel and eas commands print the shapes the real ones do.
+test('the collector run from the command line reads Vercel and Expo through their command-line tools and writes the snapshot', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cost-cli-'));
+  try {
+    const bin = join(home, 'bin');
+    mkdirSync(bin);
+    const stand = (name, json) => { writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s' '${JSON.stringify(json)}'\n`); chmodSync(join(bin, name), 0o755); };
+    stand('vercel', { teams: [{ billing: { plan: 'pro' } }] });
+    stand('eas', { account: { plan: 'Free', billingPeriod: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' } }, builds: { plan: { used: 5, limit: 30 } }, billing: { estimated: { overageCents: 0, totalCents: 0 } } });
+    const script = join(dirname(fileURLToPath(import.meta.url)), 'collect.mjs');
+    const output = execFileSync(process.execPath, [script], { env: { HOME: home, PATH: bin }, encoding: 'utf8' });
+    assert.match(output, /^cost snapshot: \d+ of \d+ services with data/);
+    const rows = JSON.parse(readFileSync(join(home, '.config/fitsy/cost-snapshot.json'), 'utf8')).services;
+    assert.deepEqual(['Vercel', 'Expo EAS'].map(name => rows.find(row => row.name === name).basis), ['estimated (list price)', 'measured']);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultReaders, vercelPlanReader } from './readers.mjs';
+import { cliReaders, defaultReaders } from './readers.mjs';
 import { buildSnapshot, evaluateAlerts, loadInventory, renderPage } from './snapshot.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
