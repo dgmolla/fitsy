@@ -1,6 +1,7 @@
 // Provider readers for the cost collector (#994). Each reader is read-only (GET), returns plain numbers, and never returns or
-// logs its key. Keys come from ~/.config/fitsy/*.env files created for this purpose (chmod 600); a missing file means the reader
-// is simply not registered and the service shows as "manual/unknown".
+// logs its key. Keys come from ~/.config/fitsy/*.env files created for this purpose (chmod 600), or for a kept secret from the
+// environment the metrics refresh injects; a missing key means the reader is simply not registered and the service shows as
+// "manual/unknown".
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,6 +15,12 @@ export function keyFromEnvFile(file, name) {
 const money = value => {
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+};
+
+// Month-to-date spend projected to the month's end: the daily average over the UTC days so far, today counted as a whole day.
+const monthEnd = (spendUsd, at) => {
+  const daysInMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
+  return money((spendUsd / Math.max(1, at.getUTCDate()) * daysInMonth).toFixed(2));
 };
 
 // PostHog: GET /api/billing/ with a personal key scoped to Billing: Read. Spend is this period's amount after discount; the
@@ -41,8 +48,6 @@ export function anthropicReader({ key, fetchImpl = fetch, now = () => new Date()
   return async () => {
     const at = now();
     const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
-    const daysInMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
-    const elapsedDays = Math.max(1, at.getUTCDate());
     let cents = 0;
     let page = null;
     for (let requests = 0; requests < 5; requests += 1) {
@@ -55,7 +60,20 @@ export function anthropicReader({ key, fetchImpl = fetch, now = () => new Date()
       page = body.next_page;
     }
     const spend = money((cents / 100).toFixed(2));
-    return { used: null, limit: null, unit: 'usd', spendUsd: spend, projectedSpendUsd: money(((cents / 100) / elapsedDays * daysInMonth).toFixed(2)), note: 'month to date, usage based' };
+    return { used: null, limit: null, unit: 'usd', spendUsd: spend, projectedSpendUsd: monthEnd(cents / 100, at), note: 'month to date, usage based' };
+  };
+}
+
+// OpenRouter: GET /api/v1/key with the kept key that reel narration and the model evals spend from. OpenRouter has no read-only
+// key, so this reader only ever reads. usage_monthly is that key's credit use in the current UTC month: the key's spend, not the
+// account's, and without BYOK inference, which the model's own provider bills.
+export function openrouterReader({ key, fetchImpl = fetch, now = () => new Date(), host = 'https://openrouter.ai' }) {
+  return async () => {
+    const response = await fetchImpl(`${host}/api/v1/key`, { headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
+    if (!response.ok) throw new Error(`openrouter key read failed (HTTP ${response.status})`);
+    const spend = (await response.json()).data?.usage_monthly;
+    if (!Number.isFinite(spend)) throw new Error('openrouter key read has no monthly usage');
+    return { used: null, limit: null, unit: 'usd', spendUsd: money(spend.toFixed(2)), projectedSpendUsd: monthEnd(spend, now()), note: "month to date, this key's credit use" };
   };
 }
 
@@ -144,12 +162,12 @@ const COST_KEYS = {
 const costKey = (dir, id) => keyFromEnvFile(resolve(dir, COST_KEYS[id][0]), COST_KEYS[id][1]);
 
 /** Every key value the cost readers read, so a file built from their figures can be checked against each one. */
-export function costKeys({ home = process.env.HOME } = {}) {
+export function costKeys({ home = process.env.HOME, env = {} } = {}) {
   const dir = resolve(home, '.config/fitsy');
-  return Object.keys(COST_KEYS).map(id => costKey(dir, id)).filter(Boolean);
+  return [...Object.keys(COST_KEYS).map(id => costKey(dir, id)), env.OPENROUTER_API_KEY].filter(Boolean);
 }
 
-export function defaultReaders({ home = process.env.HOME, fetchImpl = fetch } = {}) {
+export function defaultReaders({ home = process.env.HOME, env = {}, fetchImpl = fetch } = {}) {
   const dir = resolve(home, '.config/fitsy');
   const readers = {};
   const posthogKey = costKey(dir, 'posthog');
@@ -166,5 +184,7 @@ export function defaultReaders({ home = process.env.HOME, fetchImpl = fetch } = 
   if (sentryToken && sentryOrg) readers.Sentry = sentryReader({ key: sentryToken, org: sentryOrg, fetchImpl });
   const firecrawlKey = costKey(dir, 'firecrawl');
   if (firecrawlKey) readers.Firecrawl = firecrawlReader({ key: firecrawlKey, fetchImpl });
+  // OPENROUTER_API_KEY is the kept openrouter secret, which only the metrics refresh's injection supplies; no key file holds it.
+  if (env.OPENROUTER_API_KEY) readers.OpenRouter = openrouterReader({ key: env.OPENROUTER_API_KEY, fetchImpl });
   return readers;
 }

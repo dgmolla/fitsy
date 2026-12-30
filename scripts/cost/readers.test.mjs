@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { anthropicReader, defaultReaders, firecrawlReader, keyFromEnvFile, posthogReader, revenuecatReader, sentryReader, supabaseReader, vercelPlanReader } from './readers.mjs';
+import { anthropicReader, defaultReaders, firecrawlReader, keyFromEnvFile, openrouterReader, posthogReader, revenuecatReader, sentryReader, supabaseReader, vercelPlanReader } from './readers.mjs';
 
 const billing = {
   billing_plan: 'paid', current_total_amount_usd_after_discount: '12.50', projected_total_amount_usd_after_discount: '30.00',
@@ -126,4 +126,32 @@ test('the Firecrawl reader turns remaining credits into usage and refuses a resp
   assert.equal(JSON.stringify(reading).includes('fc-secret'), false);
   await assert.rejects(firecrawlReader({ key: 'fc-secret', fetchImpl: async () => ({ ok: true, json: async () => ({ data: {} }) }) })(), /no plan credits/);
   await assert.rejects(firecrawlReader({ key: 'fc-secret', fetchImpl: async () => ({ ok: false, status: 401 }) })(), /HTTP 401/);
+});
+
+// Intent: net profit counts OpenRouter from a read-only usage read of the kept key instead of listing it as missing. The body is
+// the documented GET /api/v1/key answer; its limit and lifetime usage are a real read of that key, the monthly use is made up.
+const OPENROUTER_KEY = 'sk-or-fixture-openrouter-key-1234567890';
+const openrouterKey = {
+  data: {
+    label: 'sk-or-v1-0e6...1c96', limit: 10, limit_remaining: 6.608783959, limit_reset: null, include_byok_in_limit: false,
+    usage: 3.391216041, usage_daily: 0, usage_weekly: 0.80328, usage_monthly: 0.80328,
+    byok_usage: 0, byok_usage_daily: 0, byok_usage_weekly: 0, byok_usage_monthly: 0,
+    is_free_tier: false, is_management_key: false, is_provisioning_key: false, creator_user_id: 'user_2dHFtVWx2n56w6HkM0000000000',
+  },
+};
+
+test('the OpenRouter reader turns the key\'s credit use this UTC month into dollars and a month-end projection, with a bearer header only', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push({ url, headers: init.headers }); return { ok: true, status: 200, json: async () => openrouterKey }; };
+  const reading = await openrouterReader({ key: OPENROUTER_KEY, fetchImpl, now: () => new Date('2026-12-10T12:00:00Z') })();
+  // $0.80328 over 10 of December's 31 days projects to $2.49.
+  assert.deepEqual(reading, { used: null, limit: null, unit: 'usd', spendUsd: 0.8, projectedSpendUsd: 2.49, note: "month to date, this key's credit use" });
+  assert.deepEqual(seen, [{ url: 'https://openrouter.ai/api/v1/key', headers: { authorization: `Bearer ${OPENROUTER_KEY}` } }]);
+});
+
+test('an OpenRouter read failure reports only the status, and an answer without monthly usage is refused, never read as $0', async () => {
+  await assert.rejects(openrouterReader({ key: OPENROUTER_KEY, fetchImpl: async () => ({ ok: false, status: 401 }) })(), error => /HTTP 401/.test(error.message) && !error.message.includes(OPENROUTER_KEY));
+  const older = { ...openrouterKey.data };
+  delete older.usage_monthly;
+  await assert.rejects(openrouterReader({ key: OPENROUTER_KEY, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: older }) }) })(), /no monthly usage/);
 });
