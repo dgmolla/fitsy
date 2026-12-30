@@ -164,15 +164,31 @@ export function braveUsageReader({ key, fetchImpl = fetch, now = () => new Date(
   return async () => {
     const at = now();
     const start = `${at.toISOString().slice(0, 8)}01T00:00:00Z`;
-    const response = await fetchImpl(`${host}/admin/v1/usage?starting_at=${start}&bucket_width=1mo&group_by=plan_id&limit=1`, { headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
-    if (!response.ok) throw new Error(`brave usage read failed (HTTP ${response.status})`);
-    const body = await response.json();
-    const bucket = (body.data ?? []).find(item => item.starting_at === start);
-    if (!bucket) throw new Error('brave usage has no bucket for this month');
+    const rows = [];
+    let found = false;
+    let page = null;
+    // A page may end early when it holds many rows, so every page is read and this month's rows are summed across them; one that
+    // never ends fails the read rather than counting part of the month.
+    for (let pages = 0; ; pages += 1) {
+      if (pages === 5) throw new Error('brave usage returned more than five pages');
+      const url = `${host}/admin/v1/usage?starting_at=${start}&bucket_width=1mo&group_by=plan_id&limit=1${page ? `&page=${encodeURIComponent(page)}` : ''}`;
+      const response = await fetchImpl(url, { headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
+      if (!response.ok) throw new Error(`brave usage read failed (HTTP ${response.status})`);
+      const body = await response.json();
+      for (const bucket of body.data ?? []) {
+        if (bucket.starting_at !== start) continue;
+        found = true;
+        // Each page names only the plans its own rows use.
+        for (const row of bucket.results ?? []) rows.push({ ...row, plan: body.plans?.[row.plan_id]?.name });
+      }
+      if (!body.has_more || !body.next_page) break;
+      page = body.next_page;
+    }
+    if (!found) throw new Error('brave usage has no bucket for this month');
     let requests = 0;
     const unpriced = new Set();
-    for (const row of bucket.results ?? []) {
-      const plan = body.plans?.[row.plan_id]?.name;
+    for (const row of rows) {
+      const { plan } = row;
       if (plan === BRAVE_SEARCH.plan && Number.isFinite(row.requests)) requests += row.requests;
       else if ([row.requests, row.queries, row.input_tokens, row.output_tokens].some(value => value > 0)) unpriced.add(typeof plan === 'string' ? plan.slice(0, 30) : 'an unnamed plan');
     }

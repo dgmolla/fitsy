@@ -197,6 +197,24 @@ test('Brave usage on a plan without a price leaves spend blank, and a missing mo
   await assert.rejects(braveUsageReader({ key: 'bsk_admin_live_secret', fetchImpl: async () => ({ ok: false, status: 401 }) })(), error => /HTTP 401/.test(error.message) && !error.message.includes('bsk_'));
 });
 
+test('Brave usage split across pages sums every page of this month, and pages that never end fail the read', async () => {
+  // Intent: no part of this month's Brave usage is left out; Brave documents has_more and next_page, and a page can end early.
+  const seen = [];
+  const searchOnly = { plan_mN9search: { name: 'Search', billing_model: 'metered_postpaid', billed_on: ['requests'] } };
+  const pages = {
+    '': { ...braveUsage([searchRow(1000)]), plans: searchOnly, has_more: true, next_page: 'MjAyNi0xMi0wMQ' },
+    MjAyNi0xMi0wMQ: { ...braveUsage([searchRow(840)]), plans: searchOnly, has_more: true, next_page: 'MjAyNi0xMi0wMg' },
+    MjAyNi0xMi0wMg: { ...braveUsage([]), plans: {} },
+  };
+  const fetchImpl = async url => { seen.push(url); return ok(pages[new URL(url).searchParams.get('page') ?? '']); };
+  const reading = await braveUsageReader({ key: 'k', fetchImpl, now: DEC_15 })();
+  assert.equal(reading.used, 1840);
+  assert.equal(reading.spendUsd, 4.2, '1,840 x $0.005 = $9.20 less the $5 credit');
+  assert.equal(seen[1], 'https://api.search.brave.com/admin/v1/usage?starting_at=2026-12-01T00:00:00Z&bucket_width=1mo&group_by=plan_id&limit=1&page=MjAyNi0xMi0wMQ');
+  const endless = async () => ok({ ...braveUsage([searchRow(1)]), has_more: true, next_page: 'again' });
+  await assert.rejects(braveUsageReader({ key: 'k', fetchImpl: endless, now: DEC_15 })(), /more than five pages/);
+});
+
 const GOOGLE_KEYS = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const CREDENTIALS = {
   type: 'service_account', project_id: 'fitsy-places', private_key_id: '4f1c0d', client_email: 'fitsy-cost-reader@fitsy-places.iam.gserviceaccount.com',
