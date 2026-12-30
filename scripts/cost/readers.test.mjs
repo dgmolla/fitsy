@@ -350,13 +350,15 @@ test('the Resend reader reads monthly emails, prices the free plans at $0 and le
   await assert.rejects(resendUsageReader({ key: 're_secret', fetchImpl: reply({ object: 'usage' }) })(), /no monthly email quota/);
 });
 
-// The Slack replies are team.billing.info's documented ones (docs.slack.dev/reference/methods/team.billing.info).
+// The Slack replies are team.billing.info's documented ones (docs.slack.dev/reference/methods/team.billing.info), plus the empty plan a
+// free workspace answers with.
 test('the Slack reader prices the free plan at $0, names a paid plan without a price and reports a refused token by its code only', async () => {
   const seen = [];
   const reply = body => async (url, init) => { seen.push({ url, method: init.method, auth: init.headers.authorization }); return { ok: true, status: 200, json: async () => body }; };
   const free = await slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: true, plan: 'free' }) })();
   assert.deepEqual(free, { used: null, limit: null, unit: null, spendUsd: 0, projectedSpendUsd: 0, note: 'plan free' });
   assert.deepEqual(seen[0], { url: 'https://slack.com/api/team.billing.info', method: 'POST', auth: 'Bearer xoxb-secret' });
+  assert.deepEqual(await slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: true, plan: '' }) })(), free);
   const pro = await slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: true, plan: 'std' }) })();
   assert.deepEqual([pro.spendUsd, pro.note], [null, 'plan Pro: per-seat price not in the reply']);
   await assert.rejects(slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: false, error: 'missing_scope' }) })(), /\(missing_scope\)/);

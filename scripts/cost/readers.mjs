@@ -337,7 +337,7 @@ export function googleCredentials(dir) {
 
 // Slack: POST team.billing.info with a token holding only team.billing:read. The reply names the plan and nothing else, so the free
 // plan is $0 and a paid plan's per-seat price stays blank for a saved charge to fill. Slack answers HTTP 200 with ok false on a
-// refused token, so `ok` is the result.
+// refused token, so `ok` is the result. The docs list `free` for the free plan, but a free workspace answers with an empty plan.
 const SLACK_PLANS = { std: 'Pro', plus: 'Business+', enterprise: 'Enterprise', compliance: 'Enterprise Compliance' };
 export function slackPlanReader({ key, fetchImpl = fetch, host = 'https://slack.com' }) {
   return async () => {
@@ -345,7 +345,7 @@ export function slackPlanReader({ key, fetchImpl = fetch, host = 'https://slack.
     if (!response.ok) throw new Error(`slack billing read failed (HTTP ${response.status})`);
     const body = await response.json();
     if (body.ok !== true || typeof body.plan !== 'string') throw new Error(`slack billing read failed (${/^[a-z_]{1,40}$/.test(body.error ?? '') ? body.error : 'no plan'})`);
-    const free = body.plan === 'free';
+    const free = body.plan === 'free' || body.plan === '';
     return {
       used: null, limit: null, unit: null, spendUsd: free ? 0 : null, projectedSpendUsd: free ? 0 : null,
       note: free ? 'plan free' : `plan ${SLACK_PLANS[body.plan] ?? 'paid'}: per-seat price not in the reply`,
