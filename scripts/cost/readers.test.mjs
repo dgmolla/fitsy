@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { anthropicReader, defaultReaders, firecrawlReader, keyFromEnvFile, openrouterReader, posthogReader, revenuecatReader, sentryReader, supabaseReader, vercelPlanReader } from './readers.mjs';
+import { generateKeyPairSync, verify } from 'node:crypto';
+import { anthropicReader, braveUsageReader, defaultReaders, firecrawlReader, googlePlacesReader, keyFromEnvFile, openrouterReader, pacificMonthStart, posthogReader, revenuecatReader, sentryReader, supabaseReader, vercelPlanReader } from './readers.mjs';
 
 const billing = {
   billing_plan: 'paid', current_total_amount_usd_after_discount: '12.50', projected_total_amount_usd_after_discount: '30.00',
@@ -154,4 +155,124 @@ test('an OpenRouter read failure reports only the status, and an answer without 
   const older = { ...openrouterKey.data };
   delete older.usage_monthly;
   await assert.rejects(openrouterReader({ key: OPENROUTER_KEY, fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: older }) }) })(), /no monthly usage/);
+});
+
+// Intent: the Places and Brave cost task, "Google Places photo fallback and Brave Search usage are read month to date, so their cost
+// rows are measured instead of unknown". Bodies have the shapes Brave's Admin API and Cloud Monitoring document; the counts are made up.
+const braveUsage = results => ({
+  object: 'list', data: [{ object: 'usage_bucket', starting_at: '2026-12-01T00:00:00Z', ending_at: '2027-01-01T00:00:00Z', results }],
+  api_keys: {}, has_more: false, next_page: null, data_refreshed_at: '2026-12-15T11:55:00Z',
+  plans: {
+    plan_mN9search: { name: 'Search', billing_model: 'metered_postpaid', billed_on: ['requests'] },
+    plan_pQ2answers: { name: 'Answers', billing_model: 'metered_postpaid', billed_on: ['queries', 'input_tokens', 'output_tokens'] },
+  },
+});
+const searchRow = requests => ({ api_key_id: null, endpoint: null, plan_id: 'plan_mN9search', requests, queries: null, input_tokens: null, output_tokens: null });
+const ok = body => ({ ok: true, status: 200, json: async () => body });
+const DEC_15 = () => new Date('2026-12-15T12:00:00Z');
+
+test('the Brave reader prices this UTC month\'s Search requests after the free $5 credit, with a bearer header only', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push({ url, auth: init.headers.authorization }); return ok(braveUsage([searchRow(1840)])); };
+  const reading = await braveUsageReader({ key: 'bsk_admin_live_secret', fetchImpl, now: DEC_15 })();
+  // 1,840 x $0.005 = $9.20 less the $5 credit; the month-end pace is 1,840 / 15 x 31 = 3,802.67 requests, $19.01 less $5.
+  assert.deepEqual(reading, {
+    used: 1840, limit: null, unit: 'Search requests this month', spendUsd: 4.2, projectedSpendUsd: 14.01,
+    note: 'since 2026-12-01 UTC; $5 per 1K requests after the free $5 monthly credit',
+  });
+  assert.deepEqual(seen, [{ url: 'https://api.search.brave.com/admin/v1/usage?starting_at=2026-12-01T00:00:00Z&bucket_width=1mo&group_by=plan_id&limit=1', auth: 'Bearer bsk_admin_live_secret' }]);
+  assert.equal(JSON.stringify(reading).includes('bsk_admin_live_secret'), false);
+  const inCredit = await braveUsageReader({ key: 'k', fetchImpl: async () => ok(braveUsage([searchRow(600)])), now: DEC_15 })();
+  assert.equal(inCredit.spendUsd, 0, '600 requests cost $3, inside the credit');
+});
+
+test('Brave usage on a plan without a price leaves spend blank, and a missing month or refused key fails the read', async () => {
+  const answers = { api_key_id: null, endpoint: null, plan_id: 'plan_pQ2answers', requests: null, queries: 12, input_tokens: 9000, output_tokens: 3000 };
+  const reading = await braveUsageReader({ key: 'k', fetchImpl: async () => ok(braveUsage([searchRow(10), answers])), now: DEC_15 })();
+  assert.equal(reading.spendUsd, null);
+  assert.equal(reading.projectedSpendUsd, null);
+  assert.equal(reading.note, 'usage on Answers has no price here, so spend is not counted');
+  const november = { ...braveUsage([]), data: [{ object: 'usage_bucket', starting_at: '2026-11-01T00:00:00Z', ending_at: '2026-12-01T00:00:00Z', results: [] }] };
+  await assert.rejects(braveUsageReader({ key: 'k', fetchImpl: async () => ok(november), now: DEC_15 })(), /no bucket for this month/);
+  await assert.rejects(braveUsageReader({ key: 'bsk_admin_live_secret', fetchImpl: async () => ({ ok: false, status: 401 }) })(), error => /HTTP 401/.test(error.message) && !error.message.includes('bsk_'));
+});
+
+const GOOGLE_KEYS = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const CREDENTIALS = {
+  type: 'service_account', project_id: 'fitsy-places', private_key_id: '4f1c0d', client_email: 'fitsy-cost-reader@fitsy-places.iam.gserviceaccount.com',
+  private_key: GOOGLE_KEYS.privateKey.export({ type: 'pkcs8', format: 'pem' }), token_uri: 'https://oauth2.googleapis.com/token',
+};
+const placesSeries = (method, codeClass, count) => ({
+  metric: { type: 'serviceruntime.googleapis.com/api/request_count', labels: { protocol: 'http', response_code: codeClass === '2xx' ? '200' : '429', response_code_class: codeClass } },
+  resource: { type: 'consumed_api', labels: { project_id: 'fitsy-places', service: 'places.googleapis.com', method: `google.maps.places.v1.Places.${method}`, version: 'v1', location: 'global', credential_id: 'apikey:2b6e' } },
+  metricKind: 'DELTA', valueType: 'INT64', points: [{ interval: { startTime: '2026-12-01T08:00:00Z', endTime: '2026-12-15T12:00:00Z' }, value: { int64Value: String(count) } }],
+});
+function google(series) {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push({ url, init });
+    if (url === 'https://oauth2.googleapis.com/token') return ok({ access_token: 'ya29.fixture-token', expires_in: 3599, token_type: 'Bearer' });
+    return ok({ timeSeries: series, unit: '1' });
+  };
+  return { seen, fetchImpl };
+}
+
+test('the Google Places reader signs in as the service account and prices successful requests after each free cap', async () => {
+  const { seen, fetchImpl } = google([placesSeries('SearchText', '2xx', 6200), placesSeries('SearchText', '4xx', 35), placesSeries('GetPhotoMedia', '2xx', 1450)]);
+  const reading = await googlePlacesReader({ credentials: CREDENTIALS, fetchImpl, now: DEC_15 })();
+  // Text Search Pro: 1,200 past 5,000 free at $0.032 is $38.40; photos: 450 past 1,000 free at $0.007 is $3.15. At Pacific day 15
+  // the pace is 31/15: 12,813.33 searches ($250.03) and 2,996.67 photos ($13.98).
+  assert.deepEqual(reading, {
+    used: 7650, limit: null, unit: 'successful requests this month', spendUsd: 41.55, projectedSpendUsd: 264,
+    note: 'Text Search Pro 6200 (5000 free), Place Details Photos 1450 (1000 free) since the 1st, Pacific Time',
+  });
+  const [token, monitoring] = seen;
+  assert.equal(token.init.method, 'POST');
+  const form = new URLSearchParams(token.init.body);
+  assert.equal(form.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+  const [header, claims, signature] = form.get('assertion').split('.');
+  assert.ok(verify('sha256', Buffer.from(`${header}.${claims}`), GOOGLE_KEYS.publicKey, Buffer.from(signature, 'base64url')), 'signed with the key file\'s private key');
+  const { iss, scope, aud, iat, exp } = JSON.parse(Buffer.from(claims, 'base64url').toString());
+  assert.deepEqual({ iss, scope, aud, life: exp - iat }, { iss: CREDENTIALS.client_email, scope: 'https://www.googleapis.com/auth/monitoring.read', aud: 'https://oauth2.googleapis.com/token', life: 600 });
+  const asked = new URL(monitoring.url);
+  assert.equal(asked.pathname, '/v3/projects/fitsy-places/timeSeries');
+  assert.equal(asked.searchParams.get('interval.startTime'), '2026-12-01T08:00:00.000Z');
+  assert.equal(asked.searchParams.get('aggregation.alignmentPeriod'), `${(Date.parse('2026-12-15T12:00:00Z') - Date.parse('2026-12-01T08:00:00Z')) / 1000}s`);
+  assert.match(asked.searchParams.get('filter'), /resource\.labels\.service="places\.googleapis\.com"/);
+  assert.equal(monitoring.init.headers.authorization, 'Bearer ya29.fixture-token');
+  const text = JSON.stringify(reading);
+  assert.equal(text.includes('ya29') || text.includes(CREDENTIALS.private_key.split('\n')[3]), false);
+  const inCaps = await googlePlacesReader({ credentials: CREDENTIALS, fetchImpl: google([placesSeries('SearchText', '2xx', 4000), placesSeries('GetPhotoMedia', '2xx', 900)]).fetchImpl, now: DEC_15 })();
+  assert.equal(inCaps.spendUsd, 0, 'inside both free caps');
+});
+
+test('a Places method without a price leaves spend blank, and a bad key file or a refused read fails', async () => {
+  const reading = await googlePlacesReader({ credentials: CREDENTIALS, fetchImpl: google([placesSeries('GetPhotoMedia', '2xx', 20), placesSeries('SearchNearby', '2xx', 3)]).fetchImpl, now: DEC_15 })();
+  assert.equal(reading.spendUsd, null);
+  assert.equal(reading.note, 'SearchNearby has no price here, so spend is not counted');
+  assert.equal((await googlePlacesReader({ credentials: CREDENTIALS, fetchImpl: google([]).fetchImpl, now: DEC_15 })()).spendUsd, 0, 'no requests this month');
+  await assert.rejects(googlePlacesReader({ credentials: {}, fetchImpl: google([]).fetchImpl })(), /not a service account key/);
+  await assert.rejects(googlePlacesReader({ credentials: CREDENTIALS, fetchImpl: async () => ({ ok: false, status: 400 }) })(), /token request failed \(HTTP 400\)/);
+  const refused = async url => (url.includes('oauth2') ? ok({ access_token: 'ya29.fixture-token' }) : { ok: false, status: 403 });
+  await assert.rejects(googlePlacesReader({ credentials: CREDENTIALS, fetchImpl: refused })(), error => /monitoring read failed \(HTTP 403\)/.test(error.message) && !error.message.includes('ya29'));
+});
+
+test('the Places month starts at midnight Pacific Time, under daylight saving time too', () => {
+  assert.equal(pacificMonthStart(new Date('2026-12-15T12:00:00Z')).toISOString(), '2026-12-01T08:00:00.000Z');
+  assert.equal(pacificMonthStart(new Date('2026-07-15T12:00:00Z')).toISOString(), '2026-07-01T07:00:00.000Z');
+  // 7 PM on Nov 30 in Los Angeles is already Dec 1 in UTC, but Google still counts it in November.
+  assert.equal(pacificMonthStart(new Date('2026-12-01T03:00:00Z')).toISOString(), '2026-11-01T07:00:00.000Z');
+});
+
+test('the Brave and Google Places readers register from their key files, and an unreadable Google file fails its read', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cost-readers-'));
+  try {
+    const config = join(home, '.config/fitsy');
+    mkdirSync(config, { recursive: true });
+    writeFileSync(join(config, 'brave-admin.env'), 'BRAVE_ADMIN_KEY=bsk_admin_live_x\n');
+    writeFileSync(join(config, 'google-monitoring.json'), JSON.stringify(CREDENTIALS));
+    assert.deepEqual(Object.keys(defaultReaders({ home })), ['Brave Search API', 'Google Places']);
+    writeFileSync(join(config, 'google-monitoring.json'), '{ not json');
+    await assert.rejects(defaultReaders({ home })['Google Places'](), /not a service account key/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

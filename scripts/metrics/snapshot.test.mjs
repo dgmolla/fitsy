@@ -99,15 +99,21 @@ test('a refused read of the keyless YouTube feed is a failed read, not a refused
   }, { youtube: () => new Response('denied', { status: 403 }) });
 });
 
-// Intent: the Dec 29 brief's "Extend the secret check to data.json and to the cost collector's keys".
+// Intent: the Dec 29 brief's "Extend the secret check to data.json and to the cost collector's keys", which covers the Brave and
+// Google usage keys the Places and Brave cost task added.
 const ANTHROPIC_ADMIN_KEY = 'sk-ant-admin01-fixture-cost-key-1234567890';
 const OPENROUTER_KEY = 'sk-or-fixture-openrouter-key-1234567890';
+const BRAVE_ADMIN_KEY = 'bsk_admin_live_fixtureCostKey1234567890abcd';
+const GOOGLE_PEM = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+const GOOGLE_KEY_FILE = JSON.stringify({ type: 'service_account', project_id: 'fitsy', private_key: GOOGLE_PEM, client_email: 'fitsy-cost-reader@fitsy.iam.gserviceaccount.com' });
 test('nothing is written when a read key or a cost collector key turns up in a published field', async () => {
   const salesKeyLine = SALES_PEM.split('\n')[2];
   for (const [key, options] of [
     [KEY, {}], [CHARTS_KEY, { env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY } }], [salesKeyLine, { sales: () => salesMissing(NO_SALES) }],
     [ANTHROPIC_ADMIN_KEY, { files: { 'anthropic.env': `ANTHROPIC_ADMIN_KEY=${ANTHROPIC_ADMIN_KEY}\n` } }],
     [OPENROUTER_KEY, { env: { OPENROUTER_API_KEY: OPENROUTER_KEY } }],
+    [BRAVE_ADMIN_KEY, { files: { 'brave-admin.env': `BRAVE_ADMIN_KEY=${BRAVE_ADMIN_KEY}\n` } }],
+    [GOOGLE_PEM.split('\n')[5], { files: { 'google-monitoring.json': GOOGLE_KEY_FILE } }],
   ]) {
     await withHome(async ({ out, start }) => {
       await assert.rejects(start(), /key value reached the snapshot/);
