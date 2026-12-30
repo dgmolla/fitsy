@@ -53,7 +53,7 @@ graph LR
 | Service | Pricing | Notes | Upgrade trigger |
 |---------|---------|-------|-----------------|
 | Anthropic API (Claude Haiku 4.5) | $1/MTok in · $5/MTok out ([standard pricing](https://platform.claude.com/docs/en/about-claude/pricing)) | Preload records real token usage, item allocations, and cost in a durable ledger and Axiom; default $15 cumulative run cap. Reviewed official matches bypass estimation; unmatched chain and independent UE items use Haiku in the legacy command. | Configure `--cost-cap-usd` / `PRELOAD_COST_CAP_USD`; see [accounting and resume](../pipeline/runbook.md#ai-spend-accounting-and-resumable-cap) and reconcile with provider billing |
-| Google Places API | $17/1K requests | **Optional only** — tier-3 photo fallback in `preload-ue-first.ts`. Not used for discovery (UE-first). | Only incurred if `GOOGLE_PLACES_API_KEY` is set and photo fallback is triggered |
+| Google Places API | Text Search Pro $32/1K after 5,000 free a month; Place Details Photos $7/1K after 1,000 free | **Optional only** — tier-3 photo fallback in `preload-ue-first.ts`. Not used for discovery (UE-first). | Only incurred if `GOOGLE_PLACES_API_KEY` is set and photo fallback is triggered |
 
 ---
 
@@ -105,3 +105,18 @@ A test ties it to `scripts/deploy/env-manifest.json`, so a new provider cannot b
 Upstash Redis is no longer free for production: `fitsy-ratelimit-dev` (the production database despite its name) moved to pay-as-you-go at $0.20 per 100K commands after the free 500K monthly quota was exhausted on Nov 18 (#990).
 Preview and Development now use their own free-tier database `fitsy-ratelimit-nonprod` (#995).
 No budget cap is set, because Upstash enforces a cap as a hard stop that halts the database and production; set one only as a deliberate decision.
+
+## Brave Search and Google Places usage
+
+The cost collector reads both services' usage for the month so far, so their rows are measured, never a $0 guess.
+Each reader registers only when its key file exists in `~/.config/fitsy` (chmod 600); without it the row stays unknown and net profit lists it as missing.
+
+- **Brave Search:** `brave-admin.env` holds `BRAVE_ADMIN_KEY`, an admin key with only the `usage:read` scope, which cannot run searches.
+  The reader asks the [Admin API](https://api-dashboard.search.brave.com/documentation/guides/admin-api) for this UTC month's billed bucket and prices Search requests at $5 per 1,000 after the free $5 monthly credit.
+- **Google Places:** `google-monitoring.json` is the JSON key of a service account whose only role is Monitoring Viewer, in the project that owns `GOOGLE_PLACES_API_KEY`, with the Cloud Monitoring API enabled.
+  The reader counts successful `places.googleapis.com` requests from midnight Pacific Time on the 1st, when Google's free caps reset, and prices them by SKU: Text Search Pro at $32 per 1,000 after 5,000 free, Place Details Photos at $7 per 1,000 after 1,000 free.
+  Text Search is Pro because the photo fallback's field mask asks for `places.location` and `places.photos`; a change to that field mask needs a matching change to the price table in `scripts/cost/readers.mjs`.
+
+Both prices come from each provider's published list, applied to the provider's own usage count for the billing month, so the row counts as measured.
+Usage on a Brave plan or a Places method without a price in the reader leaves the spend blank, so net profit lists it as missing instead of counting it as zero.
+Google's free caps span every project on the billing account, so Places use outside Fitsy on the same billing account makes this figure lower than the bill.

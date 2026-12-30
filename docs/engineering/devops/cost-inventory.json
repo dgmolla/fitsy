@@ -193,22 +193,22 @@
       "envPrefixes": [
         "BRAVE"
       ],
-      "plan": "prepaid credits, $5 per 1K requests when used",
+      "plan": "prepaid credits; Search is $5 per 1K requests after a free $5 credit each month",
       "pricing": "https://brave.com/search/api/",
-      "watch": "queries per month",
-      "monitor": "none yet",
-      "note": "Usage is unmeasured, so its cost is unknown rather than $0."
+      "watch": "requests per month",
+      "monitor": "cost collector reads month-to-date requests from the Admin API with brave-admin.env (usage:read only)",
+      "note": "Without brave-admin.env its cost is unknown rather than $0."
     },
     {
       "name": "Google Places",
       "envPrefixes": [
         "GOOGLE"
       ],
-      "plan": "usage based; 1,000 free photo events per month, then $7 per 1K",
+      "plan": "usage based; Text Search Pro 5,000 free a month then $32 per 1K, Place Details Photos 1,000 free then $7 per 1K",
       "pricing": "https://mapsplatform.google.com/pricing/",
       "watch": "requests per month",
-      "monitor": "none yet",
-      "note": "Photo fallback only. Usage is unmeasured, so its cost is unknown rather than $0."
+      "monitor": "cost collector reads month-to-date requests from Cloud Monitoring with google-monitoring.json (Monitoring Viewer only)",
+      "note": "Photo fallback only. Without google-monitoring.json its cost is unknown rather than $0."
     },
     {
       "name": "Slack",

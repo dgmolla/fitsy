@@ -1,8 +1,9 @@
-// Provider readers for the cost collector (#994). Each reader is read-only (GET), returns plain numbers, and never returns or
-// logs its key. Keys come from ~/.config/fitsy/*.env files created for this purpose (chmod 600), or for a kept secret from the
-// environment the metrics refresh injects; a missing key means the reader is simply not registered and the service shows as
-// "manual/unknown".
+// Provider readers for the cost collector (#994). Each reader is read-only (GET, plus the POST that trades Google's signed assertion
+// for a token), returns plain numbers, and never returns or logs its key. Keys come from ~/.config/fitsy/*.env files, or
+// google-monitoring.json for Google, created for this purpose (chmod 600), or for a kept secret from the environment the metrics
+// refresh injects; a missing key means the reader is simply not registered and the service shows as "manual/unknown".
 import { execFileSync } from 'node:child_process';
+import { sign } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -153,18 +154,155 @@ export function firecrawlReader({ key, fetchImpl = fetch, host = 'https://api.fi
   };
 }
 
+const cents = value => Math.round(value * 100) / 100;
+
+// Brave Search: GET /admin/v1/usage with an admin key scoped to usage:read only, which cannot run searches. A 1mo bucket is the billed
+// total for the UTC calendar month. The Search plan costs $5 per 1,000 requests after a free $5 credit each month
+// (https://api-dashboard.search.brave.com/documentation/pricing); usage on any other plan has no price here, so spend stays blank.
+const BRAVE_SEARCH = { plan: 'Search', usdPerRequest: 0.005, monthlyCreditUsd: 5 };
+export function braveUsageReader({ key, fetchImpl = fetch, now = () => new Date(), host = 'https://api.search.brave.com' }) {
+  return async () => {
+    const at = now();
+    const start = `${at.toISOString().slice(0, 8)}01T00:00:00Z`;
+    const rows = [];
+    let found = false;
+    let page = null;
+    // A page may end early when it holds many rows, so every page is read and this month's rows are summed across them; one that
+    // never ends fails the read rather than counting part of the month.
+    for (let pages = 0; ; pages += 1) {
+      if (pages === 5) throw new Error('brave usage returned more than five pages');
+      const url = `${host}/admin/v1/usage?starting_at=${start}&bucket_width=1mo&group_by=plan_id&limit=1${page ? `&page=${encodeURIComponent(page)}` : ''}`;
+      const response = await fetchImpl(url, { headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
+      if (!response.ok) throw new Error(`brave usage read failed (HTTP ${response.status})`);
+      const body = await response.json();
+      for (const bucket of body.data ?? []) {
+        if (bucket.starting_at !== start) continue;
+        found = true;
+        // Each page names only the plans its own rows use.
+        for (const row of bucket.results ?? []) rows.push({ ...row, plan: body.plans?.[row.plan_id]?.name });
+      }
+      if (!body.has_more || !body.next_page) break;
+      page = body.next_page;
+    }
+    if (!found) throw new Error('brave usage has no bucket for this month');
+    let requests = 0;
+    const unpriced = new Set();
+    for (const row of rows) {
+      const { plan } = row;
+      if (plan === BRAVE_SEARCH.plan && Number.isFinite(row.requests)) requests += row.requests;
+      else if ([row.requests, row.queries, row.input_tokens, row.output_tokens].some(value => value > 0)) unpriced.add(typeof plan === 'string' ? plan.slice(0, 30) : 'an unnamed plan');
+    }
+    const price = count => cents(Math.max(0, count * BRAVE_SEARCH.usdPerRequest - BRAVE_SEARCH.monthlyCreditUsd));
+    const daysInMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 0)).getUTCDate();
+    if (unpriced.size) {
+      return { used: requests, limit: null, unit: 'Search requests this month', spendUsd: null, projectedSpendUsd: null, note: `usage on ${[...unpriced].join(', ')} has no price here, so spend is not counted` };
+    }
+    return {
+      used: requests, limit: null, unit: 'Search requests this month', spendUsd: price(requests), projectedSpendUsd: price(requests / at.getUTCDate() * daysInMonth),
+      note: `since ${start.slice(0, 10)} UTC; $5 per 1K requests after the free $5 monthly credit`,
+    };
+  };
+}
+
+// Google Places: the request count Cloud Monitoring keeps for places.googleapis.com, read with a service account whose only role is
+// Monitoring Viewer. Google bills successful requests only, and each SKU's free cap spans the billing account and resets at midnight
+// Pacific Time on the 1st (https://developers.google.com/maps/billing-and-pricing/sku-details/places). Prices are the global list at
+// https://developers.google.com/maps/billing-and-pricing/pricing for the field mask in apps/api/services/googlePlacesPhoto.ts:
+// places.location and places.photos make each Text Search a Text Search Pro request. A method without a price leaves spend blank.
+const PLACES_SKUS = {
+  'google.maps.places.v1.Places.SearchText': { name: 'Text Search Pro', freeRequests: 5000, usdPerRequest: 0.032 },
+  'google.maps.places.v1.Places.GetPhotoMedia': { name: 'Place Details Photos', freeRequests: 1000, usdPerRequest: 0.007 },
+};
+// The token URL is fixed rather than read from the key file, so a signed assertion only ever goes to Google.
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const PACIFIC = 'America/Los_Angeles';
+const pacificParts = date => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: PACIFIC, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' })
+  .formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+
+/** Midnight Pacific Time on the 1st of the Pacific month `at` falls in: 08:00 UTC, or 07:00 UTC under daylight saving time. */
+export function pacificMonthStart(at) {
+  const { year, month } = pacificParts(at);
+  return [7, 8].map(hours => new Date(Date.UTC(year, month - 1, 1, hours))).find(start => pacificParts(start).hour === 0);
+}
+
+async function googleAccessToken(credentials, fetchImpl, at) {
+  const issued = Math.floor(at.getTime() / 1000);
+  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iss: credentials.client_email, scope: 'https://www.googleapis.com/auth/monitoring.read', aud: GOOGLE_TOKEN_URL, iat: issued, exp: issued + 600 })}`;
+  const assertion = `${unsigned}.${sign('sha256', Buffer.from(unsigned), credentials.private_key).toString('base64url')}`;
+  const response = await fetchImpl(GOOGLE_TOKEN_URL, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, redirect: 'error',
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
+  });
+  if (!response.ok) throw new Error(`google token request failed (HTTP ${response.status})`);
+  const token = (await response.json()).access_token;
+  if (typeof token !== 'string' || !token) throw new Error('google token response has no access token');
+  return token;
+}
+
+export function googlePlacesReader({ credentials, fetchImpl = fetch, now = () => new Date(), host = 'https://monitoring.googleapis.com' }) {
+  return async () => {
+    if (typeof credentials?.client_email !== 'string' || typeof credentials.private_key !== 'string' || typeof credentials.project_id !== 'string') {
+      throw new Error('google-monitoring.json is not a service account key');
+    }
+    const at = now();
+    const start = pacificMonthStart(at);
+    const token = await googleAccessToken(credentials, fetchImpl, at);
+    // One alignment period over the month so far sums each series into one point; Monitoring needs a period of at least 60 seconds.
+    const query = new URLSearchParams({
+      filter: 'metric.type="serviceruntime.googleapis.com/api/request_count" AND resource.type="consumed_api" AND resource.labels.service="places.googleapis.com"',
+      'interval.startTime': start.toISOString(), 'interval.endTime': at.toISOString(),
+      'aggregation.alignmentPeriod': `${Math.max(60, Math.ceil((at - start) / 1000))}s`, 'aggregation.perSeriesAligner': 'ALIGN_SUM',
+    });
+    const response = await fetchImpl(`${host}/v3/projects/${encodeURIComponent(credentials.project_id)}/timeSeries?${query}`, { headers: { authorization: `Bearer ${token}` }, redirect: 'error' });
+    if (!response.ok) throw new Error(`google monitoring read failed (HTTP ${response.status})`);
+    const body = await response.json();
+    if (body.nextPageToken) throw new Error('google monitoring returned more than one page');
+    const requests = {};
+    for (const series of body.timeSeries ?? []) {
+      if (series.metric?.labels?.response_code_class !== '2xx') continue;
+      const method = String(series.resource?.labels?.method ?? 'an unnamed method');
+      for (const point of series.points ?? []) requests[method] = (requests[method] ?? 0) + (Number(point.value?.int64Value) || 0);
+    }
+    const used = Object.entries(requests).filter(([, count]) => count > 0);
+    const total = used.reduce((sum, [, count]) => sum + count, 0);
+    const unpriced = used.filter(([method]) => !PLACES_SKUS[method]).map(([method]) => method.split('.').pop().slice(0, 40));
+    if (unpriced.length) {
+      return { used: total, limit: null, unit: 'successful requests this month', spendUsd: null, projectedSpendUsd: null, note: `${unpriced.join(', ')} has no price here, so spend is not counted` };
+    }
+    const { year, month, day } = pacificParts(at);
+    const scale = new Date(Date.UTC(year, month, 0)).getUTCDate() / day;
+    const price = factor => cents(used.reduce((sum, [method, count]) => sum + Math.max(0, count * factor - PLACES_SKUS[method].freeRequests) * PLACES_SKUS[method].usdPerRequest, 0));
+    const counts = used.map(([method, count]) => `${PLACES_SKUS[method].name} ${count} (${PLACES_SKUS[method].freeRequests} free)`);
+    return {
+      used: total, limit: null, unit: 'successful requests this month', spendUsd: price(1), projectedSpendUsd: price(scale),
+      note: `${counts.length ? counts.join(', ') : 'no requests'} since the 1st, Pacific Time`,
+    };
+  };
+}
+
+/** The service account key Google Places usage is read with: null without google-monitoring.json, an empty object if it is not JSON. */
+export function googleCredentials(dir) {
+  const file = resolve(dir, 'google-monitoring.json');
+  if (!existsSync(file)) return null;
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; }
+}
+
 // The key each reader below reads, by key file and variable. Project ids and org names are not secret and stay out.
 const COST_KEYS = {
   posthog: ['posthog-read.env', 'POSTHOG_READ_KEY'], anthropic: ['anthropic.env', 'ANTHROPIC_ADMIN_KEY'],
   supabase: ['supabase.env', 'SUPABASE_ACCESS_TOKEN'], revenuecat: ['revenuecat.env', 'REVENUECAT_METRICS_READ_KEY'],
-  sentry: ['sentry.env', 'SENTRY_READ_TOKEN'], firecrawl: ['firecrawl.env', 'FIRECRAWL_API_KEY'],
+  sentry: ['sentry.env', 'SENTRY_READ_TOKEN'], firecrawl: ['firecrawl.env', 'FIRECRAWL_API_KEY'], brave: ['brave-admin.env', 'BRAVE_ADMIN_KEY'],
 };
 const costKey = (dir, id) => keyFromEnvFile(resolve(dir, COST_KEYS[id][0]), COST_KEYS[id][1]);
 
 /** Every key value the cost readers read, so a file built from their figures can be checked against each one. */
 export function costKeys({ home = process.env.HOME, env = {} } = {}) {
   const dir = resolve(home, '.config/fitsy');
-  return [...Object.keys(COST_KEYS).map(id => costKey(dir, id)), env.OPENROUTER_API_KEY].filter(Boolean);
+  const google = googleCredentials(dir);
+  // A private key reaches a JSON file with its line breaks escaped, so each long line of it is checked; short ones could match by chance.
+  const googleKey = typeof google?.private_key === 'string' ? google.private_key.split('\n').map(line => line.trim()).filter(line => line.length >= 40 && !line.startsWith('-----')) : [];
+  return [...Object.keys(COST_KEYS).map(id => costKey(dir, id)), ...googleKey, env.OPENROUTER_API_KEY].filter(Boolean);
 }
 
 export function defaultReaders({ home = process.env.HOME, env = {}, fetchImpl = fetch } = {}) {
@@ -186,5 +324,9 @@ export function defaultReaders({ home = process.env.HOME, env = {}, fetchImpl = 
   if (firecrawlKey) readers.Firecrawl = firecrawlReader({ key: firecrawlKey, fetchImpl });
   // OPENROUTER_API_KEY is the kept openrouter secret, which only the metrics refresh's injection supplies; no key file holds it.
   if (env.OPENROUTER_API_KEY) readers.OpenRouter = openrouterReader({ key: env.OPENROUTER_API_KEY, fetchImpl });
+  const braveKey = costKey(dir, 'brave');
+  if (braveKey) readers['Brave Search API'] = braveUsageReader({ key: braveKey, fetchImpl });
+  const google = googleCredentials(dir);
+  if (google) readers['Google Places'] = googlePlacesReader({ credentials: google, fetchImpl });
   return readers;
 }
