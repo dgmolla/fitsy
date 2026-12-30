@@ -95,10 +95,14 @@ export function supabaseReader({ key, fetchImpl = fetch, host = 'https://api.sup
   };
 }
 
+// A provider's own command-line tool, run with the sign-in it keeps, so no key passes through this script. stdin is closed so a
+// tool that would prompt fails instead of waiting, and its stderr (update notices, progress) is dropped.
+const runCli = (...args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 });
+
 // Vercel: the billing endpoints are not available to this team, but the team record carries its plan. The spend is the plan's published
 // list price per seat (Pro is $20 per seat per month, https://vercel.com/pricing) times an assumed single seat: an estimate, labelled so.
 const VERCEL_LIST_PRICE_USD = { hobby: 0, pro: 20 };
-export function vercelPlanReader({ run = (...args) => execFileSync(args[0], args.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000 }) } = {}) {
+export function vercelPlanReader({ run = runCli } = {}) {
   return async () => {
     const body = JSON.parse(run('vercel', 'api', '/v2/teams'));
     const plan = body.teams?.[0]?.billing?.plan;
@@ -204,6 +208,25 @@ export function braveUsageReader({ key, fetchImpl = fetch, now = () => new Date(
   };
 }
 
+// Expo EAS: `eas account:usage --json` through the sign-in the eas CLI keeps. Usage is this billing period's builds against the plan's
+// included builds. The spend is Expo's own estimate of the period's bill, the plan's recurring price plus any overage so far. The CLI
+// leaves null fields out of its JSON, so an absent build limit reads as no limit.
+export function expoUsageReader({ run = runCli } = {}) {
+  return async () => {
+    const body = JSON.parse(run('eas', 'account:usage', '--json'));
+    const totalCents = body.billing?.estimated?.totalCents;
+    if (!Number.isFinite(totalCents)) throw new Error('expo usage has no estimated bill');
+    const builds = body.builds?.plan ?? {};
+    const period = body.account?.billingPeriod ?? {};
+    const day = value => (typeof value === 'string' ? value.slice(0, 10) : '?');
+    const spend = money((totalCents / 100).toFixed(2));
+    return {
+      used: money(builds.used), limit: money(builds.limit), unit: 'builds this billing period', spendUsd: spend, projectedSpendUsd: spend,
+      note: `plan ${typeof body.account?.plan === 'string' ? body.account.plan : 'unknown'}, bill so far for ${day(period.start)} to ${day(period.end)}`,
+    };
+  };
+}
+
 // Google Places: the request count Cloud Monitoring keeps for places.googleapis.com, read with a service account whose only role is
 // Monitoring Viewer. Google bills successful requests only, and each SKU's free cap spans the billing account and resets at midnight
 // Pacific Time on the 1st (https://developers.google.com/maps/billing-and-pricing/sku-details/places). Prices are the global list at
@@ -281,6 +304,25 @@ export function googlePlacesReader({ credentials, fetchImpl = fetch, now = () =>
   };
 }
 
+// Resend: GET /usage with a full-access key, the only kind that reads usage (a Resend key is full access or sending only). Usage is
+// this calendar month's emails against the plan's monthly quota. The daily email cap and the segment cap exist only on the free plans
+// (each reads null once a sending or contacts subscription is active), so both present means $0. A paid plan's price is not in the
+// reply, so its spend stays blank for a saved charge to fill.
+export function resendUsageReader({ key, fetchImpl = fetch, host = 'https://api.resend.com' }) {
+  return async () => {
+    const response = await fetchImpl(`${host}/usage`, { headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
+    if (!response.ok) throw new Error(`resend usage read failed (HTTP ${response.status})`);
+    const body = await response.json();
+    const monthly = body.emails?.monthly ?? {};
+    if (!Number.isFinite(monthly.used) || !Number.isFinite(monthly.limit)) throw new Error('resend usage has no monthly email quota');
+    const free = Number.isFinite(body.emails?.daily?.limit) && Number.isFinite(body.segments?.limit);
+    return {
+      used: monthly.used, limit: monthly.limit, unit: 'emails this month', spendUsd: free ? 0 : null, projectedSpendUsd: free ? 0 : null,
+      note: free ? 'free plans: daily and segment caps present' : 'paid plan: price not in the usage reply',
+    };
+  };
+}
+
 /** The service account key Google Places usage is read with: null without google-monitoring.json, an empty object if it is not JSON. */
 export function googleCredentials(dir) {
   const file = resolve(dir, 'google-monitoring.json');
@@ -288,11 +330,30 @@ export function googleCredentials(dir) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; }
 }
 
+// Slack: POST team.billing.info with a token holding only team.billing:read. The reply names the plan and nothing else, so the free
+// plan is $0 and a paid plan's per-seat price stays blank for a saved charge to fill. Slack answers HTTP 200 with ok false on a
+// refused token, so `ok` is the result.
+const SLACK_PLANS = { std: 'Pro', plus: 'Business+', enterprise: 'Enterprise', compliance: 'Enterprise Compliance' };
+export function slackPlanReader({ key, fetchImpl = fetch, host = 'https://slack.com' }) {
+  return async () => {
+    const response = await fetchImpl(`${host}/api/team.billing.info`, { method: 'POST', headers: { authorization: `Bearer ${key}` }, redirect: 'error' });
+    if (!response.ok) throw new Error(`slack billing read failed (HTTP ${response.status})`);
+    const body = await response.json();
+    if (body.ok !== true || typeof body.plan !== 'string') throw new Error(`slack billing read failed (${/^[a-z_]{1,40}$/.test(body.error ?? '') ? body.error : 'no plan'})`);
+    const free = body.plan === 'free';
+    return {
+      used: null, limit: null, unit: null, spendUsd: free ? 0 : null, projectedSpendUsd: free ? 0 : null,
+      note: free ? 'plan free' : `plan ${SLACK_PLANS[body.plan] ?? 'paid'}: per-seat price not in the reply`,
+    };
+  };
+}
+
 // The key each reader below reads, by key file and variable. Project ids and org names are not secret and stay out.
 const COST_KEYS = {
   posthog: ['posthog-read.env', 'POSTHOG_READ_KEY'], anthropic: ['anthropic.env', 'ANTHROPIC_ADMIN_KEY'],
   supabase: ['supabase.env', 'SUPABASE_ACCESS_TOKEN'], revenuecat: ['revenuecat.env', 'REVENUECAT_METRICS_READ_KEY'],
   sentry: ['sentry.env', 'SENTRY_READ_TOKEN'], firecrawl: ['firecrawl.env', 'FIRECRAWL_API_KEY'], brave: ['brave-admin.env', 'BRAVE_ADMIN_KEY'],
+  resend: ['resend.env', 'RESEND_USAGE_KEY'], slack: ['slack-billing.env', 'SLACK_BILLING_TOKEN'],
 };
 const costKey = (dir, id) => keyFromEnvFile(resolve(dir, COST_KEYS[id][0]), COST_KEYS[id][1]);
 
@@ -322,6 +383,10 @@ export function defaultReaders({ home = process.env.HOME, env = {}, fetchImpl = 
   if (sentryToken && sentryOrg) readers.Sentry = sentryReader({ key: sentryToken, org: sentryOrg, fetchImpl });
   const firecrawlKey = costKey(dir, 'firecrawl');
   if (firecrawlKey) readers.Firecrawl = firecrawlReader({ key: firecrawlKey, fetchImpl });
+  const resendKey = costKey(dir, 'resend');
+  if (resendKey) readers.Resend = resendUsageReader({ key: resendKey, fetchImpl });
+  const slackKey = costKey(dir, 'slack');
+  if (slackKey) readers.Slack = slackPlanReader({ key: slackKey, fetchImpl });
   // OPENROUTER_API_KEY is the kept openrouter secret, which only the metrics refresh's injection supplies; no key file holds it.
   if (env.OPENROUTER_API_KEY) readers.OpenRouter = openrouterReader({ key: env.OPENROUTER_API_KEY, fetchImpl });
   const braveKey = costKey(dir, 'brave');
@@ -329,4 +394,9 @@ export function defaultReaders({ home = process.env.HOME, env = {}, fetchImpl = 
   const google = googleCredentials(dir);
   if (google) readers['Google Places'] = googlePlacesReader({ credentials: google, fetchImpl });
   return readers;
+}
+
+/** Readers that run a provider's own command-line tool with its kept sign-in; only the command-line entry points register them. */
+export function cliReaders() {
+  return { Vercel: vercelPlanReader(), 'Expo EAS': expoUsageReader() };
 }

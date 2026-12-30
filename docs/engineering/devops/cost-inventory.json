@@ -44,7 +44,8 @@
       "pricing": "https://upstash.com/pricing/redis",
       "watch": "daily commands; production monitor reads usage with UPSTASH_API_KEY, UPSTASH_DATABASE_ID and UPSTASH_DAILY_COMMAND_LIMIT",
       "monitor": "scripts/verify/production-monitor.mjs",
-      "note": "No budget cap is set; a cap is a hard stop that halts the database and production."
+      "note": "No budget cap is set; a cap is a hard stop that halts the database and production.",
+      "handEntry": false
     },
     {
       "name": "RevenueCat",
@@ -103,10 +104,11 @@
       "envPrefixes": [
         "RESEND"
       ],
-      "plan": "Free (read from billing page)",
+      "plan": "Free (read from the usage API)",
       "pricing": "https://resend.com/pricing",
       "watch": "emails per month; domain fitsy.org must stay verified",
-      "monitor": "failed sends alert #fitsy-alerts (emailService, marketing cron)"
+      "monitor": "failed sends alert #fitsy-alerts (emailService, marketing cron)",
+      "handEntry": false
     },
     {
       "name": "Anthropic API",
@@ -215,10 +217,11 @@
       "envPrefixes": [
         "SLACK"
       ],
-      "plan": "Free (read from billing page)",
+      "plan": "Free (read from team.billing.info)",
       "pricing": "https://slack.com/pricing",
       "watch": "message history",
-      "monitor": "none"
+      "monitor": "cost collector plan read (slack-billing.env)",
+      "handEntry": false
     },
     {
       "name": "App Store Connect and Apple Developer",
@@ -274,10 +277,11 @@
       "envPrefixes": [
         "EXPO"
       ],
-      "plan": "Free (read from billing page)",
+      "plan": "Free (read with eas account:usage)",
       "pricing": "https://expo.dev/pricing",
       "watch": "builds and update bandwidth",
-      "monitor": "none yet"
+      "monitor": "cost collector usage read (eas account:usage)",
+      "handEntry": false
     }
   ],
   "notServices": [

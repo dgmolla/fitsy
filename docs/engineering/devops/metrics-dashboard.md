@@ -53,7 +53,7 @@ Run this every morning at 7 AM Pacific, from an up-to-date `main`:
    Before the run, refresh the Meta export while there is no `meta-ads-read` token: ask Grok Bot (`ask_grok_bot`) to export Ads Manager in the signed-in Fitsy Chrome profile (Profile 2) to `~/.config/fitsy/meta-ads-export.csv`, then check the file's modified time.
    The export is the ad-level table broken down by day for the last 90 days, with columns Day, Campaign name, Ad name, Delivery, Amount spent, Impressions and Link clicks, plus Campaign delivery when shown.
    It needs no Facebook sign-in, password or passkey, and the reader marks the data older than 36 hours.
-   After a subscription renews, ask Grok Bot to read the new charge from its billing page and update `~/.config/fitsy/cost-billed.json`, described under [Saved charges](#saved-charges).
+   After a subscription renews, or Upstash's monthly invoice arrives, ask Grok Bot to read the new charge from its billing page and update `~/.config/fitsy/cost-billed.json`, described under [Saved charges](#saved-charges).
 2. Publish the new snapshot to the same link.
    Copy `snapshot.json` to the session's scratch folder, read the artifact at the saved link, then publish `scripts/metrics/dashboard.html` to that `url` with `files: {"snapshot.json": <the copy>}`.
    For the first publish, omit `url` and save the returned link to `artifact-url`.
@@ -75,7 +75,7 @@ Their trends grow from `history.jsonl`, one line for each day the script ran.
 | RevenueCat | connected with the charts key, partial without it | `revenuecat.env`: `REVENUECAT_METRICS_READ_KEY`, `REVENUECAT_PROJECT_ID` read the overview and gross revenue for 7, 28 and 90 complete days. New trials need a second key with Charts & metrics read only, the kept `revenuecat-charts-read-key` secret injected as `REVENUECAT_CHARTS_KEY`; the metrics key is refused by charts (HTTP 403). RevenueCat dates revenue and trials by UTC day |
 | Sentry | connected | `sentry.env`: `SENTRY_READ_TOKEN`, `SENTRY_ORG` |
 | Supabase | connected | `supabase.env`: `SUPABASE_ACCESS_TOKEN`, Management API only, no database query |
-| Cost summary | connected | `cost-snapshot.json` from the cost collector. Each service's figure is labelled measured (a provider usage read), billed (a saved charge, with its charge date), estimated (a list price, a pricing rule, free-tier status or a hand-entered figure from `cost-manual.json`) or unknown. OpenRouter is measured from `GET /api/v1/key` with the kept `openrouter` secret, injected as `OPENROUTER_API_KEY`: that key's credit use this UTC month, the key reel narration and the model evals spend from |
+| Cost summary | connected | `cost-snapshot.json` from the cost collector. Each service's figure is labelled measured (a provider usage read), billed (a saved charge, with its charge date), estimated (a list price, a pricing rule, free-tier status or a hand-entered figure from `cost-manual.json`) or unknown. Expo EAS is read with `eas account:usage` through the eas CLI's own sign-in; Resend from `resend.env`: `RESEND_USAGE_KEY`, a full-access key, since a sending-only key cannot read usage; Slack from `slack-billing.env`: `SLACK_BILLING_TOKEN`, a token with `team.billing:read` only. Upstash Redis takes its saved charge, because Upstash's billing API does not serve accounts made through Vercel. These four services take no hand-entered figure, so without their read or a saved charge they read unknown. OpenRouter is measured from `GET /api/v1/key` with the kept `openrouter` secret, injected as `OPENROUTER_API_KEY`: that key's credit use this UTC month, the key reel narration and the model evals spend from |
 | YouTube @fitsylyfe | partial | The public channel feed, latest 15 uploads with views. Likes, comments and subscribers need a YouTube Data API key |
 | Meta ads | partial from a browser export, connected with the API token | Either route fills the same section: spend, impressions, link clicks, CTR, cost per link click and status for 7, 28 and 90 complete Los Angeles days. Clicks are link clicks, and ad spend stays out of the cost summary. **API route:** the kept `meta-ads-read` secret, injected as `META_ADS_TOKEN`, a never-expiring `ads_read` system-user token; Meta's HTTP 400 with code 190 reads as a refused key. **Browser route:** `~/.config/fitsy/meta-ads-export.csv`, an Ads Manager export described below; it shows partial because budgets are not in it. The token wins when both exist |
 | Instagram @fitsy.lyfe | not connected | Needs a Meta app token with Instagram insights scopes |
@@ -118,7 +118,9 @@ The file maps an inventory name to its latest charge:
 - `cycle` is `month` or `year`, and a yearly charge counts as a twelfth a month.
 - `fitsyShare`, from 0 to 1, is the part of the account that serves Fitsy, for an account that also pays for other work; it defaults to 1.
 
-A saved charge replaces a list price, pricing rule or hand-entered figure, but never a provider's measured usage read.
+A saved charge replaces a list price, pricing rule or hand-entered figure.
+It also fills a provider read that names a paid plan without its price, such as a paid Slack or Resend plan.
+It never replaces a provider's spend read.
 A monthly charge stays current for 35 days after its date, and a yearly one for 370, so a renewal that was not read yet shows as missing.
 
 ## Blended CPI, cost per trial and ROAS

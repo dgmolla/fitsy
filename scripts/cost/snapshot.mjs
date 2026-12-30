@@ -80,9 +80,9 @@ export async function buildSnapshot({ services, readers, charges = {}, now = new
     } else rows.push({ ...base, status: 'manual/unknown', basis: 'unknown', error: null });
     const charge = sanitizeCharge(charges[service.name]);
     const row = rows[rows.length - 1];
-    // What was billed replaces a price-list, pricing or hand-entered figure. A provider's usage read stays, since it counts usage
-    // a charge made earlier in the month does not cover yet.
-    if (charge && row.basis !== 'measured') {
+    // What was billed replaces a price-list, pricing or hand-entered figure, and fills a provider read that names a paid plan
+    // without its price. A provider's spend read stays, since it counts usage a charge made earlier in the month does not cover yet.
+    if (charge && (row.basis !== 'measured' || (row.spendUsd === null && row.projectedSpendUsd === null))) {
       const monthly = round2((charge.cycle === 'year' ? charge.usd / 12 : charge.usd) * charge.fitsyShare);
       Object.assign(row, {
         status: 'billed', basis: `billed (${charge.chargedOn})`, error: null, spendUsd: monthly, projectedSpendUsd: monthly,

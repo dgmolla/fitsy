@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { anthropicReader, braveUsageReader, defaultReaders, firecrawlReader, googlePlacesReader, keyFromEnvFile, openrouterReader, pacificMonthStart, posthogReader, revenuecatReader, sentryReader, supabaseReader, vercelPlanReader } from './readers.mjs';
+import { anthropicReader, braveUsageReader, costKeys, defaultReaders, expoUsageReader, firecrawlReader, googlePlacesReader, keyFromEnvFile, openrouterReader, pacificMonthStart, posthogReader, resendUsageReader, revenuecatReader, sentryReader, slackPlanReader, supabaseReader, vercelPlanReader } from './readers.mjs';
 
 const billing = {
   billing_plan: 'paid', current_total_amount_usd_after_discount: '12.50', projected_total_amount_usd_after_discount: '30.00',
@@ -292,5 +292,76 @@ test('the Brave and Google Places readers register from their key files, and an 
     assert.deepEqual(Object.keys(defaultReaders({ home })), ['Brave Search API', 'Google Places']);
     writeFileSync(join(config, 'google-monitoring.json'), '{ not json');
     await assert.rejects(defaultReaders({ home })['Google Places'](), /not a service account key/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+// Intent: Upstash, Resend, Slack and Expo EAS costs come from read-only provider reads instead of hand-entered rows (Dec 29 cost reads brief).
+// The Expo reply is the shape `eas account:usage --json` prints for a Free account, which leaves null fields out.
+const expoFree = {
+  account: { name: 'example-owner', plan: 'Free', billingPeriod: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z', daysElapsed: 29, daysRemaining: 3, totalDays: 31 } },
+  builds: { plan: { used: 7, limit: 30, percentUsed: 23 }, overage: { count: 0, costCents: 0, byWorkerSize: [] }, byPlatformAndSize: [{ platform: 'IOS', resourceClass: 'MEDIUM', count: 7 }] },
+  updates: { uniqueUpdaters: { plan: { used: 40, limit: 1000, percentUsed: 4 }, overage: { count: 0, costCents: 0 } }, overageCostCents: 0 },
+  billing: { addons: [], estimated: { overageCents: 0, totalCents: 0 } },
+  billingUrl: 'https://expo.dev/accounts/example-owner/settings/billing',
+};
+
+test('the Expo reader runs eas account:usage and reports builds against the plan and Expo\'s estimated bill', async () => {
+  const calls = [];
+  const reading = await expoUsageReader({ run: (...args) => { calls.push(args); return JSON.stringify(expoFree); } })();
+  assert.deepEqual(calls, [['eas', 'account:usage', '--json']]);
+  assert.deepEqual(reading, { used: 7, limit: 30, unit: 'builds this billing period', spendUsd: 0, projectedSpendUsd: 0, note: 'plan Free, bill so far for 2026-12-01 to 2027-01-01' });
+  const starter = { ...expoFree, account: { ...expoFree.account, plan: 'Starter' }, billing: { addons: [], estimated: { recurringCents: 1900, overageCents: 450, totalCents: 2350 } } };
+  assert.equal((await expoUsageReader({ run: () => JSON.stringify(starter) })()).spendUsd, 23.5, '$19 plan plus $4.50 overage');
+  assert.equal(JSON.stringify(reading).includes('example-owner'), false, 'the account name stays out');
+  await assert.rejects(expoUsageReader({ run: () => JSON.stringify({ builds: expoFree.builds }) })(), /no estimated bill/);
+});
+
+// The Resend reply is the documented GET /usage response (resend.com/docs/api-reference/usage/retrieve-usage).
+const resendFree = {
+  object: 'usage',
+  emails: {
+    daily: { used: 10, limit: 100, sent: 8, received: 2, resets_at: '2026-12-30T00:00:00.000Z' },
+    monthly: { used: 100, limit: 3000, sent: 80, received: 20, resets_at: '2027-01-01T00:00:00.000Z' },
+  },
+  contacts: { used: 10, limit: 3000 }, segments: { used: 1, limit: 3 }, broadcasts: { used: 2, limit: null },
+  ai_credits: { used: 5, limit: 100, next_increase_at: null }, automation_runs: { used: 3, limit: 10000, resets_at: '2027-01-01T00:00:00.000Z' },
+  domains: { used: 1, limit: 1 }, rate_limit: { limit: 1000, duration: '1000ms' },
+};
+
+test('the Resend reader reads monthly emails, prices the free plans at $0 and leaves a paid plan for its saved charge', async () => {
+  const seen = [];
+  const reply = body => async (url, init) => { seen.push({ url, auth: init.headers.authorization }); return { ok: true, status: 200, json: async () => body }; };
+  const free = await resendUsageReader({ key: 're_secret', fetchImpl: reply(resendFree) })();
+  assert.deepEqual(free, { used: 100, limit: 3000, unit: 'emails this month', spendUsd: 0, projectedSpendUsd: 0, note: 'free plans: daily and segment caps present' });
+  assert.deepEqual(seen[0], { url: 'https://api.resend.com/usage', auth: 'Bearer re_secret' });
+  const sending = { ...resendFree, emails: { ...resendFree.emails, daily: { ...resendFree.emails.daily, limit: null }, monthly: { ...resendFree.emails.monthly, limit: 50000 } } };
+  assert.deepEqual([(await resendUsageReader({ key: 're_secret', fetchImpl: reply(sending) })()).spendUsd, (await resendUsageReader({ key: 're_secret', fetchImpl: reply({ ...resendFree, segments: { used: 1, limit: null } }) })()).spendUsd], [null, null], 'a sending or a contacts subscription has a price the reply does not carry');
+  assert.equal(JSON.stringify(free).includes('re_secret'), false);
+  await assert.rejects(resendUsageReader({ key: 're_secret', fetchImpl: async () => ({ ok: false, status: 401 }) })(), error => /HTTP 401/.test(error.message) && !error.message.includes('re_secret'));
+  await assert.rejects(resendUsageReader({ key: 're_secret', fetchImpl: reply({ object: 'usage' }) })(), /no monthly email quota/);
+});
+
+// The Slack replies are team.billing.info's documented ones (docs.slack.dev/reference/methods/team.billing.info).
+test('the Slack reader prices the free plan at $0, names a paid plan without a price and reports a refused token by its code only', async () => {
+  const seen = [];
+  const reply = body => async (url, init) => { seen.push({ url, method: init.method, auth: init.headers.authorization }); return { ok: true, status: 200, json: async () => body }; };
+  const free = await slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: true, plan: 'free' }) })();
+  assert.deepEqual(free, { used: null, limit: null, unit: null, spendUsd: 0, projectedSpendUsd: 0, note: 'plan free' });
+  assert.deepEqual(seen[0], { url: 'https://slack.com/api/team.billing.info', method: 'POST', auth: 'Bearer xoxb-secret' });
+  const pro = await slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: true, plan: 'std' }) })();
+  assert.deepEqual([pro.spendUsd, pro.note], [null, 'plan Pro: per-seat price not in the reply']);
+  await assert.rejects(slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: false, error: 'missing_scope' }) })(), /\(missing_scope\)/);
+  await assert.rejects(slackPlanReader({ key: 'xoxb-secret', fetchImpl: reply({ ok: false, error: 'xoxb-secret' }) })(), error => /\(no plan\)/.test(error.message) && !error.message.includes('xoxb'));
+  await assert.rejects(slackPlanReader({ key: 'xoxb-secret', fetchImpl: async () => ({ ok: false, status: 503 }) })(), /HTTP 503/);
+});
+
+test('the Resend and Slack readers register from their own key files, and the refresh checks both keys', () => {
+  const home = mkdtempSync(join(tmpdir(), 'cost-readers-'));
+  try {
+    mkdirSync(join(home, '.config/fitsy'), { recursive: true });
+    writeFileSync(join(home, '.config/fitsy/resend.env'), 'RESEND_USAGE_KEY=re_usage\n');
+    writeFileSync(join(home, '.config/fitsy/slack-billing.env'), 'SLACK_BILLING_TOKEN=xoxp-billing\n');
+    assert.deepEqual(Object.keys(defaultReaders({ home })), ['Resend', 'Slack']);
+    assert.deepEqual(costKeys({ home }), ['re_usage', 'xoxp-billing']);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

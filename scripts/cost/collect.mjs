@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defaultReaders, vercelPlanReader } from './readers.mjs';
+import { cliReaders, defaultReaders } from './readers.mjs';
 import { buildSnapshot, evaluateAlerts, loadInventory, renderPage } from './snapshot.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -38,10 +38,15 @@ export async function collect({ home = process.env.HOME, env = {}, now = new Dat
   const dir = resolve(home, '.config/fitsy');
   const snapshotFile = resolve(dir, 'cost-snapshot.json');
   const previous = existsSync(snapshotFile) ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : null;
+  const services = loadInventory(root);
+  // A service marked `"handEntry": false` has a provider read or a saved charge, so a figure typed for it is ignored: without its
+  // read it shows unknown rather than an old figure.
+  const typed = new Set(services.filter(service => service.handEntry !== false).map(service => service.name));
+  const manual = Object.entries(manualReaders(resolve(dir, 'cost-manual.json'))).filter(([name]) => typed.has(name));
   // Provider readers (registered only when their key file or injected key exists) win over hand-entered figures for the same service.
-  const readers = { ...manualReaders(resolve(dir, 'cost-manual.json')), ...defaultReaders({ home, env, fetchImpl }), ...extraReaders };
+  const readers = { ...Object.fromEntries(manual), ...defaultReaders({ home, env, fetchImpl }), ...extraReaders };
   const charges = savedCharges(resolve(dir, 'cost-billed.json'));
-  const snapshot = await buildSnapshot({ services: loadInventory(root), readers, charges, now });
+  const snapshot = await buildSnapshot({ services, readers, charges, now });
   const alerts = evaluateAlerts(snapshot, previous);
   atomicWrite(snapshotFile, `${JSON.stringify(snapshot)}\n`);
   atomicWrite(resolve(dir, 'cost-page/index.html'), renderPage(snapshot, alerts));
@@ -49,7 +54,7 @@ export async function collect({ home = process.env.HOME, env = {}, now = new Dat
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { snapshot, alerts } = await collect({ env: process.env, extraReaders: { Vercel: vercelPlanReader() } });
+  const { snapshot, alerts } = await collect({ env: process.env, extraReaders: cliReaders() });
   const withData = snapshot.services.filter(row => row.status === 'ok').length;
   const estimated = snapshot.services.filter(row => row.basis.startsWith('estimated')).length;
   const billed = snapshot.services.filter(row => row.status === 'billed').length;
