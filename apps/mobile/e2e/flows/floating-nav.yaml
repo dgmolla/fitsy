@@ -46,6 +46,10 @@ env:
       id: discovery-screen
     timeout: 30000
 - assertNotVisible: "Dev Login Failed"
+# The floating bar is the default before any Debug selection.
+- assertVisible:
+    id: floating-tab-bar
+- takeScreenshot: floating-nav-default-map
 - runFlow:
     when:
       visible:
