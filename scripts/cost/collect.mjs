@@ -38,7 +38,7 @@ export async function collect({ home = process.env.HOME, env = {}, now = new Dat
   const dir = resolve(home, '.config/fitsy');
   const snapshotFile = resolve(dir, 'cost-snapshot.json');
   const previous = existsSync(snapshotFile) ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : null;
-  // Provider readers (registered only when their key file exists) win over hand-entered figures for the same service.
+  // Provider readers (registered only when their key file or injected key exists) win over hand-entered figures for the same service.
   const readers = { ...manualReaders(resolve(dir, 'cost-manual.json')), ...defaultReaders({ home, env, fetchImpl }), ...extraReaders };
   const charges = savedCharges(resolve(dir, 'cost-billed.json'));
   const snapshot = await buildSnapshot({ services: loadInventory(root), readers, charges, now });
