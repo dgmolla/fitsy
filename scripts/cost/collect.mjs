@@ -33,12 +33,13 @@ function atomicWrite(file, text) {
   renameSync(temp, file);
 }
 
-export async function collect({ home = process.env.HOME, now = new Date(), extraReaders = {} } = {}) {
+// `env` carries keys a run injects; it stays empty unless the command passes its own, so a test never reads a key from the shell.
+export async function collect({ home = process.env.HOME, env = {}, now = new Date(), fetchImpl = fetch, extraReaders = {} } = {}) {
   const dir = resolve(home, '.config/fitsy');
   const snapshotFile = resolve(dir, 'cost-snapshot.json');
   const previous = existsSync(snapshotFile) ? JSON.parse(readFileSync(snapshotFile, 'utf8')) : null;
   // Provider readers (registered only when their key file exists) win over hand-entered figures for the same service.
-  const readers = { ...manualReaders(resolve(dir, 'cost-manual.json')), ...defaultReaders({ home }), ...extraReaders };
+  const readers = { ...manualReaders(resolve(dir, 'cost-manual.json')), ...defaultReaders({ home, env, fetchImpl }), ...extraReaders };
   const charges = savedCharges(resolve(dir, 'cost-billed.json'));
   const snapshot = await buildSnapshot({ services: loadInventory(root), readers, charges, now });
   const alerts = evaluateAlerts(snapshot, previous);
@@ -48,7 +49,7 @@ export async function collect({ home = process.env.HOME, now = new Date(), extra
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { snapshot, alerts } = await collect({ extraReaders: { Vercel: vercelPlanReader() } });
+  const { snapshot, alerts } = await collect({ env: process.env, extraReaders: { Vercel: vercelPlanReader() } });
   const withData = snapshot.services.filter(row => row.status === 'ok').length;
   const estimated = snapshot.services.filter(row => row.basis.startsWith('estimated')).length;
   const billed = snapshot.services.filter(row => row.status === 'billed').length;

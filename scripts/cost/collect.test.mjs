@@ -40,3 +40,18 @@ test('collect writes a snapshot and a page, alerts on a near-full quota, and com
     assert.deepEqual(third.alerts, ['projected month-end spend rose from $10 to $20 (over 50%)']);
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+// Intent: with the kept OpenRouter key injected, OpenRouter's cost row reads measured, so net profit counts it instead of
+// listing it as missing. The body has the documented GET /api/v1/key shape; the amount is made up.
+test('collect passes an injected OpenRouter key to its reader, and the OpenRouter row reads measured', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cost-home-'));
+  try {
+    const fetchImpl = async url => (url === 'https://openrouter.ai/api/v1/key' ? Response.json({ data: { label: 'sk-or-v1-0e6...1c96', limit: 10, usage: 3.391216041, usage_monthly: 1.204 } }) : new Response('', { status: 404 }));
+    const { snapshot } = await collect({ home, now: new Date('2026-12-29T15:00:00Z'), fetchImpl, env: { OPENROUTER_API_KEY: 'sk-or-fixture-openrouter-key-1234567890' } });
+    const row = snapshot.services.find(service => service.name === 'OpenRouter');
+    assert.equal(row.basis, 'measured');
+    assert.equal(row.spendUsd, 1.2);
+    const unread = await collect({ home, now: new Date('2026-12-29T16:00:00Z'), fetchImpl });
+    assert.equal(unread.snapshot.services.find(service => service.name === 'OpenRouter').basis, 'unknown', 'without the key it stays unknown, never $0');
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});

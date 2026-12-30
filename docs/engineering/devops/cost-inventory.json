@@ -127,7 +127,7 @@
       "pricing": "https://openrouter.ai/pricing",
       "watch": "credits used per month (reel narration, model evals)",
       "monitor": "none yet",
-      "note": "No cost reader yet, so its cost is unknown."
+      "note": "Its cost is the kept openrouter key's credit use this UTC month, read when the metrics refresh injects that key; without it the cost is unknown."
     },
     {
       "name": "Claude subscription",

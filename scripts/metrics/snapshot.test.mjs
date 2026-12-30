@@ -101,11 +101,13 @@ test('a refused read of the keyless YouTube feed is a failed read, not a refused
 
 // Intent: the Dec 29 brief's "Extend the secret check to data.json and to the cost collector's keys".
 const ANTHROPIC_ADMIN_KEY = 'sk-ant-admin01-fixture-cost-key-1234567890';
+const OPENROUTER_KEY = 'sk-or-fixture-openrouter-key-1234567890';
 test('nothing is written when a read key or a cost collector key turns up in a published field', async () => {
   const salesKeyLine = SALES_PEM.split('\n')[2];
   for (const [key, options] of [
     [KEY, {}], [CHARTS_KEY, { env: { REVENUECAT_CHARTS_KEY: CHARTS_KEY } }], [salesKeyLine, { sales: () => salesMissing(NO_SALES) }],
     [ANTHROPIC_ADMIN_KEY, { files: { 'anthropic.env': `ANTHROPIC_ADMIN_KEY=${ANTHROPIC_ADMIN_KEY}\n` } }],
+    [OPENROUTER_KEY, { env: { OPENROUTER_API_KEY: OPENROUTER_KEY } }],
   ]) {
     await withHome(async ({ out, start }) => {
       await assert.rejects(start(), /key value reached the snapshot/);
