@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collect } from '../cost/collect.mjs';
-import { costKeys, vercelPlanReader } from '../cost/readers.mjs';
+import { cliReaders, costKeys } from '../cost/readers.mjs';
 import { netProfit, widgetData } from './profit.mjs';
 import { configure, dayOf, SOURCES } from './sources.mjs';
 
@@ -102,7 +102,7 @@ export async function refresh({ home = process.env.HOME, env = process.env, now 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // A failed cost run leaves the previous cost file, whose own refresh time the page shows.
   try {
-    const { alerts } = await collect({ env: process.env, extraReaders: { Vercel: vercelPlanReader() } });
+    const { alerts } = await collect({ env: process.env, extraReaders: cliReaders() });
     for (const alert of alerts) process.stdout.write(`ALERT ${alert}\n`);
   } catch {
     process.stdout.write('cost collector failed; using the previous cost snapshot\n');

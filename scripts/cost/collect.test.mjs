@@ -55,3 +55,23 @@ test('collect passes an injected OpenRouter key to its reader, and the OpenRoute
     assert.equal(unread.snapshot.services.find(service => service.name === 'OpenRouter').basis, 'unknown', 'without the key it stays unknown, never $0');
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
+
+// Intent: Upstash, Resend, Slack and Expo EAS costs come from provider reads or saved charges, never hand-entered rows (Dec 29 cost
+// reads brief). The typed figures have the fields of the real hand-entered file; the numbers are made up.
+test('a figure typed for Upstash, Resend, Slack or Expo EAS is ignored, so without a read or charge it shows unknown', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cost-home-'));
+  try {
+    const config = join(home, '.config/fitsy');
+    mkdirSync(config, { recursive: true });
+    writeFileSync(join(config, 'cost-manual.json'), JSON.stringify({
+      'Upstash Redis': { used: null, limit: null, unit: 'USD to date', spendUsd: 0.31, projectedSpendUsd: 0.31, note: 'read from Vercel storage page 2026-11-20' },
+      Resend: { used: null, limit: 3000, unit: 'emails/month', spendUsd: 0, projectedSpendUsd: 0, note: 'Free plan, read from billing page 2026-11-20' },
+      Slack: { spendUsd: 0, projectedSpendUsd: 0, note: 'Free plan, read from Slack billing page 2026-11-20' },
+      'Expo EAS': { used: 5, limit: 30, unit: 'builds', spendUsd: 0, projectedSpendUsd: 0, note: 'Free plan, read from Expo billing page 2026-11-20' },
+    }));
+    writeFileSync(join(config, 'cost-billed.json'), JSON.stringify({ 'Upstash Redis': { usd: 0.42, chargedOn: '2026-12-01' } }));
+    const { snapshot } = await collect({ home, now: new Date('2026-12-29T15:00:00Z') });
+    const basis = Object.fromEntries(snapshot.services.filter(row => ['Upstash Redis', 'Resend', 'Slack', 'Expo EAS'].includes(row.name)).map(row => [row.name, row.basis]));
+    assert.deepEqual(basis, { 'Upstash Redis': 'billed (2026-12-01)', Resend: 'unknown', Slack: 'unknown', 'Expo EAS': 'unknown' });
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});

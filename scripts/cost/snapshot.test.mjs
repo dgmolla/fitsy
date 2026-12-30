@@ -123,6 +123,18 @@ test('a saved charge replaces a list price or hand-entered figure with Fitsy\'s 
   }
 });
 
+// Intent: Resend and Slack costs come from provider reads or saved charges (Dec 29 cost reads brief). Their reads name a paid plan without
+// its price, so the saved charge fills the read. The amount is made up.
+test('a provider read that names a plan without its price takes the saved charge and keeps its usage', async () => {
+  const snapshot = await buildSnapshot({
+    services: [{ name: 'Resend', plan: 'p', pricing: 'https://resend.example/pricing', watch: 'w' }],
+    readers: { Resend: async () => ({ used: 120, limit: 50000, unit: 'emails this month', spendUsd: null, projectedSpendUsd: null, note: 'paid plan' }) },
+    charges: { Resend: { usd: 20, chargedOn: '2026-12-03' } },
+  });
+  const [row] = snapshot.services;
+  assert.deepEqual([row.basis, row.spendUsd, row.used, row.limit], ['billed (2026-12-03)', 20, 120, 50000]);
+});
+
 // Intent: a figure worked out from a price list or copied by hand is labelled estimated, never measured (Dec 29 net profit brief).
 test('a reading worked out from pricing or entered by hand is labelled estimated and kept out of measured totals', async () => {
   const snapshot = await buildSnapshot({
