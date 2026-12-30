@@ -87,7 +87,16 @@ test('the collector run from the command line reads Vercel and Expo through thei
     mkdirSync(bin);
     const stand = (name, json) => { writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s' '${JSON.stringify(json)}'\n`); chmodSync(join(bin, name), 0o755); };
     stand('vercel', { teams: [{ billing: { plan: 'pro' } }] });
-    stand('eas', { account: { plan: 'Free', billingPeriod: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' } }, builds: { plan: { used: 5, limit: 30 } }, billing: { estimated: { overageCents: 0, totalCents: 0 } } });
+    // Like the real eas, account:usage --json refuses to run without an account name.
+    const usage = JSON.stringify({ account: { plan: 'Free', billingPeriod: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' } }, builds: { plan: { used: 5, limit: 30 } }, billing: { estimated: { overageCents: 0, totalCents: 0 } } });
+    writeFileSync(join(bin, 'eas'), `#!/bin/sh
+case "$1 $2 $3" in
+  'whoami  ') printf 'example-owner\\nowner@example.com\\n' ;;
+  'account:usage example-owner --json') printf '%s' '${usage}' ;;
+  *) echo 'ACCOUNT_NAME argument must be provided when running in --non-interactive mode.' >&2; exit 1 ;;
+esac
+`);
+    chmodSync(join(bin, 'eas'), 0o755);
     const script = join(dirname(fileURLToPath(import.meta.url)), 'collect.mjs');
     const output = execFileSync(process.execPath, [script], { env: { HOME: home, PATH: bin }, encoding: 'utf8' });
     assert.match(output, /^cost snapshot: \d+ of \d+ services with data/);
