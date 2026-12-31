@@ -57,3 +57,8 @@ App screens are scaled whole into the phone, never cropped, stretched or painted
 ```bash
 node scripts/verify/focused-tests.mjs --set scripts/content/menu-posts.test.py
 ```
+
+## Grok Bot job builder and run watcher
+
+`grok-job.mjs` wraps a job description with the fixed run rules and `grok-watch.mjs` reads a run folder; see [Grok Bot runs](../../docs/gtm/grok-bot-runs.md).
+Tests: `node --test scripts/content/grok-job.test.mjs`.

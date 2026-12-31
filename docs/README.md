@@ -80,5 +80,6 @@ It does not authorize builds, uploads, metadata publication or App Review submis
 - [strategy.md](gtm/strategy.md) - historical channel portfolio and superseded 500 MAU goal
 - [ugc-playbook.md](gtm/ugc-playbook.md) - deferred creator mechanics and historical assumptions
 - [ugc-rates-research.md](gtm/ugc-rates-research.md) - reference research on UGC pay rates posted on X (flat base plus view bonus); not a spend decision
+- [grok-bot-runs.md](gtm/grok-bot-runs.md) - how to build Grok Bot requests with fixed run rules and check back on a run
 - [seo-discovery.md](gtm/seo-discovery.md) - deferred organic / LLM discovery proposal; current launch strategy takes precedence
 
