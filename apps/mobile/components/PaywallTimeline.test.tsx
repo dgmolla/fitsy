@@ -124,7 +124,7 @@ test('plan selection, purchase, restore and decline remain operable with live to
   expect(screen.getByText('Find meals that fit.')).toBeTruthy();
   expect(screen.getByTestId('welcome-continue').props.accessibilityLabel).toBe('Start free trial');
   expect(screen.getByTestId('paywall-restaurant-name').props.children).toBe('Actual Preview Pick');
-  expect(screen.getByTestId('paywall-annual-saving').props.children).toEqual(['Save ', 50, '%']);
+  expect(screen.getByTestId('paywall-annual-saving').props.children).toBe('Save 50% vs monthly');
   expect(screen.getByTestId('paywall-price-yearly').props.children).toBe('$59.99');
   expect(screen.getByTestId('paywall-annual-crossed').props.children).toBe('$119.88');
   expect(screen.getByTestId('paywall-annual-per-month').props.children).toEqual(['$5.00', '/mo']);

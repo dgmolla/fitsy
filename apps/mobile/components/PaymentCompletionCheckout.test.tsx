@@ -146,6 +146,61 @@ test('saved Test Store recovery can cancel a discount purchase, retry and report
   expect(screen.queryByTestId('paywall-discount-buy')).toBeNull();
 });
 
+const EXIT_START_KEY = '@fitsy/exitOfferStart:buyer';
+async function openExitOfferFixture() {
+  const monthlyPack = { identifier: '$rc_monthly', product: { ...monthly.product, price: 7.99, priceString: '$7.99', pricePerYearString: '$95.88' } };
+  const annualPack = { ...annual, product: { ...annual.product, price: 39.99, priceString: '$39.99', pricePerMonthString: '$3.33' } };
+  const discount = { ...annual, identifier: 'annual_discount', product: { ...annual.product, identifier: 'annual_discount', price: 29.99, priceString: '$29.99' } };
+  const discounted = { ...offering, annual: annualPack, monthly: monthlyPack, availablePackages: [annualPack, monthlyPack, discount] } as unknown as PurchasesOffering;
+  jest.mocked(Purchases.getOfferings).mockResolvedValue({ current: discounted, all: { default: discounted } });
+  const screen = renderRouter(routes, { initialUrl: '/welcome/payment' });
+  await waitFor(() => expect(screen.getByTestId('paywall-price-yearly').props.children).toBe('$39.99'));
+  await act(async () => {});
+  return { screen, discount };
+}
+
+test('the annual row crosses out twelve months of Monthly and shows the store per-month price', async () => {
+  const { screen } = await openExitOfferFixture();
+  expect(screen.getByTestId('paywall-annual-crossed').props.children).toBe('$95.88');
+  expect(screen.getByTestId('paywall-annual-per-month').props.children).toEqual(['$3.33', '/mo']);
+  expect(screen.getByTestId('paywall-annual-saving').props.children).toBe('Save 58% vs monthly');
+});
+
+test('Not now shows the $29.99 offer with its clock and a claim after 0:00 starts no purchase', async () => {
+  const { screen } = await openExitOfferFixture();
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
+  await waitFor(() => expect(screen.getByTestId('paywall-discount-clock').props.children).toMatch(/^25% off ends in (10:00|09:59)$/));
+  expect(screen.getByTestId('paywall-discount-regular').props.children).toBe('$39.99');
+  const start = Number(await AsyncStorage.getItem(EXIT_START_KEY));
+  expect(start).toBeGreaterThan(0);
+  jest.spyOn(Date, 'now').mockReturnValue(start + 10 * 60 * 1000 + 1);
+  await act(async () => { fireEvent.press(screen.getByTestId('paywall-discount-buy')); });
+  expect(Purchases.purchasePackage).not.toHaveBeenCalled();
+  expect(screen.getByText('Your next meal,\nwithout the guesswork.')).toBeTruthy();
+});
+
+test('Not now after 0:00 goes straight to goodbye and never offers $29.99 again', async () => {
+  await AsyncStorage.setItem(EXIT_START_KEY, String(Date.now() - 11 * 60 * 1000));
+  const { screen } = await openExitOfferFixture();
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
+  await waitFor(() => expect(screen.getByTestId('paywall-decline')).toBeTruthy());
+  expect(screen.queryByTestId('paywall-discount-buy')).toBeNull();
+  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'expired', clock: true, annual_crossed_out: true });
+});
+
+test('an unreadable clock store withholds the offer and reports it', async () => {
+  const { screen } = await openExitOfferFixture();
+  // Assigned directly: restoreAllMocks would reset the shared storage mock for later tests.
+  const realGetItem = AsyncStorage.getItem;
+  AsyncStorage.getItem = jest.fn().mockRejectedValue(new Error('disk'));
+  try {
+    await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
+    await waitFor(() => expect(screen.getByTestId('paywall-decline')).toBeTruthy());
+  } finally { AsyncStorage.getItem = realGetItem; }
+  expect(screen.queryByTestId('paywall-discount-buy')).toBeNull();
+  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'unavailable', clock: true, annual_crossed_out: true });
+});
+
 test('a checkout identity timeout never starts a late purchase and a retry can succeed', async () => {
   const alert = jest.spyOn(Alert, 'alert');
   const screen = await openPayment();

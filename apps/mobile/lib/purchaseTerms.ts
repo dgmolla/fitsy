@@ -67,13 +67,13 @@ export function annualSavingPercent(annual: ComparableProduct | null | undefined
 }
 
 /**
- * Twelve months of Monthly in the store's currency, shown crossed out beside
+ * Twelve months of Monthly in the store's own format, shown crossed out beside
  * the annual price. It is the real alternative a buyer has, never an invented
  * regular price.
  */
-export function twelveMonthsOfMonthly(annual: ComparableProduct | null | undefined, monthly: ComparableProduct | null | undefined): string | null {
-  if (annualSavingPercent(annual, monthly) === null) return null;
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: monthly!.currencyCode }).format(monthly!.price * 12);
-  } catch { return null; }
+export function twelveMonthsOfMonthly(
+  annual: ComparableProduct | null | undefined,
+  monthly: (ComparableProduct & Pick<PurchasesStoreProduct, 'pricePerYearString'>) | null | undefined,
+): string | null {
+  return annualSavingPercent(annual, monthly) === null ? null : monthly?.pricePerYearString || null;
 }

@@ -74,11 +74,12 @@ test('annual badge compares store prices over a common year and hides invalid sa
   expect(annualSavingPercent(null, month)).toBeNull();
 });
 
-test('the crossed-out annual price is twelve months of Monthly, only for like-for-like store products', () => {
+test('the crossed-out annual price is the store\'s own twelve months of Monthly, only for like-for-like store products', () => {
   const annual = { price: 39.99, currencyCode: 'USD', subscriptionPeriod: 'P1Y' };
-  const monthly = { price: 7.99, currencyCode: 'USD', subscriptionPeriod: 'P1M' };
+  const monthly = { price: 7.99, currencyCode: 'USD', subscriptionPeriod: 'P1M', pricePerYearString: '$95.88' };
   expect(twelveMonthsOfMonthly(annual, monthly)).toBe('$95.88');
   expect(annualSavingPercent(annual, monthly)).toBe(58);
   expect(twelveMonthsOfMonthly(annual, { ...monthly, currencyCode: 'EUR' })).toBeNull();
   expect(twelveMonthsOfMonthly({ ...annual, price: 99.99 }, monthly)).toBeNull();
+  expect(twelveMonthsOfMonthly(annual, { ...monthly, pricePerYearString: null })).toBeNull();
 });

@@ -33,3 +33,9 @@ export function paywallVariantConfig(metadata?: Record<string, unknown> | null):
   const value = metadata?.paywall_layout_config;
   return parsePaywallVariantConfig(typeof value === 'string' ? value : value && typeof value === 'object' ? JSON.stringify(value) : undefined);
 }
+
+/** Remote off switch for the exit-offer clock; absent means on, so only an explicit false or "off" disables it. */
+export function discountTimerEnabled(metadata?: Record<string, unknown> | null): boolean {
+  const value = metadata?.discount_timer;
+  return !(value === false || value === 'false' || value === 'off');
+}

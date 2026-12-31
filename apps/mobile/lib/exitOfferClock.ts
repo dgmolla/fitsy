@@ -4,19 +4,20 @@ export const EXIT_OFFER_MS = 10 * 60 * 1000;
 const key = (userId: string) => `@fitsy/exitOfferStart:${userId}`;
 
 /**
- * Milliseconds left on this account's one exit offer. The start time is saved
+ * Time left on this account's one exit offer. The start time is saved
  * the first time the offer is shown and never rewritten, so reopening the app
  * cannot restart the clock; at 0 the offer is gone for good. An unreadable or
- * unwritable store returns 0 because a clock we cannot persist could reset.
+ * unwritable store closes the offer (failed: true) because a clock we cannot
+ * persist could reset.
  */
-export async function exitOfferRemainingMs(userId: string, now = Date.now()): Promise<number> {
+export async function exitOfferClock(userId: string, now = Date.now()): Promise<{ remainingMs: number; failed: boolean }> {
   try {
     const saved = Number(await AsyncStorage.getItem(key(userId)));
-    if (Number.isFinite(saved) && saved > 0) return Math.max(0, saved + EXIT_OFFER_MS - now);
+    if (Number.isFinite(saved) && saved > 0) return { remainingMs: Math.max(0, saved + EXIT_OFFER_MS - now), failed: false };
     await AsyncStorage.setItem(key(userId), String(now));
-    return EXIT_OFFER_MS;
+    return { remainingMs: EXIT_OFFER_MS, failed: false };
   } catch {
-    return 0;
+    return { remainingMs: 0, failed: true };
   }
 }
 
