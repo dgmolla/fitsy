@@ -107,8 +107,8 @@ const undated = { ...job, taskKey: 'FIT-303', runFolder: '/Users/me/runs/fit-303
 test('a multi-job request lists jobs soonest due first, undated last in given order', () => {
   const text = buildRun([undated, tiktok, xJob]);
   assert.match(text, /^Run 3 jobs in this order, one at a time: FIT-302, FIT-301, FIT-303/);
-  const at = (k) => text.indexOf(`=== Job`) >= 0 && text.indexOf(`: ${k} ===`);
-  assert.ok(at('FIT-302') < at('FIT-301') && at('FIT-301') < at('FIT-303'));
+  const at = (k) => text.indexOf(`: ${k} ===`);
+  assert.ok(at('FIT-302') >= 0 && at('FIT-302') < at('FIT-301') && at('FIT-301') < at('FIT-303'));
   assert.match(text, /=== Job 1 of 3: FIT-302 ===/);
   assert.match(text, /start the next job at once; do not wait for a reply/);
 });
@@ -127,4 +127,6 @@ test('a multi-job request refuses empty lists and shared keys or folders', () =>
   assert.throws(() => buildRun([tiktok, { ...xJob, taskKey: 'FIT-301' }]), /own taskKey/);
   assert.throws(() => buildRun([tiktok, { ...xJob, runFolder: '/Users/me/runs/fit-301/' }]), /own runFolder/);
   assert.throws(() => buildRun([{ ...tiktok, due: 'soon' }]), /ISO date-time/);
+  assert.throws(() => buildRun([{ ...tiktok, due: '2026-12-31T20:00:00' }]), /Z or an offset/);
+  assert.doesNotThrow(() => buildJob({ ...job, due: null }));
 });

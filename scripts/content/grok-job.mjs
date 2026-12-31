@@ -61,12 +61,15 @@ function parseJob(job) {
     steps: requireList(job?.steps, 'steps'),
     paths: requireList(job?.paths, 'paths'),
     proofShots: requireList(job?.proofShots, 'proofShots'),
-    due: job?.due === undefined ? undefined : requireDue(job.due),
+    due: job?.due == null ? undefined : requireDue(job.due),
   };
 }
 
 function requireDue(value) {
-  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new Error('job.due must be an ISO date-time');
+  // An explicit Z or offset keeps jobs written in different zones comparable.
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new Error('job.due must be an ISO date-time with Z or an offset');
+  }
   return value;
 }
 

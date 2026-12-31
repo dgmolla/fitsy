@@ -53,7 +53,8 @@ node scripts/content/grok-job.mjs jobs.json
 The request runs the jobs in order, one at a time.
 Each job writes its own status file and heartbeat, sends its own Inbox report when it ends, and the next job starts at once with no handoff back to the crew.
 A stopped job does not cancel the ones after it.
-Check each job's run folder with `grok-watch.mjs`.
+Check only the first unfinished job's run folder with `grok-watch.mjs`; a job later in the order has not started and reads as stalled or has no folder yet.
+`due` needs a Z or an offset, such as `2026-12-31T18:00:00Z`.
 
 Order rules:
 
