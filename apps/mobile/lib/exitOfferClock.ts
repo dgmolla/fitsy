@@ -4,9 +4,9 @@ export const EXIT_OFFER_MS = 10 * 60 * 1000;
 const key = (userId: string) => `@fitsy/exitOfferStart:${userId}`;
 
 /**
- * Time left on this account's one exit offer. The start time is saved
+ * Time left on this account's exit offer on this device. The start time is saved on the device
  * the first time the offer is shown and never rewritten, so reopening the app
- * cannot restart the clock; at 0 the offer is gone for good. An unreadable or
+ * cannot restart the clock (a reinstall or another device starts its own); at 0 the offer is gone on this device. An unreadable or
  * unwritable store closes the offer (failed: true) because a clock we cannot
  * persist could reset.
  */
