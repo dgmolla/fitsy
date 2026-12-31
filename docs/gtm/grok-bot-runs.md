@@ -40,3 +40,29 @@ Do not start the next job on Chrome until the run reports stopped or done.
 Each built request makes the job take a lock before it touches Chrome (`node scripts/content/grok-lock.mjs acquire <task key> <run folder>`, lock file `~/grok-runs/chrome.lock`).
 While another job's run is running, `acquire` prints `wait` and the job appends a waiting heartbeat line and retries every 60 seconds, so the watcher does not call it stalled.
 The lock frees when its holder runs `release` at its end, or when the holder's run reads done, stopped or stalled, so a hung run blocks Chrome for 10 minutes at most.
+
+## Several ready jobs: one ordered run
+
+Put every ready job in one list and build one request:
+
+```bash
+node scripts/content/grok-job.mjs jobs.json
+```
+
+`jobs.json` is a list of job files' contents, each with an optional `due` ISO time.
+The request runs the jobs in order, one at a time.
+Each job writes its own status file and heartbeat, sends its own Inbox report when it ends, and the next job starts at once with no handoff back to the crew.
+A stopped job does not cancel the ones after it.
+Check each job's run folder with `grok-watch.mjs`.
+
+Order rules:
+
+- Posts due soonest go first; jobs with no `due` follow in the order given.
+- Only one run uses Chrome at a time.
+  A job that becomes ready while a run is going goes in the next request, never a second request that waits inside Grok Bot.
+
+## Retry rule
+
+After two failed tries on the same edit path, the next job is a read-only diagnosis, before any third try.
+It reads the dialog's rules and tooltips (for example date limits, allowed formats, disabled-button hints), posts, schedules and edits nothing, and reports what the dialog allows.
+Dec 30's A2 swap spent 8 tries on one path; the diagnosis replaces tries 3 and later.
