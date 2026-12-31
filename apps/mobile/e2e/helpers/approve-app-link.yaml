@@ -1,0 +1,15 @@
+# iOS asks "Open in “Fitsy”?" the first time a simulator opens an app link
+# and keeps the answer across reinstalls. The native runner answers it once
+# here, before any flow: a flow's first tap can be lost while the runner's
+# touch device attaches, and an unanswered prompt then covers every later
+# flow's welcome screen. The check retries the tap until the prompt is gone.
+appId: com.fitsy.mobile
+---
+- openLink: com.fitsy.mobile://welcome
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "^Open$"
+          optional: true
+      - assertNotVisible: 'Open in .Fitsy.\?'
