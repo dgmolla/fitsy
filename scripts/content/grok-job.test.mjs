@@ -1,11 +1,11 @@
 // Intent: FIT-267 part grok-end-signal - fixed run rules on every Grok Bot job, and a watcher with four answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildJob, buildRun } from './grok-job.mjs';
+import { SCRATCH_FOLDER, buildJob, buildRun } from './grok-job.mjs';
 import { watchRun } from './grok-watch.mjs';
 import { acquire, release } from './grok-lock.mjs';
 
@@ -97,6 +97,38 @@ test('a job waits while another job runs, and takes the lock once that run ends,
   const stalled = runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 11 }, NOW);
   acquire(lock, { taskKey: 'FIT-3', runFolder: stalled }, NOW);
   assert.equal(acquire(lock, { taskKey: 'FIT-4', runFolder: '/x' }, NOW).acquired, true);
+});
+
+// Intent: bug fix - on Dec 31 the lock handed Chrome to a waiting job because the
+// holder's top-level files were 11 minutes old, while the holder was still saving working
+// screenshots, outside its run folder.
+test('a built job keeps its unnamed working files in the run folder\'s scratch subfolder', () => {
+  assert.match(buildJob(job), /such as working screenshots, in \/Users\/me\/runs\/fit-300\/scratch, never outside \/Users\/me\/runs\/fit-300:/);
+});
+
+test('a holder still rewriting a file in a nested subfolder keeps Chrome until 10 quiet minutes pass', () => {
+  // That run's real write times, with its screenshots where the scratch rule now puts them.
+  const dir = mkdtempSync(join(tmpdir(), 'grok-run-'));
+  const shot = join(SCRATCH_FOLDER, 'step-6', 'hover45d-crop.png');
+  mkdirSync(join(dir, dirname(shot)), { recursive: true });
+  const writes = [
+    ['status.json', '{"task":"FIT-310","state":"running","step":0}', '2026-12-31T19:03:00Z'],
+    ['heartbeat.log', '2026-12-31T19:21:33Z step 5/11 Uploaded and selected the 9:16 video\n', '2026-12-31T19:21:33Z'],
+    ['b1-primary-after.txt', 'Search noodles. See each spot\'s macros.', '2026-12-31T19:27:00Z'],
+    [shot, 'png', '2026-12-31T19:37:01Z'],
+  ];
+  for (const [file, body, iso] of writes) {
+    writeFileSync(join(dir, file), body);
+    utimesSync(join(dir, file), new Date(iso), new Date(iso));
+  }
+  // The screenshot was rewritten in place, so neither folder above it changed after it was first made.
+  for (const folder of [dirname(shot), SCRATCH_FOLDER]) utimesSync(join(dir, folder), new Date('2026-12-31T19:23:39Z'), new Date('2026-12-31T19:23:39Z'));
+  const lock = join(mkdtempSync(join(tmpdir(), 'grok-lock-')), 'chrome.lock');
+  assert.equal(acquire(lock, { taskKey: 'FIT-310', runFolder: dir }, Date.parse('2026-12-31T19:13:12Z')).acquired, true);
+  const handoff = acquire(lock, { taskKey: 'FIT-311', runFolder: '/x' }, Date.parse('2026-12-31T19:38:08Z'));
+  assert.equal(handoff.acquired, false);
+  assert.match(handoff.reason, /FIT-310 holds Chrome \(running\)/);
+  assert.equal(acquire(lock, { taskKey: 'FIT-311', runFolder: '/x' }, Date.parse('2026-12-31T19:48:08Z')).acquired, true);
 });
 
 // Intent: FIT-267 part grok-back-to-back - one request runs several jobs in order, each with its own status line.
