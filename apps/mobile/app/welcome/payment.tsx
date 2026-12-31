@@ -11,20 +11,21 @@ import { BOOT_VERDICT_CAP_MS, usePurchases } from '@/lib/usePurchases';
 import { withinMs } from '@/lib/async';
 import { useRedirectOnceEntitled } from '@/lib/useRedirectOnceEntitled';
 import { ensureSessionForPurchase } from '@/lib/purchaseSession';
-import { trackOnboardingScreenView, trackPaywallExperimentExposure, trackPaywallShown, trackTrialCatalogMismatch } from '@/lib/analytics';
+import { trackExitOfferClock, trackOnboardingScreenView, trackPaywallExperimentExposure, trackPaywallShown, trackTrialCatalogMismatch } from '@/lib/analytics';
 import { usePreviewAccess } from '@/lib/usePreviewAccess';
 import { rememberPaywallDecline } from '@/lib/paywallAccess';
 import { openPurchasedDestination, resetWelcomeJourney } from '@/lib/paywallJourney';
-import { annualSavingPercent, purchaseTerms, savingPercent } from '@/lib/purchaseTerms';
+import { annualSavingPercent, purchaseTerms, savingPercent, twelveMonthsOfMonthly } from '@/lib/purchaseTerms';
 import { defaultTrialPlan, trialPresentation, type PlanId } from '@/lib/trialPresentation';
 import { TRIAL_CATALOG_POLICY } from '../../../../packages/shared/src/contracts/trialPolicy';
 import { devTrialVisualOffer, devTrialVisualScenario } from '@/lib/devTrialVisualOffer';
 import { clearOnboardingPreviewEntry, consumeShowWidgetTip } from '@/lib/onboardingPreviewEntry';
 import { usePaywallDiscovery } from '@/lib/usePaywallDiscovery';
-import { paywallVariantConfig, resolvePaywallVariant, type PaywallVariant } from '@/lib/paywallVariant';
+import { discountTimerEnabled, paywallVariantConfig, resolvePaywallVariant, type PaywallVariant } from '@/lib/paywallVariant';
 import { isRealAccountSession, supabase } from '@/lib/supabase';
 import { usePaywallReminderAvailability } from '@/lib/usePaywallReminderAvailability';
 import { clearPaymentSignInContinuation, navigateBackFromPayment } from '@/lib/paymentSignInContinuation';
+import { exitOfferClock } from '@/lib/exitOfferClock';
 import { useOwnedHardwareBack } from '@/lib/useOwnedHardwareBack';
 
 export default function PaymentScreen() {
@@ -88,6 +89,7 @@ export default function PaymentScreen() {
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [modal, setModal] = useState<PaywallExitModal>('none');
+  const [offerEndsAt, setOfferEndsAt] = useState<number | null>(null);
   const { ready: purchasesReady, isLapsed, isUnknown, offering, introEligibility, introEligibilityReady, refreshOffering, purchase, restore, showManageSubscriptions, entitled } = usePurchases();
   const variantConfig = paywallVariantConfig(offering?.metadata);
   const paywallVariant = resolvePaywallVariant(variantConfig, userId, testerOverride);
@@ -126,11 +128,29 @@ export default function PaymentScreen() {
   const terms = purchaseTerms(selected?.product, selected ? introEligibility[selected.product.identifier] : false);
   const discountTerms = purchaseTerms(discountedAnnual?.product, discountedAnnual ? introEligibility[discountedAnnual.product.identifier] : false);
   const discountPercent = savingPercent(offering?.annual?.product, discountedAnnual?.product);
+  // The discount shows only while this account's saved 10-minute clock runs,
+  // unless the offering's discount_timer metadata turns the clock off.
+  const timerOn = discountTimerEnabled(offering?.metadata);
+  const crossedOut = !!twelveMonthsOfMonthly(shownOffering?.annual?.product, shownOffering?.monthly?.product);
+  const openExit = async () => {
+    if (!discountTerms || !discountPercent || !userId) { setModal('goodbye'); return; }
+    if (!timerOn) {
+      setOfferEndsAt(null);
+      setModal('discount');
+      trackExitOfferClock({ state: 'shown', has_clock: false, has_crossed_out_price: crossedOut });
+      return;
+    }
+    const now = Date.now();
+    const { remainingMs, failed } = await exitOfferClock(userId, now);
+    setOfferEndsAt(remainingMs > 0 ? now + remainingMs : null);
+    setModal(remainingMs > 0 ? 'discount' : 'goodbye');
+    trackExitOfferClock({ state: failed ? 'unavailable' : remainingMs > 0 ? 'shown' : 'expired', has_clock: true, has_crossed_out_price: crossedOut });
+  };
   const onBack = useOwnedHardwareBack(() => {
     // History may still contain a preview whose one-time onboarding access was spent.
     void navigateBackFromPayment(variants.canPreview && (previewReturn === '1' || navigation.canGoBack()), userId ?? undefined,
       () => { if (previewReturn === '1') router.dismissTo('/welcome/preview'); else router.back(); },
-      () => setModal(discountTerms && discountPercent ? 'discount' : 'goodbye'));
+      () => { void openExit(); });
   });
   const paywallVisible = focused && identityReady && !!userId && purchasesReady && !isUnknown && !isLapsed && entitled !== true && !visualRequested;
 
@@ -151,7 +171,7 @@ export default function PaymentScreen() {
     if (exposure.current === key) return;
     exposure.current = key;
     const attribution = { paywall_variant: paywallVariant, paywall_config_version: variantConfig.version, paywall_tester_override: !!testerOverride };
-    trackPaywallShown({ source: 'onboarding', ...attribution });
+    trackPaywallShown({ source: 'onboarding', has_crossed_out_price: crossedOut, ...attribution });
     trackPaywallExperimentExposure({ offering_id: offering.identifier, access_variant: variants.access, image_variant: paywallVariant === 'A' ? 'meal' : 'none', layout_variant: paywallVariant === 'A' ? 'mosaic_benefits' : 'trial_timeline', ...attribution });
   }, [offering, variants.access, paywallVisible, userId, focused, paywallVariant, variantConfig.version, testerOverride]);
 
@@ -227,6 +247,7 @@ export default function PaymentScreen() {
       if (!(await ensureSessionForPurchase())) return;
       const isPro = await purchase(pkg, discounted ? 'onboarding_discount' : 'onboarding', { paywall_variant: paywallVariant, paywall_config_version: variantConfig.version, paywall_tester_override: !!testerOverride });
       if (!isPro) return; // cancelled or errored - stay on screen
+      if (discounted) trackExitOfferClock({ state: 'bought', has_clock: timerOn, has_crossed_out_price: crossedOut });
       await completeOnboarding(discounted);
     } finally {
       purchaseBusy.current = false;
@@ -274,6 +295,8 @@ export default function PaymentScreen() {
         annual={annualTerms}
         monthly={monthlyTerms}
         annualSavingPercent={annualSavingPercent(shownOffering?.annual?.product, shownOffering?.monthly?.product)}
+        annualCrossedOut={twelveMonthsOfMonthly(shownOffering?.annual?.product, shownOffering?.monthly?.product)}
+        annualPerMonth={shownOffering?.annual?.product.pricePerMonthString ?? null}
         discovery={discovery}
         variant={paywallVariant}
         reminderAvailability={visual ? (simulatedReminder ? 'enabled' : 'opt-in') : reminderAvailability}
@@ -288,15 +311,26 @@ export default function PaymentScreen() {
         onManage={() => { void showManageSubscriptions(); }}
         onRetry={() => { void refreshOffering(); }}
         onPurchase={() => { void handleStart(false); }}
-        onDecline={() => { if (!loading && !restoring) setModal(discountTerms && discountPercent ? 'discount' : 'goodbye'); }}
+        onDecline={() => { if (!loading && !restoring) void openExit(); }}
       />
       <PaywallExitModals
         modal={modal}
         discountPercent={discountPercent}
-        discountDisclosure={discountTerms?.disclosure ?? ''}
+        regularPrice={annualTerms?.price ?? ''}
+        discountPrice={discountTerms?.price ?? ''}
+        periodShort={discountTerms?.periodShort ?? 'year'}
+        discountDisclosure={discountTerms?.compactDisclosure ?? ''}
+        offerEndsAt={timerOn ? offerEndsAt : null}
+        onOfferExpired={() => {
+          setModal(current => (current === 'discount' ? 'goodbye' : current));
+          trackExitOfferClock({ state: 'expired', has_clock: true, has_crossed_out_price: crossedOut });
+        }}
         trialAvailable={!!terms?.trial}
         onClose={() => setModal('none')}
-        onClaimDiscount={() => { setModal('none'); handleStart(true); }}
+        onClaimDiscount={() => {
+          if (timerOn && (offerEndsAt === null || Date.now() >= offerEndsAt)) { setModal('goodbye'); return; }
+          setModal('none'); void handleStart(true);
+        }}
         onDeclineDiscount={() => setModal('goodbye')}
         onStartTrial={() => { setModal('none'); handleStart(false); }}
         declineLabel={variants.access === 'hard' ? 'Close' : 'Browse the preview'}

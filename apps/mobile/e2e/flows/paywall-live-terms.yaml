@@ -66,6 +66,12 @@ tags: [auth, billing, onboarding, changed-journey, 'fixture:unsubscribed-dev', '
 - copyTextFrom:
     id: paywall-price-yearly
 - evalScript: ${output.annualPrice = maestro.copiedText}
+- assertVisible:
+    text: ".*Save [0-9]+% vs monthly.*"
+- assertVisible:
+    id: paywall-annual-crossed
+- assertVisible:
+    id: paywall-annual-per-month
 - scrollUntilVisible:
     element:
       id: paywall-plan-monthly
@@ -104,6 +110,10 @@ tags: [auth, billing, onboarding, changed-journey, 'fixture:unsubscribed-dev', '
 - tapOn:
     id: welcome-skip
 - assertVisible: "Eat well for less."
+- assertVisible:
+    id: paywall-discount-clock
+- assertVisible:
+    id: paywall-discount-regular
 - tapOn:
     id: paywall-back-to-plans
 - assertVisible:

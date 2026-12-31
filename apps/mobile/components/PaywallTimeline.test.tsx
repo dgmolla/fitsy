@@ -28,7 +28,7 @@ const monthly = purchaseTerms({ ...product, priceString: '$9.99', subscriptionPe
 beforeEach(() => { jest.spyOn(AppState, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }) as never); });
 afterEach(() => { jest.restoreAllMocks(); });
 function props() { return { annual, monthly, plan: 'yearly' as const, loading: false, restoring: false, checkingPlans: false,
-  annualSavingPercent: 50, discovery: { selected: { id: 'r1', name: 'Actual Preview Pick', photoUrl: 'https://example.com/restaurant.jpg', address: '123 Main', lat: 34, lng: -118, distanceMiles: 1, cuisineTags: [], chainFlag: false, bestMatch: { menuItemId: 'm1', name: 'Real bowl', calories: 500, proteinG: 40, carbsG: 45, fatG: 15, confidence: 'HIGH' as const, matchScore: 0.2, nutritionBasis: 'estimated' as const } } },
+  annualSavingPercent: 50, annualCrossedOut: '$119.88', annualPerMonth: '$5.00', discovery: { selected: { id: 'r1', name: 'Actual Preview Pick', photoUrl: 'https://example.com/restaurant.jpg', address: '123 Main', lat: 34, lng: -118, distanceMiles: 1, cuisineTags: [], chainFlag: false, bestMatch: { menuItemId: 'm1', name: 'Real bowl', calories: 500, proteinG: 40, carbsG: 45, fatG: 15, confidence: 'HIGH' as const, matchScore: 0.2, nutritionBasis: 'estimated' as const } } },
   onSelect: jest.fn(), onRestore: jest.fn(), onManage: jest.fn(), onRetry: jest.fn(), onPurchase: jest.fn(), onDecline: jest.fn() }; }
 
 test('timeline derives trial end and reminder day from the selected store offer', () => {
@@ -124,8 +124,10 @@ test('plan selection, purchase, restore and decline remain operable with live to
   expect(screen.getByText('Find meals that fit.')).toBeTruthy();
   expect(screen.getByTestId('welcome-continue').props.accessibilityLabel).toBe('Start free trial');
   expect(screen.getByTestId('paywall-restaurant-name').props.children).toBe('Actual Preview Pick');
-  expect(screen.getByTestId('paywall-annual-saving').props.children).toEqual(['Save ', 50, '%']);
+  expect(screen.getByTestId('paywall-annual-saving').props.children).toBe('Save 50% vs monthly');
   expect(screen.getByTestId('paywall-price-yearly').props.children).toBe('$59.99');
+  expect(screen.getByTestId('paywall-annual-crossed').props.children).toBe('$119.88');
+  expect(screen.getByTestId('paywall-annual-per-month').props.children).toEqual(['$5.00', '/mo']);
   fireEvent.press(screen.getByTestId('paywall-plan-monthly'));
   expect(p.onSelect).toHaveBeenCalledWith('monthly');
   fireEvent.press(screen.getByTestId('welcome-continue'));

@@ -65,3 +65,15 @@ export function annualSavingPercent(annual: ComparableProduct | null | undefined
   const percent = Math.round((1 - annual.price / (monthly.price * 12)) * 100);
   return percent > 0 && percent < 100 ? percent : null;
 }
+
+/**
+ * Twelve months of Monthly in the store's own format, shown crossed out beside
+ * the annual price. It is the real alternative a buyer has, never an invented
+ * regular price.
+ */
+export function twelveMonthsOfMonthly(
+  annual: ComparableProduct | null | undefined,
+  monthly: (ComparableProduct & Pick<PurchasesStoreProduct, 'pricePerYearString'>) | null | undefined,
+): string | null {
+  return annualSavingPercent(annual, monthly) === null ? null : monthly?.pricePerYearString || null;
+}
