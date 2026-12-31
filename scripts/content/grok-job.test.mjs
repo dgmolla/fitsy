@@ -19,6 +19,7 @@ const job = {
 
 test('every built job carries the fixed rules around the job description', () => {
   const text = buildJob(job);
+  assert.match(text, /append "<ISO time> waiting for Chrome lock" to \/Users\/me\/runs\/fit-300\/heartbeat\.log/);
   assert.match(text, /grok-lock\.mjs acquire FIT-300 \/Users\/me\/runs\/fit-300.*release FIT-300/);
   assert.match(text, /Write \/Users\/me\/runs\/fit-300\/status\.json first/);
   assert.match(text, /append one line to \/Users\/me\/runs\/fit-300\/heartbeat\.log/);
@@ -39,6 +40,7 @@ test('a job missing its steps, paths or proof shots is refused', () => {
   assert.throws(() => buildJob({ ...job, paths: undefined }), /paths/);
   assert.throws(() => buildJob({ ...job, proofShots: [''] }), /proofShots/);
   assert.throws(() => buildJob({ ...job, taskKey: ' ' }), /taskKey/);
+  assert.throws(() => buildJob({ ...job, runFolder: '/Users/me/Grok Runs/fit-300' }), /runFolder may use only/);
 });
 
 function runFolder({ status, heartbeat, ageMin }, now) {
@@ -82,7 +84,7 @@ test('watcher reads a real Grok Bot run that stopped on busy Chrome (FIT-272 pro
 });
 
 test('a job waits while another job runs, and takes the lock once that run ends, stops or stalls', () => {
-  const lock = join(mkdtempSync(join(tmpdir(), 'grok-lock-')), 'chrome.lock');
+  const lock = join(mkdtempSync(join(tmpdir(), 'grok-lock-')), 'missing-folder', 'chrome.lock');
   const running = runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 2 }, NOW);
   assert.equal(acquire(lock, { taskKey: 'FIT-1', runFolder: running }, NOW).acquired, true);
   const blocked = acquire(lock, { taskKey: 'FIT-2', runFolder: '/x' }, NOW);

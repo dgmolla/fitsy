@@ -38,5 +38,5 @@ Do not start the next job on Chrome until the run reports stopped or done.
 ## One Chrome job at a time
 
 Each built request makes the job take a lock before it touches Chrome (`node scripts/content/grok-lock.mjs acquire <task key> <run folder>`, lock file `~/grok-runs/chrome.lock`).
-While another job's run is running, `acquire` prints `wait` and the job retries every 60 seconds.
+While another job's run is running, `acquire` prints `wait` and the job appends a waiting heartbeat line and retries every 60 seconds, so the watcher does not call it stalled.
 The lock frees when its holder runs `release` at its end, or when the holder's run reads done, stopped or stalled, so a hung run blocks Chrome for 10 minutes at most.

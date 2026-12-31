@@ -22,6 +22,13 @@ function requireText(value, name) {
   return value.trim();
 }
 
+// The rules put these in shell commands unquoted, so whitespace or shell characters would split them.
+function requireSafeToken(value, name) {
+  const text = requireText(value, name);
+  if (!/^[A-Za-z0-9_./~-]+$/.test(text)) throw new Error(`job.${name} may use only letters, digits and _ . / ~ -`);
+  return text;
+}
+
 function requireList(value, name) {
   if (!Array.isArray(value) || value.length === 0 || value.some((v) => typeof v !== 'string' || v.trim() === '')) {
     throw new Error(`job.${name} must be a non-empty list of strings`);
@@ -33,7 +40,7 @@ export function buildRules({ runFolder, taskKey, proofShots }) {
   const status = `${runFolder}/${STATUS_FILE}`;
   const heartbeat = `${runFolder}/${HEARTBEAT_FILE}`;
   return [
-    `Before touching Chrome, run: node scripts/content/grok-lock.mjs acquire ${taskKey} ${runFolder}. If it prints "wait", sleep 60 seconds and retry; never start while another job holds Chrome. Run "node scripts/content/grok-lock.mjs release ${taskKey}" at every end.`,
+    `Before touching Chrome, run: node scripts/content/grok-lock.mjs acquire ${taskKey} ${runFolder}. If it prints "wait", append "<ISO time> waiting for Chrome lock" to ${heartbeat}, sleep 60 seconds and retry; never start while another job holds Chrome. Run "node scripts/content/grok-lock.mjs release ${taskKey}" at every end.`,
     `Write ${status} first, before any other action: {"task":"${taskKey}","state":"running","step":0,"updated":"<ISO time>"}.`,
     `After every step, append one line to ${heartbeat}: "<ISO time> step <n>/<total> <what you did>".`,
     `On every end, done or stopped, write ${status} with state "done" or "stopped" and a "reason", then send an Inbox report to ${taskKey} with that state and reason.`,
@@ -48,8 +55,8 @@ export function buildRules({ runFolder, taskKey, proofShots }) {
 }
 
 export function buildJob(job) {
-  const taskKey = requireText(job?.taskKey, 'taskKey');
-  const runFolder = requireText(job?.runFolder, 'runFolder').replace(/\/+$/, '');
+  const taskKey = requireSafeToken(job?.taskKey, 'taskKey');
+  const runFolder = requireSafeToken(job?.runFolder, 'runFolder').replace(/\/+$/, '');
   const steps = requireList(job?.steps, 'steps');
   const paths = requireList(job?.paths, 'paths');
   const proofShots = requireList(job?.proofShots, 'proofShots');
