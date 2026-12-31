@@ -67,7 +67,7 @@ tags: [auth, billing, onboarding, changed-journey, 'fixture:unsubscribed-dev', '
     id: paywall-price-yearly
 - evalScript: ${output.annualPrice = maestro.copiedText}
 - assertVisible:
-    id: paywall-annual-saving
+    text: ".*Save [0-9]+% vs monthly.*"
 - assertVisible:
     id: paywall-annual-crossed
 - assertVisible:
