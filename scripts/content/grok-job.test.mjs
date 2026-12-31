@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildJob } from './grok-job.mjs';
+import { buildJob, buildRun } from './grok-job.mjs';
 import { watchRun } from './grok-watch.mjs';
 import { acquire, release } from './grok-lock.mjs';
 
@@ -97,4 +97,36 @@ test('a job waits while another job runs, and takes the lock once that run ends,
   const stalled = runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 11 }, NOW);
   acquire(lock, { taskKey: 'FIT-3', runFolder: stalled }, NOW);
   assert.equal(acquire(lock, { taskKey: 'FIT-4', runFolder: '/x' }, NOW).acquired, true);
+});
+
+// Intent: FIT-267 part grok-back-to-back - one request runs several jobs in order, each with its own status line.
+const tiktok = { ...job, taskKey: 'FIT-301', runFolder: '/Users/me/runs/fit-301', due: '2026-12-31T20:00:00Z' };
+const xJob = { ...job, taskKey: 'FIT-302', runFolder: '/Users/me/runs/fit-302', due: '2026-12-31T18:00:00Z' };
+const undated = { ...job, taskKey: 'FIT-303', runFolder: '/Users/me/runs/fit-303' };
+
+test('a multi-job request lists jobs soonest due first, undated last in given order', () => {
+  const text = buildRun([undated, tiktok, xJob]);
+  assert.match(text, /^Run 3 jobs in this order, one at a time: FIT-302, FIT-301, FIT-303/);
+  const at = (k) => text.indexOf(`: ${k} ===`);
+  assert.ok(at('FIT-302') >= 0 && at('FIT-302') < at('FIT-301') && at('FIT-301') < at('FIT-303'));
+  assert.match(text, /=== Job 1 of 3: FIT-302 ===/);
+  assert.match(text, /start the next job at once; do not wait for a reply/);
+});
+
+test('each job in a multi-job request writes its own status file and report', () => {
+  const text = buildRun([tiktok, xJob]);
+  for (const [key, dir] of [['FIT-301', 'fit-301'], ['FIT-302', 'fit-302']]) {
+    assert.match(text, new RegExp(`Write /Users/me/runs/${dir}/status\\.json first, before any other action: \\{"task":"${key}"`));
+    assert.match(text, new RegExp(`write /Users/me/runs/${dir}/status\\.json with state "done" or "stopped".*Inbox report to ${key}`));
+    assert.match(text, new RegExp(`grok-lock\\.mjs acquire ${key} /Users/me/runs/${dir}`));
+  }
+});
+
+test('a multi-job request refuses empty lists and shared keys or folders', () => {
+  assert.throws(() => buildRun([]), /non-empty/);
+  assert.throws(() => buildRun([tiktok, { ...xJob, taskKey: 'FIT-301' }]), /own taskKey/);
+  assert.throws(() => buildRun([tiktok, { ...xJob, runFolder: '/Users/me/runs/fit-301/' }]), /own runFolder/);
+  assert.throws(() => buildRun([{ ...tiktok, due: 'soon' }]), /ISO date-time/);
+  assert.throws(() => buildRun([{ ...tiktok, due: '2026-12-31T20:00:00' }]), /Z or an offset/);
+  assert.doesNotThrow(() => buildJob({ ...job, due: null }));
 });

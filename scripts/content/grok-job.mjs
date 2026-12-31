@@ -54,20 +54,32 @@ export function buildRules({ runFolder, taskKey, proofShots }) {
   ];
 }
 
-export function buildJob(job) {
-  const taskKey = requireSafeToken(job?.taskKey, 'taskKey');
-  const runFolder = requireSafeToken(job?.runFolder, 'runFolder').replace(/\/+$/, '');
-  const steps = requireList(job?.steps, 'steps');
-  const paths = requireList(job?.paths, 'paths');
-  const proofShots = requireList(job?.proofShots, 'proofShots');
-  const rules = buildRules({ runFolder, taskKey, proofShots });
-  const numbered = (list) => list.map((item, i) => `${i + 1}. ${item}`).join('\n');
-  const bullets = (list) => list.map((item) => `- ${item}`).join('\n');
+function parseJob(job) {
+  return {
+    taskKey: requireSafeToken(job?.taskKey, 'taskKey'),
+    runFolder: requireSafeToken(job?.runFolder, 'runFolder').replace(/\/+$/, ''),
+    steps: requireList(job?.steps, 'steps'),
+    paths: requireList(job?.paths, 'paths'),
+    proofShots: requireList(job?.proofShots, 'proofShots'),
+    due: job?.due == null ? undefined : requireDue(job.due),
+  };
+}
+
+function requireDue(value) {
+  // An explicit Z or offset keeps jobs written in different zones comparable.
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new Error('job.due must be an ISO date-time with Z or an offset');
+  }
+  return value;
+}
+
+const numbered = (list) => list.map((item, i) => `${i + 1}. ${item}`).join('\n');
+const bullets = (list) => list.map((item) => `- ${item}`).join('\n');
+
+function jobSections({ taskKey, runFolder, steps, paths, proofShots }) {
   return [
-    `Job for ${taskKey}`,
-    '',
     'Run rules (fixed; follow all of them):',
-    numbered(rules),
+    numbered(buildRules({ runFolder, taskKey, proofShots })),
     '',
     `Steps (${steps.length}):`,
     numbered(steps),
@@ -77,14 +89,58 @@ export function buildJob(job) {
     '',
     'Named proof screenshots:',
     bullets(proofShots),
-  ].join('\n');
+  ];
+}
+
+export function buildJob(job) {
+  const parsed = parseJob(job);
+  return [`Job for ${parsed.taskKey}`, '', ...jobSections(parsed)].join('\n');
+}
+
+// Soonest due first; jobs without a due time keep their given order after the dated ones.
+export function orderJobs(jobs) {
+  return jobs
+    .map((job, index) => ({ job, index }))
+    .sort((a, b) => {
+      const da = a.job.due === undefined ? Infinity : Date.parse(a.job.due);
+      const db = b.job.due === undefined ? Infinity : Date.parse(b.job.due);
+      return da === db ? a.index - b.index : da < db ? -1 : 1;
+    })
+    .map(({ job }) => job);
+}
+
+// One request that runs the jobs back to back: each job ends with its own status file and
+// Inbox report, then the next starts at once, with no handoff back to the crew.
+export function buildRun(jobs) {
+  if (!Array.isArray(jobs) || jobs.length === 0) throw new Error('jobs must be a non-empty list');
+  const ordered = orderJobs(jobs.map(parseJob));
+  const keys = ordered.map((j) => j.taskKey);
+  if (new Set(keys).size !== keys.length) throw new Error('each job needs its own taskKey');
+  const folders = ordered.map((j) => j.runFolder);
+  if (new Set(folders).size !== folders.length) throw new Error('each job needs its own runFolder');
+  const out = [
+    `Run ${ordered.length} jobs in this order, one at a time: ${keys.join(', ')}`,
+    '',
+    'Run order rules (fixed):',
+    numbered([
+      'Do the jobs strictly in the order listed; never start one while another is running.',
+      "When a job ends, done or stopped, write its status file and send its Inbox report first, then start the next job at once; do not wait for a reply.",
+      'A stopped job does not cancel the later jobs; start the next one unless its own rules say otherwise.',
+      'Each job below has its own run rules, status file, heartbeat and proof screenshots; follow each only within its own job.',
+    ]),
+  ];
+  ordered.forEach((job, i) => {
+    out.push('', `=== Job ${i + 1} of ${ordered.length}: ${job.taskKey} ===`, ...jobSections(job));
+  });
+  return out.join('\n');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const file = process.argv[2];
   if (!file) {
-    console.error('usage: node scripts/content/grok-job.mjs <job.json>');
+    console.error('usage: node scripts/content/grok-job.mjs <job.json | jobs.json (a list)>');
     process.exit(2);
   }
-  console.log(buildJob(JSON.parse(readFileSync(file, 'utf8'))));
+  const spec = JSON.parse(readFileSync(file, 'utf8'));
+  console.log(Array.isArray(spec) ? buildRun(spec) : buildJob(spec));
 }

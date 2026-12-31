@@ -61,4 +61,5 @@ node scripts/verify/focused-tests.mjs --set scripts/content/menu-posts.test.py
 ## Grok Bot job builder and run watcher
 
 `grok-job.mjs` wraps a job description with the fixed run rules and `grok-watch.mjs` reads a run folder; see [Grok Bot runs](../../docs/gtm/grok-bot-runs.md).
+A list of jobs builds one ordered request: `node scripts/content/grok-job.mjs jobs.json`.
 Tests: `node --test scripts/content/grok-job.test.mjs`.
