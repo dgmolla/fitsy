@@ -33,6 +33,7 @@ export function buildRules({ runFolder, taskKey, proofShots }) {
   const status = `${runFolder}/${STATUS_FILE}`;
   const heartbeat = `${runFolder}/${HEARTBEAT_FILE}`;
   return [
+    `Before touching Chrome, run: node scripts/content/grok-lock.mjs acquire ${taskKey} ${runFolder}. If it prints "wait", sleep 60 seconds and retry; never start while another job holds Chrome. Run "node scripts/content/grok-lock.mjs release ${taskKey}" at every end.`,
     `Write ${status} first, before any other action: {"task":"${taskKey}","state":"running","step":0,"updated":"<ISO time>"}.`,
     `After every step, append one line to ${heartbeat}: "<ISO time> step <n>/<total> <what you did>".`,
     `On every end, done or stopped, write ${status} with state "done" or "stopped" and a "reason", then send an Inbox report to ${taskKey} with that state and reason.`,

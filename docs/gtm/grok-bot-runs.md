@@ -34,3 +34,9 @@ It prints one of:
 Schedule the first check at the run's expected length plus 5 minutes, then every 10 minutes.
 On `stalled`, send Grok Bot one short request: stop, write the stopped status with a reason, and send the Inbox report.
 Do not start the next job on Chrome until the run reports stopped or done.
+
+## One Chrome job at a time
+
+Each built request makes the job take a lock before it touches Chrome (`node scripts/content/grok-lock.mjs acquire <task key> <run folder>`, lock file `~/grok-runs/chrome.lock`).
+While another job's run is running, `acquire` prints `wait` and the job retries every 60 seconds.
+The lock frees when its holder runs `release` at its end, or when the holder's run reads done, stopped or stalled, so a hung run blocks Chrome for 10 minutes at most.

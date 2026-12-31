@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildJob } from './grok-job.mjs';
 import { watchRun } from './grok-watch.mjs';
+import { acquire, release } from './grok-lock.mjs';
 
 const job = {
   taskKey: 'FIT-300',
@@ -18,6 +19,7 @@ const job = {
 
 test('every built job carries the fixed rules around the job description', () => {
   const text = buildJob(job);
+  assert.match(text, /grok-lock\.mjs acquire FIT-300 \/Users\/me\/runs\/fit-300.*release FIT-300/);
   assert.match(text, /Write \/Users\/me\/runs\/fit-300\/status\.json first/);
   assert.match(text, /append one line to \/Users\/me\/runs\/fit-300\/heartbeat\.log/);
   assert.match(text, /state "done" or "stopped" and a "reason", then send an Inbox report to FIT-300/);
@@ -77,4 +79,20 @@ test('watcher reads a real Grok Bot run that stopped on busy Chrome (FIT-272 pro
   const result = watchRun(folder, Date.now());
   assert.equal(result.answer, 'stopped');
   assert.match(result.line, /^stopped: Chrome is busy/);
+});
+
+test('a job waits while another job runs, and takes the lock once that run ends, stops or stalls', () => {
+  const lock = join(mkdtempSync(join(tmpdir(), 'grok-lock-')), 'chrome.lock');
+  const running = runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 2 }, NOW);
+  assert.equal(acquire(lock, { taskKey: 'FIT-1', runFolder: running }, NOW).acquired, true);
+  const blocked = acquire(lock, { taskKey: 'FIT-2', runFolder: '/x' }, NOW);
+  assert.equal(blocked.acquired, false);
+  assert.match(blocked.reason, /FIT-1 holds Chrome/);
+  assert.equal(release(lock, 'FIT-2').released, false);
+  writeFileSync(join(running, 'status.json'), JSON.stringify({ state: 'done' }));
+  assert.equal(acquire(lock, { taskKey: 'FIT-2', runFolder: '/x' }, NOW).acquired, true);
+  assert.equal(release(lock, 'FIT-2').released, true);
+  const stalled = runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 11 }, NOW);
+  acquire(lock, { taskKey: 'FIT-3', runFolder: stalled }, NOW);
+  assert.equal(acquire(lock, { taskKey: 'FIT-4', runFolder: '/x' }, NOW).acquired, true);
 });
