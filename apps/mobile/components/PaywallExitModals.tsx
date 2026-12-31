@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { AnimatedPress } from '@/components/AnimatedPress';
 import { EDITORIAL, FONTS } from '@/lib/brand';
-import { EXIT_OFFER_MS, formatClock } from '@/lib/exitOfferClock';
+import { formatClock } from '@/lib/exitOfferClock';
 
 export type PaywallExitModal = 'none' | 'discount' | 'goodbye';
 
@@ -57,13 +57,13 @@ export function PaywallExitModals({
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     return () => subscription.remove();
   }, [modal, onClose]);
-  // `now` is stale until the first tick, so cap the display at the offer length.
   const [now, setNow] = useState(Date.now());
   const expired = useRef(onOfferExpired);
   expired.current = onOfferExpired;
   const expiryReported = useRef<number | null>(null);
   const clockRunning = modal === 'discount' && offerEndsAt !== null;
-  useEffect(() => {
+  // Layout timing: the first tick refreshes `now` before paint, so a reopened clock never shows a stale frame.
+  useLayoutEffect(() => {
     if (!clockRunning) return;
     const tick = () => {
       const current = Date.now();
@@ -86,7 +86,7 @@ export function PaywallExitModals({
           <Animated.View entering={FadeIn.duration(300)} style={s.modal}>
             <Text style={s.modalTitle}>Eat well for less.</Text>
             <Text style={s.clock} testID="paywall-discount-clock">
-              {offerEndsAt !== null ? `${discountPercent}% off ends in ${formatClock(Math.min(offerEndsAt - now, EXIT_OFFER_MS))}` : `${discountPercent}% off`}
+              {offerEndsAt !== null ? `${discountPercent}% off ends in ${formatClock(offerEndsAt - now)}` : `${discountPercent}% off`}
             </Text>
             <View style={s.priceRow}>
               <Text style={s.regular} testID="paywall-discount-regular">{regularPrice}</Text>
