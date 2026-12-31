@@ -153,6 +153,23 @@ export async function prepareBillingEvidence(built, udid, directory, fixture, { 
   assertFlowCommands(readFileSync(flow), parsed, `${fixture}-signin`);
   return proof;
 }
+export async function approveAppLinks(udid, directory) {
+  mkdirSync(directory, { recursive: true });
+  const flow = join(mobile, 'e2e/helpers/approve-app-link.yaml');
+  const result = await runOwnedMaestro(process.env.MAESTRO_BIN || 'maestro', ['--device', udid, 'test',
+    '--test-output-dir', directory, '--debug-output', directory, flow], {
+    cwd: root, dir: directory, timeline: join(directory, 'timeline.jsonl'), flow: readFileSync(flow, 'utf8'), wallMs: 180_000,
+    env: { ...repoEnv(), PATH: `${controlDirectory}${delimiter}${process.env.PATH || ''}`,
+      FITSY_XCTEST_SIM_UDID: udid, FITSY_XCTEST_CAPTURE_RECEIPT: join(directory, 'capture.jsonl') },
+    diagnostic: () => run('xcrun', ['simctl', 'io', udid, 'screenshot', join(directory, 'failure.png')]),
+  });
+  if (result.code !== 0 || result.reason) {
+    const reports = files(directory).filter(isCommandReceiptPath);
+    const parsed = reports.length === 1 ? read(reports[0]) : null;
+    throw maestroFailure('The Open in Fitsy app link prompt stayed up; inspect its raw evidence', result,
+      Array.isArray(parsed) ? nearestFailure(parsed) : null);
+  }
+}
 function walkthroughCaller(udid) {
   const report = read(join(out, 'report.json'));
   const built = receipt(udid);
@@ -1003,6 +1020,9 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
       withInstallableApp(app, installable => run('xcrun', ['simctl', 'install', udid, installable]));
       installedApp(udid, r.appHash);
     }
+    // iOS keeps this answer across the clean reinstall each flow starts with.
+    await withEnvironmentRetry(dir => approveAppLinks(udid, dir), { dir: join(out, 'app-link-approval'),
+      canRetry: () => environmentRetryAllowed });
     const collected = await collectFlowFailures(flowsToRun, async flow => {
       const journey = fixtures.get(flow.name);
       let stage = 'preparation';
