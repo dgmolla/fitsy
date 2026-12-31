@@ -15,7 +15,7 @@ jest.mock('posthog-react-native', () => jest.fn().mockImplementation((_key, conf
   };
 }));
 
-import { __resetForTesting, getPostHogClient, trackAuthFailure, trackSearchPerformed } from './analytics';
+import { __resetForTesting, getPostHogClient, trackAuthFailure, trackExitOfferClock, trackPaywallShown, trackSearchPerformed } from './analytics';
 import { sanitizeAnalyticsEvent } from './analyticsPrivacy';
 
 beforeEach(() => { sent.length = 0; __resetForTesting(); });
@@ -106,4 +106,14 @@ test.each(['restaurant_detail_viewed', '$identify', '$set'])('%s cannot forward 
     $set: { $ip: '198.51.100.5' } })).toEqual({
     event, properties: { $ip: '0.0.0.0', $geoip_disable: true },
   });
+});
+
+test('exit-offer clock outcomes and the crossed-out flag survive the privacy filter; an unknown state does not', () => {
+  trackExitOfferClock({ state: 'unavailable', has_clock: true, has_crossed_out_price: false });
+  trackPaywallShown({ source: 'onboarding', has_crossed_out_price: true });
+  expect(sent[0]!.properties).toMatchObject({ state: 'unavailable', has_clock: true, has_crossed_out_price: false });
+  expect(sent[1]!.properties).toMatchObject({ source: 'onboarding', has_crossed_out_price: true });
+  const bad = sanitizeAnalyticsEvent({ event: 'exit_offer_clock', properties: { state: 'user typed this', has_clock: 'yes' } })?.properties;
+  expect(bad).not.toHaveProperty('state');
+  expect(bad).not.toHaveProperty('has_clock');
 });

@@ -147,11 +147,11 @@ test('saved Test Store recovery can cancel a discount purchase, retry and report
 });
 
 const EXIT_START_KEY = '@fitsy/exitOfferStart:buyer';
-async function openExitOfferFixture() {
+async function openExitOfferFixture(metadata: Record<string, unknown> = {}) {
   const monthlyPack = { identifier: '$rc_monthly', product: { ...monthly.product, price: 7.99, priceString: '$7.99', pricePerYearString: '$95.88' } };
   const annualPack = { ...annual, product: { ...annual.product, price: 39.99, priceString: '$39.99', pricePerMonthString: '$3.33' } };
   const discount = { ...annual, identifier: 'annual_discount', product: { ...annual.product, identifier: 'annual_discount', price: 29.99, priceString: '$29.99' } };
-  const discounted = { ...offering, annual: annualPack, monthly: monthlyPack, availablePackages: [annualPack, monthlyPack, discount] } as unknown as PurchasesOffering;
+  const discounted = { ...offering, metadata, annual: annualPack, monthly: monthlyPack, availablePackages: [annualPack, monthlyPack, discount] } as unknown as PurchasesOffering;
   jest.mocked(Purchases.getOfferings).mockResolvedValue({ current: discounted, all: { default: discounted } });
   const screen = renderRouter(routes, { initialUrl: '/welcome/payment' });
   await waitFor(() => expect(screen.getByTestId('paywall-price-yearly').props.children).toBe('$39.99'));
@@ -179,13 +179,31 @@ test('Not now shows the $29.99 offer with its clock and a claim after 0:00 start
   expect(screen.getByText('Your next meal,\nwithout the guesswork.')).toBeTruthy();
 });
 
+test('a claim while the clock runs buys the discounted product', async () => {
+  const { screen, discount } = await openExitOfferFixture();
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
+  await waitFor(() => expect(screen.getByTestId('paywall-discount-buy')).toBeTruthy());
+  await act(async () => { fireEvent.press(screen.getByTestId('paywall-discount-buy')); });
+  await waitFor(() => expect(Purchases.purchasePackage).toHaveBeenCalledWith(discount));
+  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'bought', has_clock: true, has_crossed_out_price: true });
+});
+
+test.each([false, 'false', 'off'])('discount_timer %p shows the offer with no clock and lets the claim through, even after 0:00', async value => {
+  await AsyncStorage.setItem(EXIT_START_KEY, String(Date.now() - 11 * 60 * 1000));
+  const { screen, discount } = await openExitOfferFixture({ discount_timer: value });
+  await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
+  await waitFor(() => expect(screen.getByTestId('paywall-discount-clock').props.children).toBe('25% off'));
+  await act(async () => { fireEvent.press(screen.getByTestId('paywall-discount-buy')); });
+  await waitFor(() => expect(Purchases.purchasePackage).toHaveBeenCalledWith(discount));
+});
+
 test('Not now after 0:00 goes straight to goodbye and never offers $29.99 again', async () => {
   await AsyncStorage.setItem(EXIT_START_KEY, String(Date.now() - 11 * 60 * 1000));
   const { screen } = await openExitOfferFixture();
   await act(async () => { fireEvent.press(screen.getByTestId('welcome-skip')); });
   await waitFor(() => expect(screen.getByTestId('paywall-decline')).toBeTruthy());
   expect(screen.queryByTestId('paywall-discount-buy')).toBeNull();
-  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'expired', clock: true, annual_crossed_out: true });
+  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'expired', has_clock: true, has_crossed_out_price: true });
 });
 
 test('an unreadable clock store withholds the offer and reports it', async () => {
@@ -198,7 +216,7 @@ test('an unreadable clock store withholds the offer and reports it', async () =>
     await waitFor(() => expect(screen.getByTestId('paywall-decline')).toBeTruthy());
   } finally { AsyncStorage.getItem = realGetItem; }
   expect(screen.queryByTestId('paywall-discount-buy')).toBeNull();
-  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'unavailable', clock: true, annual_crossed_out: true });
+  expect(mockCapture).toHaveBeenCalledWith('exit_offer_clock', { state: 'unavailable', has_clock: true, has_crossed_out_price: true });
 });
 
 test('a checkout identity timeout never starts a late purchase and a retry can succeed', async () => {

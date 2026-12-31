@@ -844,7 +844,7 @@ export function trackFeedbackUpvoted(props: {
 // (onboarding vs profile upsell). No pricing/receipt data is logged; that lives
 // in RevenueCat + the Subscription table.
 
-export function trackPaywallShown(props: { source: string; annual_crossed_out?: boolean; paywall_variant?: 'A' | 'B'; paywall_config_version?: string; paywall_tester_override?: boolean }): void {
+export function trackPaywallShown(props: { source: string; has_crossed_out_price?: boolean; paywall_variant?: 'A' | 'B'; paywall_config_version?: string; paywall_tester_override?: boolean }): void {
   try {
     getPostHogClient().capture('paywall_shown', props as unknown as Record<string, JsonType>);
   } catch (err) {
@@ -853,7 +853,7 @@ export function trackPaywallShown(props: { source: string; annual_crossed_out?: 
 }
 
 /** Exit-offer clock outcomes; unavailable means storage failed and the offer was withheld. */
-export function trackExitOfferClock(props: { state: 'shown' | 'expired' | 'bought' | 'unavailable'; clock: boolean; annual_crossed_out: boolean }): void {
+export function trackExitOfferClock(props: { state: 'shown' | 'expired' | 'bought' | 'unavailable'; has_clock: boolean; has_crossed_out_price: boolean }): void {
   try { getPostHogClient().capture('exit_offer_clock', props); }
   catch (error) { logCaptureError('exit_offer_clock', error); }
 }

@@ -137,14 +137,14 @@ export default function PaymentScreen() {
     if (!timerOn) {
       setOfferEndsAt(null);
       setModal('discount');
-      trackExitOfferClock({ state: 'shown', clock: false, annual_crossed_out: crossedOut });
+      trackExitOfferClock({ state: 'shown', has_clock: false, has_crossed_out_price: crossedOut });
       return;
     }
     const now = Date.now();
     const { remainingMs, failed } = await exitOfferClock(userId, now);
     setOfferEndsAt(remainingMs > 0 ? now + remainingMs : null);
     setModal(remainingMs > 0 ? 'discount' : 'goodbye');
-    trackExitOfferClock({ state: failed ? 'unavailable' : remainingMs > 0 ? 'shown' : 'expired', clock: true, annual_crossed_out: crossedOut });
+    trackExitOfferClock({ state: failed ? 'unavailable' : remainingMs > 0 ? 'shown' : 'expired', has_clock: true, has_crossed_out_price: crossedOut });
   };
   const onBack = useOwnedHardwareBack(() => {
     // History may still contain a preview whose one-time onboarding access was spent.
@@ -171,7 +171,7 @@ export default function PaymentScreen() {
     if (exposure.current === key) return;
     exposure.current = key;
     const attribution = { paywall_variant: paywallVariant, paywall_config_version: variantConfig.version, paywall_tester_override: !!testerOverride };
-    trackPaywallShown({ source: 'onboarding', annual_crossed_out: crossedOut, ...attribution });
+    trackPaywallShown({ source: 'onboarding', has_crossed_out_price: crossedOut, ...attribution });
     trackPaywallExperimentExposure({ offering_id: offering.identifier, access_variant: variants.access, image_variant: paywallVariant === 'A' ? 'meal' : 'none', layout_variant: paywallVariant === 'A' ? 'mosaic_benefits' : 'trial_timeline', ...attribution });
   }, [offering, variants.access, paywallVisible, userId, focused, paywallVariant, variantConfig.version, testerOverride]);
 
@@ -247,7 +247,7 @@ export default function PaymentScreen() {
       if (!(await ensureSessionForPurchase())) return;
       const isPro = await purchase(pkg, discounted ? 'onboarding_discount' : 'onboarding', { paywall_variant: paywallVariant, paywall_config_version: variantConfig.version, paywall_tester_override: !!testerOverride });
       if (!isPro) return; // cancelled or errored - stay on screen
-      if (discounted) trackExitOfferClock({ state: 'bought', clock: timerOn, annual_crossed_out: crossedOut });
+      if (discounted) trackExitOfferClock({ state: 'bought', has_clock: timerOn, has_crossed_out_price: crossedOut });
       await completeOnboarding(discounted);
     } finally {
       purchaseBusy.current = false;
@@ -323,7 +323,7 @@ export default function PaymentScreen() {
         offerEndsAt={timerOn ? offerEndsAt : null}
         onOfferExpired={() => {
           setModal(current => (current === 'discount' ? 'goodbye' : current));
-          trackExitOfferClock({ state: 'expired', clock: true, annual_crossed_out: crossedOut });
+          trackExitOfferClock({ state: 'expired', has_clock: true, has_crossed_out_price: crossedOut });
         }}
         trialAvailable={!!terms?.trial}
         onClose={() => setModal('none')}

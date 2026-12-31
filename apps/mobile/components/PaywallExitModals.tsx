@@ -10,7 +10,7 @@ export type PaywallExitModal = 'none' | 'discount' | 'goodbye';
 interface Props {
   modal: PaywallExitModal;
   discountPercent: number | null;
-  /** Regular annual price, crossed out above the offer price. */
+  /** Regular annual price, crossed out beside the offer price. */
   regularPrice: string;
   discountPrice: string;
   periodShort: string;

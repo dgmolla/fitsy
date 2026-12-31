@@ -1,6 +1,8 @@
 # Paywall layout variants
 
-The final mobile paywall reads one `paywall_layout_config` value from the current RevenueCat offering metadata.
+The final mobile paywall reads `paywall_layout_config` from the current RevenueCat offering metadata, plus one optional switch, `discount_timer`.
+Setting `discount_timer` to `false`, `'false'` or `'off'` removes the 10-minute clock from the $29.99 exit offer, which then shows without a time limit; an absent key leaves the clock on.
+The switch takes effect without an app update.
 Absent or invalid metadata resolves to B-only with version `default-b`.
 Variant A shows the real search hero card and three benefits.
 Variant B shows the same mosaic and purchase controls with a selected-offer timeline for eligible trials, or the three benefits for no-trial offers.

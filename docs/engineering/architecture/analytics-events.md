@@ -147,6 +147,7 @@ between any two edges is measurable as a PostHog funnel step.
 | `onboarding_screen_view` | On mount of every `app/welcome/*` screen | `screen_name: string` | Per-step drop-off across the 15-screen onboarding |
 | `onboarding_choice_selected` | User picks an option on `goal`, `activity`, or `dietary` | `screen: string`, `value: string` | Which goals / activity levels / dietary tags do testers actually pick? |
 | `onboarding_completed` | Tap "Start Free Trial" on `payment` | `goal?`, `activity_level?`, `has_weight: boolean`, `has_height: boolean` | Conversion: of those who started, how many completed onboarding? |
+| `exit_offer_clock` | The $29.99 exit offer opens, ends, is bought, or its clock storage fails after Not now on the paywall | `state: 'shown' \| 'expired' \| 'bought' \| 'unavailable'`, `has_clock: boolean`, `has_crossed_out_price: boolean` | Whether the timed offer lifts revenue per buyer; `unavailable` is a device that never saw the offer because storage failed. `paywall_shown` also carries `has_crossed_out_price` |
 
 ### Onboarding API failures (S-221)
 
