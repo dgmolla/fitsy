@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 export const STATUS_FILE = 'status.json';
 export const HEARTBEAT_FILE = 'heartbeat.log';
+export const SCRATCH_FOLDER = 'scratch';
 export const SHELL_LIMIT_SECONDS = 90;
 export const MAX_STEP_FAILURES = 3;
 
@@ -48,7 +49,7 @@ export function buildRules({ runFolder, taskKey, proofShots }) {
     `If the same step fails ${MAX_STEP_FAILURES} times, stop at a safe point: leave nothing half-posted, write the stopped status with the failing step as the reason and send the Inbox report.`,
     'Never search recursively (find, grep -r, ls -R, mdfind) over the Infinitary app folder; it hangs. Open only the exact paths listed in this job.',
     'Type dates and times into schedulers with the keyboard; never click through a calendar picker.',
-    `Save only these proof screenshots, downscaled to at most 1280 pixels wide, into ${runFolder}: ${proofShots.join(', ')}. Save no others.`,
+    `Save only these proof screenshots, downscaled to at most 1280 pixels wide, into ${runFolder}: ${proofShots.join(', ')}. Save no others there. Write every other file the run needs that its steps do not name, such as working screenshots, in ${runFolder}/${SCRATCH_FOLDER}, never outside ${runFolder}: the Chrome lock counts writes there as the run still working.`,
     'Keep the Mac awake for the whole run: start caffeinate -dimsu -w <your pid> first.',
     `Answer only these informational notices, with the set response, and stop on any other notice: ${KNOWN_NOTICES.map((n) => `${n.notice} -> ${n.response}`).join('; ')}.`,
   ];
