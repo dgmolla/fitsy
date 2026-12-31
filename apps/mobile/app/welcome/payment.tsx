@@ -15,7 +15,7 @@ import { trackOnboardingScreenView, trackPaywallExperimentExposure, trackPaywall
 import { usePreviewAccess } from '@/lib/usePreviewAccess';
 import { rememberPaywallDecline } from '@/lib/paywallAccess';
 import { openPurchasedDestination, resetWelcomeJourney } from '@/lib/paywallJourney';
-import { annualSavingPercent, purchaseTerms, savingPercent } from '@/lib/purchaseTerms';
+import { annualSavingPercent, purchaseTerms, savingPercent, twelveMonthsOfMonthly } from '@/lib/purchaseTerms';
 import { defaultTrialPlan, trialPresentation, type PlanId } from '@/lib/trialPresentation';
 import { TRIAL_CATALOG_POLICY } from '../../../../packages/shared/src/contracts/trialPolicy';
 import { devTrialVisualOffer, devTrialVisualScenario } from '@/lib/devTrialVisualOffer';
@@ -25,6 +25,7 @@ import { paywallVariantConfig, resolvePaywallVariant, type PaywallVariant } from
 import { isRealAccountSession, supabase } from '@/lib/supabase';
 import { usePaywallReminderAvailability } from '@/lib/usePaywallReminderAvailability';
 import { clearPaymentSignInContinuation, navigateBackFromPayment } from '@/lib/paymentSignInContinuation';
+import { exitOfferRemainingMs } from '@/lib/exitOfferClock';
 import { useOwnedHardwareBack } from '@/lib/useOwnedHardwareBack';
 
 export default function PaymentScreen() {
@@ -88,6 +89,7 @@ export default function PaymentScreen() {
   const [loading, setLoading] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [modal, setModal] = useState<PaywallExitModal>('none');
+  const [offerEndsAt, setOfferEndsAt] = useState<number | null>(null);
   const { ready: purchasesReady, isLapsed, isUnknown, offering, introEligibility, introEligibilityReady, refreshOffering, purchase, restore, showManageSubscriptions, entitled } = usePurchases();
   const variantConfig = paywallVariantConfig(offering?.metadata);
   const paywallVariant = resolvePaywallVariant(variantConfig, userId, testerOverride);
@@ -126,11 +128,19 @@ export default function PaymentScreen() {
   const terms = purchaseTerms(selected?.product, selected ? introEligibility[selected.product.identifier] : false);
   const discountTerms = purchaseTerms(discountedAnnual?.product, discountedAnnual ? introEligibility[discountedAnnual.product.identifier] : false);
   const discountPercent = savingPercent(offering?.annual?.product, discountedAnnual?.product);
+  // The discount shows only while this account's saved 10-minute clock runs.
+  const openExit = async () => {
+    if (!discountTerms || !discountPercent || !userId) { setModal('goodbye'); return; }
+    const now = Date.now();
+    const remaining = await exitOfferRemainingMs(userId, now);
+    setOfferEndsAt(remaining > 0 ? now + remaining : null);
+    setModal(remaining > 0 ? 'discount' : 'goodbye');
+  };
   const onBack = useOwnedHardwareBack(() => {
     // History may still contain a preview whose one-time onboarding access was spent.
     void navigateBackFromPayment(variants.canPreview && (previewReturn === '1' || navigation.canGoBack()), userId ?? undefined,
       () => { if (previewReturn === '1') router.dismissTo('/welcome/preview'); else router.back(); },
-      () => setModal(discountTerms && discountPercent ? 'discount' : 'goodbye'));
+      () => { void openExit(); });
   });
   const paywallVisible = focused && identityReady && !!userId && purchasesReady && !isUnknown && !isLapsed && entitled !== true && !visualRequested;
 
@@ -274,6 +284,8 @@ export default function PaymentScreen() {
         annual={annualTerms}
         monthly={monthlyTerms}
         annualSavingPercent={annualSavingPercent(shownOffering?.annual?.product, shownOffering?.monthly?.product)}
+        annualCrossedOut={twelveMonthsOfMonthly(shownOffering?.annual?.product, shownOffering?.monthly?.product)}
+        annualPerMonth={shownOffering?.annual?.product.pricePerMonthString ?? null}
         discovery={discovery}
         variant={paywallVariant}
         reminderAvailability={visual ? (simulatedReminder ? 'enabled' : 'opt-in') : reminderAvailability}
@@ -288,15 +300,20 @@ export default function PaymentScreen() {
         onManage={() => { void showManageSubscriptions(); }}
         onRetry={() => { void refreshOffering(); }}
         onPurchase={() => { void handleStart(false); }}
-        onDecline={() => { if (!loading && !restoring) setModal(discountTerms && discountPercent ? 'discount' : 'goodbye'); }}
+        onDecline={() => { if (!loading && !restoring) void openExit(); }}
       />
       <PaywallExitModals
         modal={modal}
         discountPercent={discountPercent}
         discountDisclosure={discountTerms?.disclosure ?? ''}
+        offerEndsAt={offerEndsAt}
+        onOfferExpired={() => setModal(current => (current === 'discount' ? 'goodbye' : current))}
         trialAvailable={!!terms?.trial}
         onClose={() => setModal('none')}
-        onClaimDiscount={() => { setModal('none'); handleStart(true); }}
+        onClaimDiscount={() => {
+          if (offerEndsAt === null || Date.now() >= offerEndsAt) { setModal('goodbye'); return; }
+          setModal('none'); void handleStart(true);
+        }}
         onDeclineDiscount={() => setModal('goodbye')}
         onStartTrial={() => { setModal('none'); handleStart(false); }}
         declineLabel={variants.access === 'hard' ? 'Close' : 'Browse the preview'}

@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { AnimatedPress } from '@/components/AnimatedPress';
 import { EDITORIAL, FONTS } from '@/lib/brand';
+import { formatClock } from '@/lib/exitOfferClock';
 
 export type PaywallExitModal = 'none' | 'discount' | 'goodbye';
 
@@ -10,6 +11,9 @@ interface Props {
   modal: PaywallExitModal;
   discountPercent: number | null;
   discountDisclosure: string;
+  /** Absolute time the exit offer ends; the clock counts down to it. */
+  offerEndsAt: number | null;
+  onOfferExpired: () => void;
   trialAvailable: boolean;
   onClose: () => void;
   /** First skip: an available discount derived from the live offering. */
@@ -31,6 +35,8 @@ export function PaywallExitModals({
   modal,
   discountPercent,
   discountDisclosure,
+  offerEndsAt,
+  onOfferExpired,
   trialAvailable,
   onClose,
   onClaimDiscount,
@@ -44,6 +50,21 @@ export function PaywallExitModals({
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     return () => subscription.remove();
   }, [modal, onClose]);
+  const [now, setNow] = useState(Date.now());
+  const expired = useRef(onOfferExpired);
+  expired.current = onOfferExpired;
+  const clockRunning = modal === 'discount' && offerEndsAt !== null;
+  useEffect(() => {
+    if (!clockRunning) return;
+    const tick = () => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= offerEndsAt!) expired.current();
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [clockRunning, offerEndsAt]);
   if (modal === 'none') return null;
   // An in-screen overlay keeps the native purchase presenter mounted. Dismissing
   // an RN Modal and opening StoreKit/Test Store in the same tap stranded purchases.
@@ -52,6 +73,7 @@ export function PaywallExitModals({
       {modal === 'discount' ? (
           <Animated.View entering={FadeIn.duration(300)} style={s.modal}>
             <Text style={s.modalTitle}>Eat well for less.</Text>
+            {offerEndsAt !== null && <Text style={s.clock} testID="paywall-discount-clock">Offer ends in {formatClock(offerEndsAt - now)}</Text>}
             <Text style={s.modalBody}>Save {discountPercent}% on your plan. {discountDisclosure}</Text>
             <AnimatedPress style={s.modalCta} onPress={onClaimDiscount} haptic accessibilityRole="button" testID="paywall-discount-buy">
               <Text style={s.modalCtaTxt}>Find meals for less</Text>
@@ -87,6 +109,7 @@ const s = StyleSheet.create({
   modalTitle: { fontFamily: FONTS.frauncesDisplay, fontSize: 30, color: EDITORIAL.text, letterSpacing: -1 },
   goodbyeTitle: { fontFamily: FONTS.frauncesDisplay, fontSize: 28, color: EDITORIAL.text, letterSpacing: -0.8, textAlign: 'center' },
   modalBody: { fontFamily: FONTS.nunitoSans, fontSize: 16, lineHeight: 24, color: EDITORIAL.textSoft, textAlign: 'center' },
+  clock: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 15, color: EDITORIAL.green },
   bold: { fontWeight: '700' },
   modalCta: { backgroundColor: EDITORIAL.green, borderRadius: 32, paddingVertical: 18, width: '100%', alignItems: 'center', marginTop: 8 },
   modalCtaTxt: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 16, fontWeight: '600', color: EDITORIAL.cream },

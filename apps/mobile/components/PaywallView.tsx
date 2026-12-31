@@ -18,6 +18,10 @@ interface Props {
   annual: Terms;
   monthly: Terms;
   annualSavingPercent: number | null;
+  /** Twelve months of Monthly, crossed out on the annual row. */
+  annualCrossedOut: string | null;
+  /** The store's own per-month string for the annual price. */
+  annualPerMonth: string | null;
   discovery: PaywallDiscovery;
   variant?: PaywallVariant;
   reminderAvailability?: ReminderAvailability;
@@ -118,12 +122,14 @@ export function PaywallView(props: Props) {
                   </View>
                   <View style={s.planInfo}>
                     <Text style={s.planName}>{option.name}</Text>
-                    {active && option.id === 'yearly' && !!props.annualSavingPercent && <Text style={s.saving} testID="paywall-annual-saving">Save {props.annualSavingPercent}%</Text>}
+                    {option.id === 'yearly' && !!props.annualSavingPercent && <Text style={s.saving} testID="paywall-annual-saving">Save {props.annualSavingPercent}%</Text>}
                     {!!option.terms?.trial && <Text style={s.planNote}>{option.terms.trial} free</Text>}
                   </View>
                   <View style={[s.priceWrap, largeText && s.priceWrapLarge]}>
+                    {option.id === 'yearly' && !!props.annualCrossedOut && <Text style={s.crossed} testID="paywall-annual-crossed">{props.annualCrossedOut}</Text>}
                     <Text testID={`paywall-price-${option.id}`} style={s.price}>{option.terms?.price ?? 'Loading…'}</Text>
                     {!!option.terms && <Text style={s.pricePeriod}>/{option.terms.periodShort}</Text>}
+                    {option.id === 'yearly' && !!props.annualPerMonth && <Text style={s.pricePeriod} testID="paywall-annual-per-month">{props.annualPerMonth}/mo</Text>}
                   </View>
                 </AnimatedPress>
               );
@@ -191,6 +197,7 @@ const s = StyleSheet.create({
   planName: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 14, lineHeight: 18, color: EDITORIAL.green },
   saving: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 10, lineHeight: 13, color: EDITORIAL.greenMid },
   planNote: { fontFamily: FONTS.nunitoSans, fontSize: 10, lineHeight: 13, color: EDITORIAL.textMid },
+  crossed: { fontFamily: FONTS.nunitoSans, fontSize: 12, color: EDITORIAL.textMid, textDecorationLine: 'line-through' },
   priceWrap: { alignItems: 'flex-end', flexShrink: 1 },
   priceWrapLarge: { flexShrink: 1 },
   price: { fontFamily: FONTS.nunitoSansSemiBold, fontSize: 17, color: EDITORIAL.green },

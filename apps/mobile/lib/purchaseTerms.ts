@@ -65,3 +65,15 @@ export function annualSavingPercent(annual: ComparableProduct | null | undefined
   const percent = Math.round((1 - annual.price / (monthly.price * 12)) * 100);
   return percent > 0 && percent < 100 ? percent : null;
 }
+
+/**
+ * Twelve months of Monthly in the store's currency, shown crossed out beside
+ * the annual price. It is the real alternative a buyer has, never an invented
+ * regular price.
+ */
+export function twelveMonthsOfMonthly(annual: ComparableProduct | null | undefined, monthly: ComparableProduct | null | undefined): string | null {
+  if (annualSavingPercent(annual, monthly) === null) return null;
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: monthly!.currencyCode }).format(monthly!.price * 12);
+  } catch { return null; }
+}
