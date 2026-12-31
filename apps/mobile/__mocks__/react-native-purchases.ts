@@ -29,6 +29,7 @@ const Purchases = {
   setLogLevel: async () => undefined,
   setLogHandler: (_handler: (level: LOG_LEVEL, message: string) => void) => undefined,
   configure: () => undefined,
+  enableAdServicesAttributionTokenCollection: async () => undefined,
   logIn: async () => ({ customerInfo: emptyCustomerInfo, created: false }),
   logOut: async () => emptyCustomerInfo,
   isAnonymous: async () => true,

@@ -109,6 +109,17 @@ export function configurePurchases(): boolean {
   });
   Purchases.configure({ apiKey });
   configured = true;
+  if (Platform.OS === 'ios') {
+    // Hands Apple Ads' AdServices token to RevenueCat; needs no tracking prompt.
+    // Never blocks configure or purchases.
+    try {
+      void Purchases.enableAdServicesAttributionTokenCollection().catch(() => {
+        console.warn('[purchases] adservices_failed');
+      });
+    } catch {
+      console.warn('[purchases] adservices_failed');
+    }
+  }
   return true;
 }
 
