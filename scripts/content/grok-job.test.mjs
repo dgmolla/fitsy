@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildJob } from './grok-job.mjs';
 import { watchRun } from './grok-watch.mjs';
 
@@ -69,4 +70,11 @@ test('watcher answers running with the last step and age, and stalled after 10 m
   const stalled = watchRun(runFolder({ status: { state: 'running' }, heartbeat: beat, ageMin: 11 }, NOW), NOW);
   assert.equal(stalled.answer, 'stalled');
   assert.match(stalled.line, /nothing written for 11 min/);
+});
+
+test('watcher reads a real Grok Bot run that stopped on busy Chrome (FIT-272 proof run)', () => {
+  const folder = fileURLToPath(new URL('./fixtures/grok-run-stopped', import.meta.url));
+  const result = watchRun(folder, Date.now());
+  assert.equal(result.answer, 'stopped');
+  assert.match(result.line, /^stopped: Chrome is busy/);
 });
