@@ -1021,7 +1021,8 @@ async function execute(udid, names, mode, { approvalId, environmentRetryAllowed 
       installedApp(udid, r.appHash);
     }
     // iOS keeps this answer across the clean reinstall each flow starts with.
-    await approveAppLinks(udid, join(out, 'app-link-approval'));
+    await withEnvironmentRetry(dir => approveAppLinks(udid, dir), { dir: join(out, 'app-link-approval'),
+      canRetry: () => environmentRetryAllowed });
     const collected = await collectFlowFailures(flowsToRun, async flow => {
       const journey = fixtures.get(flow.name);
       let stage = 'preparation';
