@@ -56,7 +56,7 @@ GitHub organization/environment secret inventories were not available through th
 - `apps/api/lib/supabase.ts` constructs a server-only service-role client for privileged Auth operations: registration/profile setup, account deletion and waitlist user lookup.
 - Mobile uses the public Supabase URL/anon key and account sessions, not the service role.
 - `prisma/seed.ts` and `scripts/dev/reset.ts` use the DEV service role for Auth administration when provided; reset also supports direct SQL Auth maintenance.
-- `.github/workflows/dev-maintenance.yml` maps `DEV_DATABASE_URL` to DEV reset/drift operations and maps `PROD_DATABASE_URL` only to the read-only snapshot source.
+- `.github/workflows/dev-maintenance.yml` maps `DEV_DATABASE_URL` to DEV reset/drift operations and snapshot writes, and maps the `production-release` secret `PROD_READONLY_DATABASE_URL` (`fitsy_audit_readonly`) only to the read-only snapshot source.
 - Hosted Verify uses an owned disposable PostGIS database and data-only seed; repository PROD database secrets are not its test database.
 - The existing Vercel Git main production build owns routine production migrations; ordinary CI deployment gates and review remain required.
 

@@ -32,7 +32,8 @@ Load the dev set with:
 set -a; source .env.dev; set +a          # produced by write-local-env.sh
 ```
 
-`snapshot.ts` additionally needs `PROD_DATABASE_URL` (prod `POSTGRES_URL_NON_POOLING`, pulled with `vercel env pull --environment=production`).
+`snapshot.ts` additionally needs `PROD_DATABASE_URL` set to the prod `fitsy_audit_readonly` URL (`prod_db_readonly_url` from the PROD audit provisioner); it refuses administrator credentials.
+The monthly Dev maintenance job supplies it from the `production-release` environment secret `PROD_READONLY_DATABASE_URL`.
 
 Refreshing local files does not update EAS.
 Use the [explicit-source EAS uploader](../../docs/engineering/devops/staging-environment.md#eas-public-configuration) with one DEV target, review its dry run, and apply only under existing authorization.

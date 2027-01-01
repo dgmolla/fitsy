@@ -86,7 +86,7 @@ if [ -n "${PROD_DATABASE_URL:-}" ]; then
   log "snapshot from prod"
   npx tsx scripts/dev/snapshot.ts
 else
-  log "PROD_DATABASE_URL not set; skipping snapshot. Later: PROD_DATABASE_URL=<prod POSTGRES_URL_NON_POOLING> npx tsx scripts/dev/snapshot.ts"
+  log "PROD_DATABASE_URL not set; skipping snapshot. Later: PROD_DATABASE_URL=<prod fitsy_audit_readonly URL> npx tsx scripts/dev/snapshot.ts"
 fi
 log "drift check"
 bash scripts/verify/dev-drift.sh || true

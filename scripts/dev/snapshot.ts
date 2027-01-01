@@ -14,7 +14,7 @@ import { chainSnapshotInput, restaurantSnapshotInput } from "./lib/snapshot-row"
  * Idempotent: createMany with skipDuplicates; re-running refreshes new rows.
  *
  * Env:
- *   PROD_DATABASE_URL          prod POSTGRES_URL_NON_POOLING (source)
+ *   PROD_DATABASE_URL          prod fitsy_audit_readonly URL (source; guard.ts refuses any other role)
  *   POSTGRES_URL_NON_POOLING   dev direct URL (target)
  * Flags:
  *   --limit=500 --radius-mi=3 --lat=34.0522 --lng=-118.2437

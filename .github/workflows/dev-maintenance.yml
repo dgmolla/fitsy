@@ -95,6 +95,8 @@ jobs:
       - run: npm ci
       - name: Refresh restaurant subset from prod (read-only source)
         env:
-          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          # scripts/dev/lib/guard.ts accepts only the fitsy_audit_readonly role as the source;
+          # this environment's PROD_DATABASE_URL is the administrator credential and is refused.
+          PROD_DATABASE_URL: ${{ secrets.PROD_READONLY_DATABASE_URL }}
           POSTGRES_URL_NON_POOLING: ${{ secrets.DEV_DATABASE_URL }}
         run: npx tsx scripts/dev/snapshot.ts
