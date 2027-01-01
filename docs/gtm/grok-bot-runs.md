@@ -74,11 +74,12 @@ Dec 30's A2 swap spent 8 tries on one path; the diagnosis replaces tries 3 and l
 Each place that signs in keeps its own store, and no store here holds a password in a file or a message.
 
 - The Mac's Chrome Profile 2 fills from admin@fitsy.org's Google Password Manager.
-  That store does not yet hold an accounts.google.com login for admin@fitsy.org, which is why FIT-277 stopped at Google's check.
+  That store does not yet hold an accounts.google.com login for admin@fitsy.org, which is why a Google sign-in check on the Mac stopped.
 - Grok Bot's cloud browser fills from the store Dawit chose, Grok Bot Vault, by reference.
   Its sessions are shared with every Bot on the account, and several Bots can browse there at once, each on its own screen.
 - Infinitary task browsers fill no passwords and use sign-ins kept per computer.
 - API tokens live in Infinitary Secrets.
+  The metrics refresh is the one exception: it reads its local env files from `~/.config/fitsy/*.env` on the Mac.
 
 A login Vault does not hold comes to Dawit as a Secure Form in Grok Bot's chat, which he fills from his phone with Securely save to Bot's vault checked.
 A phone prompt, texted code, passkey or Apple device code comes to him once through Take over in the Grok Bot phone app.
