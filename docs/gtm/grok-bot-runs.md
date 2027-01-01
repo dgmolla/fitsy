@@ -68,3 +68,20 @@ Order rules:
 After two failed tries on the same edit path, the next job is a read-only diagnosis, before any third try.
 It reads the dialog's rules and tooltips (for example date limits, allowed formats, disabled-button hints), posts, schedules and edits nothing, and reports what the dialog allows.
 Dec 30's A2 swap spent 8 tries on one path; the diagnosis replaces tries 3 and later.
+
+## Where logins live
+
+Each place that signs in keeps its own store, and no store here holds a password in a file or a message.
+
+- The Mac's Chrome Profile 2 fills from admin@fitsy.org's Google Password Manager.
+  That store does not yet hold an accounts.google.com login for admin@fitsy.org, which is why a Google sign-in check on the Mac stopped.
+- Grok Bot's cloud browser fills from the store Dawit chose, Grok Bot Vault, by reference.
+  Its sessions are shared with every Bot on the account, and several Bots can browse there at once, each on its own screen.
+- Infinitary task browsers fill no passwords and use sign-ins kept per computer.
+- API tokens live in Infinitary Secrets.
+  The metrics refresh is the one exception: it reads its local env files from `~/.config/fitsy/*.env` on the Mac.
+
+A login Vault does not hold comes to Dawit as a Secure Form in Grok Bot's chat, which he fills from his phone with Securely save to Bot's vault checked.
+A phone prompt, texted code, passkey or Apple device code comes to him once through Take over in the Grok Bot phone app.
+Grok Bot reads an emailed code from its connected Gmail.
+No crewmate reads, prints or moves a password or code.
